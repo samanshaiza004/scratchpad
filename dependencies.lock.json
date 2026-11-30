@@ -2,8 +2,8 @@
   "schema": 1,
   "alicorn": {
     "repository": "https://github.com/Carnival-Science/Alicorn.git",
-    "ref": "v0.2.3",
-    "revision": "28cc7f92fb47fce676d59d84c0f6ccb42be33d58"
+    "ref": "master",
+    "revision": "0eac80e647cbd40a135ed6ba114171398b4933cf"
   },
   "caliber": {
     "repository": "https://github.com/samanshaiza004/caliber.git",

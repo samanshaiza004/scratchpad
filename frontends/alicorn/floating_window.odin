@@ -5,6 +5,7 @@ import "core:mem"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import alicorn_emoji "alicorn:emoji"
 import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
@@ -458,6 +459,7 @@ floating_window_initialize :: proc(state: rawptr, rt: ^alicorn.Runtime) {
 	window.runtime = rt
 	_ = alicorn.font_load_bytes(rt, .UI, SCRATCHPAD_UI_FONT_DATA)
 	_ = alicorn.font_load_italic_bytes(rt, .UI, SCRATCHPAD_UI_ITALIC_FONT_DATA)
+	_ = alicorn_emoji.load_twemoji_fallback(rt)
 	_ = scratchpad_editor_font_install(rt, scratchpad_editor_font_regular_bytes(window.owner), scratchpad_editor_font_italic_bytes(window.owner))
 	if window.owner != nil && window.owner.live_theme.path != "" {
 		floating_app, floating_scope := floating_editor_scope_enter(window, rt)

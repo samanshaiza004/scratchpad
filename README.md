@@ -6,6 +6,9 @@ document bytes, editing commands, workspace operations, saves, conflicts, and
 recovery; the Odin/Alicorn frontend owns native interaction and presentation
 through the Caliber C ABI.
 
+See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and license
+information for bundled artwork.
+
 The latest release is [v0.2.0](https://github.com/samanshaiza004/scratchpad/releases/tag/v0.2.0).
 It is available as a portable Windows x64 ZIP and an Apple Silicon macOS app
 ZIP. The [roadmap](docs/PLAN.md) and [validation records](docs/validation/README.md)

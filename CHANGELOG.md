@@ -9,6 +9,9 @@ as separate entries.
 ## [Unreleased]
 
 ### Added
+- Added Alicorn's optional bundled Twemoji 17.0.3 color-font fallback to the
+  primary and floating editor runtimes, preserving source Unicode text.
+
 - Added the vendored AliKit Tree View to Scratchpad's workspace explorer, preserving stable semantic IDs, active-document styling, focus and scroll state, drag/drop, and application-owned context-menu actions.
 
 - Added local Alicorn color-theme import, preview, persistence, and duplicate-

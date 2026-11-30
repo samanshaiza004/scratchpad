@@ -1,6 +1,7 @@
 package main
 
 import alicorn "alicorn:runtime"
+import alicorn_emoji "alicorn:emoji"
 
 SCRATCHPAD_UI_FONT_DATA :: #load("../../.deps/alicorn/assets/fonts/AtkinsonHyperlegibleNext-Variable.ttf")
 SCRATCHPAD_UI_ITALIC_FONT_DATA :: #load("../../.deps/alicorn/assets/fonts/AtkinsonHyperlegibleNext-Italic-Variable.ttf")
@@ -24,6 +25,7 @@ scratchpad_application_initialize :: proc(state: rawptr, rt: ^alicorn.Runtime) {
     _ = alicorn.font_load_italic_bytes(rt, .UI, SCRATCHPAD_UI_ITALIC_FONT_DATA)
     _ = alicorn.font_load_bytes(rt, .Monospace, SCRATCHPAD_MONO_FONT_DATA)
     _ = alicorn.font_load_italic_bytes(rt, .Monospace, SCRATCHPAD_MONO_ITALIC_FONT_DATA)
+    _ = alicorn_emoji.load_twemoji_fallback(rt)
     _ = scratchpad_brand_mark_replace(app, rt, app.theme_choice)
 }
 

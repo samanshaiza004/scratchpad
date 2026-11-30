@@ -32,6 +32,11 @@ From the repository root:
 
 The wrapper synchronizes the exact Caliber and Alicorn revisions in `dependencies.lock.json`. It requires Go 1.25.5 or newer, Odin, Rust/Cargo, and platform build tools. Windows requires 64-bit Go with cgo and 64-bit MinGW-w64 GCC, plus Odin's Windows linker/SDK prerequisites. macOS requires SDL3 (for example, `brew install sdl3`).
 
+Scratchpad opts into Alicorn's bundled Twemoji 17.0.3 fallback for UI and
+monospace text, including floating editor windows. Source Unicode strings
+remain unchanged. See Alicorn's `docs/unicode-font-fallback.md` for asset
+provenance, licensing, and sequence coverage.
+
 On macOS, Scratchpad's retained document tabs share the titlebar row with AppKit's native traffic lights; application menus remain in the macOS system menu bar. Windows keeps native caption behavior and hides the permanent File/Edit/Workspace/Document/View labels. Press Alt to open the native application menu, or use its Alt+letter routes and existing command shortcuts; Ctrl+Shift+P opens the Command Palette. The sidebar and document headers belong to the same retained workspace split as their contents, so tabs follow the editor pane immediately while resizing the sidebar. The selected tab uses the active editor-paper color and a connected contour, with the paper's top material edge open at the join. Find interrupts that connection and restores the ordinary selected treatment. Alicorn resolves native-control reservations and app-declared tab, divider, and blank-drag regions from finalized layout. Linux retains its system-decorated window and separate document-tab row as an explicit visual fallback. Scratchpad owns selection, close, reorder, and detach behavior.
 
 When Find/Replace is open over one editor pane, its header rounds only the two
