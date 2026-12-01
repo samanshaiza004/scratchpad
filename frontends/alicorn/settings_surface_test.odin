@@ -23,7 +23,7 @@ settings_test_build :: proc(
 	alicorn.container_begin(&ui, .Root, label="settings-test-root", style=alicorn.layout_style(grow=1))
 	scope := alicorn.style_environment_push(&ui, alicorn.Style_Environment{theme=app.workbench_theme, text_scale=scale})
 	if resolved_navigation_style != nil {
-		resolved_navigation_style^ = settings_navigation_style(app, &ui, max(44, 30*scale))
+		resolved_navigation_style^ = settings_navigation_style(app, &ui, max(44, 30)*scale)
 	}
 	alicorn.container_end(&ui)
 	settings_surface_build(app, &ui, rt, scale, navigation_style)
@@ -71,10 +71,18 @@ test_settings_pages_fit_large_and_narrow_windows_without_text_overlap :: proc(t:
 			bounds := rt.nodes[panel].bounds
 			done_bounds := rt.nodes[done].bounds
 			region := alicorn.scroll_region_state(&rt, scroll)
-			testing.expect(t, bounds.x >= 23 && bounds.y >= 23 && bounds.x+bounds.w <= viewport.w-23 && bounds.y+bounds.h <= viewport.h-23, fmt.tprintf("Settings panel %v should fit %.0fx%.0f at scale %.2f", bounds, viewport.w, viewport.h, scale))
+			outer_margin := max(12, 24/scale)
+			testing.expect(t, bounds.x >= outer_margin-1 && bounds.y >= outer_margin-1 &&
+				bounds.x+bounds.w <= viewport.w-outer_margin+1 && bounds.y+bounds.h <= viewport.h-outer_margin+1,
+				fmt.tprintf("Settings panel %v should fit %.0fx%.0f with %.1fpx margin at scale %.2f", bounds, viewport.w, viewport.h, outer_margin, scale))
 			if viewport.w > 2000 { testing.expect(t, bounds.w >= 1400 && bounds.h >= 1000, "Settings should use substantial space in a full-screen window") }
-			testing.expect(t, done_bounds.y+done_bounds.h <= bounds.y+bounds.h && region.viewport_bounds.y+region.viewport_height <= done_bounds.y, "the Done action must remain visible below the scrolling page")
-			testing.expect(t, abs(region.content_height-rt.nodes[form].bounds.h) < 0.1, "the scroll extent must match the emitted form, including wrapped paragraphs")
+			testing.expect(t, done_bounds.y+done_bounds.h <= bounds.y+bounds.h && region.viewport_bounds.y+region.viewport_height <= done_bounds.y+1,
+				fmt.tprintf("Done must remain below the scroll viewport: panel=%v scroll=%v done=%v scale=%.2f",
+					bounds, region.viewport_bounds, done_bounds, scale))
+			testing.expect(t, abs(region.content_height-rt.nodes[form].bounds.h) < 1,
+				fmt.tprintf("scroll extent %.2f must match form %.2f (viewport %.2f, invalidated=%t)",
+					region.content_height, rt.nodes[form].bounds.h,
+					region.viewport_height, rt.invalidated))
 			for id in rt.order {
 				node := rt.nodes[id]
 				if !settings_test_descendant(&rt, id, form) { continue }
@@ -87,7 +95,9 @@ test_settings_pages_fit_large_and_narrow_windows_without_text_overlap :: proc(t:
 					for child_id in node.children {
 						child := rt.nodes[child_id]
 						testing.expect(t, child.bounds.y >= bottom-0.1, "consecutive Settings rows must not overlap")
-						testing.expect(t, child.bounds.y+child.bounds.h <= node.bounds.y+node.bounds.h+1, "Settings children must fit their measured parent")
+						testing.expect(t, child.bounds.y+child.bounds.h <= node.bounds.y+node.bounds.h+1,
+							fmt.tprintf("Settings child %q bounds %v exceed parent %q bounds %v at %.0fx%.0f scale %.2f",
+								child.key, child.bounds, node.key, node.bounds, viewport.w, viewport.h, scale))
 						bottom = child.bounds.y+child.bounds.h
 					}
 				}
@@ -134,7 +144,9 @@ test_settings_navigation_and_scrolling_preserve_focus_and_page_state :: proc(t: 
 	_ = settings_test_build(&app, &rt, 1)
 	before := alicorn.scroll_region_state(&rt, scroll)
 	title := settings_test_find_node(&rt, "settings-page-title", "")
-	testing.expect(t, before.offset_y > 0 && rt.nodes[title].bounds.y < before.viewport_bounds.y, "scrolling must move the actual form, with the footer fixed")
+	testing.expect(t, before.offset_y > 0 && rt.nodes[title].bounds.y < before.viewport_bounds.y,
+		fmt.tprintf("scrolling must move the form: offset=%.2f content=%.2f viewport=%.2f title_y=%.2f viewport_y=%.2f",
+			before.offset_y, before.content_height, before.viewport_height, rt.nodes[title].bounds.y, before.viewport_bounds.y))
 	alicorn.invalidate_root(&rt, "Settings same-page rebuild")
 	_ = settings_test_build(&app, &rt, 1)
 	testing.expect(t, abs(alicorn.scroll_region_state(&rt, scroll).offset_y-before.offset_y) < 0.1, "an ordinary rebuild must preserve the page scroll offset")

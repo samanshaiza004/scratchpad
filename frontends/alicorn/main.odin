@@ -314,8 +314,6 @@ App :: struct {
 	show_ignored_files:     bool,
 	settings_surface_open:  bool,
 	settings_category: Settings_Category,
-	settings_form_node: alicorn.Node_ID,
-	settings_form_content_height: f32,
 	recent_workspaces_open: bool,
 	workspace_address_open: bool,
 	workspace_address_query: string,

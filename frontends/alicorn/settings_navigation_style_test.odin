@@ -10,7 +10,6 @@ settings_style_study_build :: proc(
 ) -> bool {
 	for _ in 0..<4 {
 		if !settings_test_build(app, rt, 1, style, resolved_style) { return false }
-		settings_surface_intrinsic_after_frame(app, rt)
 		if !rt.invalidated { return true }
 	}
 	return false

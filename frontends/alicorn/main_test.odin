@@ -541,7 +541,8 @@ test_workbench_and_editor_use_registered_warm_palettes :: proc(t: ^testing.T) {
 	inspection := alicorn.inspect(&rt)
 	testing.expect(t, strings.contains(inspection, "semantic surface: role=app.scratchpad.editor.paper_surface") &&
 		strings.contains(inspection, "analytic-relief) height=-0.75") &&
-		strings.contains(inspection, "resolution=retained-cache dependencies=paint,material"),
+		strings.contains(inspection, "resolution=read-only-target(cache=") &&
+		strings.contains(inspection, "dependencies=paint,material"),
 		"the inspector should explain paper-role provenance, material, optical height, and invalidation ownership")
 	delete(inspection, context.allocator)
 

@@ -12,9 +12,8 @@ SETTINGS_CATEGORY_NAMES :: [Settings_Category]string{
 }
 SETTINGS_EDITOR_PREVIEW :: "Aa Bb Cc    0O 1lI\nThe quick brown fox jumps over the lazy dog.\nfn main() { let total = 123.456; }"
 
-// The Settings page uses intrinsic row and column sizing. Its previous-frame
-// measured height feeds the scroll region's extent, so each page is described
-// once while Alicorn resolves wrapping and control geometry during layout.
+// The Settings page uses intrinsic row and column sizing. Alicorn derives the
+// scroll extent from the fit-content form in the same layout pass.
 Settings_Form :: struct {
 	ui: ^alicorn.UI,
 	rt: ^alicorn.Runtime,
@@ -33,7 +32,7 @@ settings_form_text :: proc(form: ^Settings_Form, key, value: string, size: f32 =
 }
 
 settings_form_checkbox :: proc(form: ^Settings_Form, key, label: string, value: ^bool, disabled := false) -> bool {
-	style := settings_form_row(form, min_height=44)
+	style := settings_form_row(form, min_height=44*form.scale)
 	if form.ui == nil || value == nil { return false }
 	return gui.checkbox(form.ui, label, value, key=alicorn.key_string(key), style=style, disabled=disabled)
 }
@@ -54,11 +53,12 @@ settings_surface_build :: proc(
 	if app == nil || ui == nil || rt == nil { return }
 	scale := max(text_scale, 1)
 	viewport := alicorn.viewport_bounds(rt)
-	panel_width := min(1440, max(viewport.w-48, 1))
-	panel_height := min(1040, max(viewport.h-48, 1))
-	padding := f32(20)
-	gap := f32(12)
-	control_height := max(44, 30*scale)
+	outer_margin := max(12, 24/scale)
+	panel_width := min(1440, max(viewport.w-2*outer_margin, 1))
+	panel_height := min(1040, max(viewport.h-2*outer_margin, 1))
+	padding := max(10, 20/scale)
+	gap := max(8, 12/scale)
+	control_height := max(44, 30)*scale
 	wide := panel_width >= 760*scale
 	navigation_width := f32(200)*scale
 	content_width := panel_width-2*padding
@@ -92,9 +92,17 @@ settings_surface_build :: proc(
 			if choice.changed { settings_category_select(app, rt, Settings_Category(choice.selected_key-1)) }
 		}
 		form := Settings_Form{ui=ui, rt=rt, scale=scale, gap=max(16, 12*scale)}
-		content_height := max(app.settings_form_content_height, 1)
-		region := alicorn.scroll_region_begin(ui, key=alicorn.key_string("scratchpad-settings-scroll"), content_height=content_height, line_height=32, style=alicorn.layout_style(.Column, grow=1, padding=16, clip=true), label="scratchpad-settings-scroll", axes=.Vertical, scrollbars=.Always, focusable=true)
-		app.settings_form_node = alicorn.container_begin(ui, .Container, key=alicorn.key_string("settings-form"), label="settings-form", style=alicorn.layout_style(.Column, width=form_width, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=form.gap), scroll_offset_y=region.offset_y)
+		region := alicorn.scroll_region_begin(ui,
+			key=alicorn.key_string("scratchpad-settings-scroll"),
+			content_height_auto=true,
+			line_height=32,
+			style=alicorn.layout_style(.Column, grow=1, padding=max(8, 16/scale), clip=true),
+			label="scratchpad-settings-scroll",
+			axes=.Vertical,
+			scrollbars=.Always,
+			focusable=true,
+		)
+		alicorn.container_begin(ui, .Container, key=alicorn.key_string("settings-form"), label="settings-form", style=alicorn.layout_style(.Column, width=form_width, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=form.gap), scroll_offset_y=region.offset_y)
 		settings_page_build(app, &form)
 		alicorn.container_end(ui)
 		alicorn.scroll_region_end(ui)
@@ -113,17 +121,9 @@ settings_surface_build :: proc(
 	if app.theme_customize_open { settings_theme_customize_dialog_build(app, ui, rt, control_height) }
 }
 
-settings_surface_intrinsic_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || !app.settings_surface_open || app.settings_form_node == 0 { return }
-	form, found := alicorn.node_info(rt, app.settings_form_node)
-	if !found || form.bounds.h <= 0 || abs(form.bounds.h-app.settings_form_content_height) < 0.5 { return }
-	app.settings_form_content_height = form.bounds.h
-	alicorn.invalidate_root(rt, "Scratchpad Settings intrinsic page extent changed")
-}
-
 settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 	ui, rt := form.ui, form.rt
-	control_height := max(44, 30*form.scale)
+	control_height := max(44, 30)*form.scale
 	switch app.settings_category {
 	case .Appearance:
 		settings_form_text(form, "settings-page-title", "Appearance", 24, alicorn.FONT_WEIGHT_SEMIBOLD)
@@ -209,12 +209,12 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		if family == "" { family = "Atkinson Hyperlegible Mono" }
 		style := settings_form_row(form, control_height)
 		if ui != nil {
-			style.padding, style.gap, style.align = 10, 10, .Center
+			style.padding, style.gap, style.align = 10*form.scale, 10*form.scale, .Center
 			button, clicked := alicorn.button_begin(ui, "", key=alicorn.key_string("settings-editor-font-family"), style=style, variant=.Default)
 			if button != 0 {
 				_ = alicorn.semantic_description(ui, .Button, fmt.tprintf("Choose editor font family: %s", family), actions=alicorn.semantic_actions_add({}, .Press))
 				gui.text(ui, family, key="settings-editor-font-family-value", style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=18, overflow=.Ellipsis})
-				_ = alicorn.icon(ui, .Chevron_Down, key=alicorn.key_string("settings-editor-font-family-chevron"), size=18)
+				_ = alicorn.icon(ui, .Chevron_Down, key=alicorn.key_string("settings-editor-font-family-chevron"), size=18*form.scale)
 				alicorn.button_end(ui)
 			}
 			if clicked { scratchpad_editor_font_picker_open(app, rt) }
@@ -227,7 +227,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 			style.gap, style.align = 8, .Center
 			if gui.layout(ui, label="settings-editor-font-size-controls", style=style) {
 				if gui.button(ui, "−", key="settings-editor-font-size-down", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, max(EDITOR_FONT_SIZE_MIN, size-1)) }
-				alicorn.container_begin(ui, .Container, label="settings-editor-font-size-display", style=alicorn.layout_style(.Row, grow=1, height=size_control_height, padding=10, align=.Center), color=alicorn.style_color(ui, .Subtle_Surface))
+				alicorn.container_begin(ui, .Container, label="settings-editor-font-size-display", style=alicorn.layout_style(.Row, grow=1, height=size_control_height, padding=10*form.scale, align=.Center), color=alicorn.style_color(ui, .Subtle_Surface))
 				gui.text(ui, fmt.tprintf("%.1f px", size), key="settings-editor-font-size-value", style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 				alicorn.container_end(ui)
 				if gui.button(ui, "+", key="settings-editor-font-size-up", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, min(EDITOR_FONT_SIZE_MAX, size+1)) }

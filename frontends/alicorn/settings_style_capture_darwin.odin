@@ -77,6 +77,5 @@ settings_style_capture_build :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		settings_surface_build(app, &ui, rt)
 		alicorn.style_environment_pop(&ui, scope)
 		alicorn.end_frame(&ui)
-		settings_surface_intrinsic_after_frame(app, rt)
 	}
 }

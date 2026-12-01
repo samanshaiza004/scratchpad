@@ -461,7 +461,6 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime, previous_ui_desc
 	app_workbench_view_close_pending_apply(app, rt)
 	app_workbench_view_scroll_restore_after_frame(app, rt)
 	app_workbench_view_focus_after_frame(app, rt)
-	settings_surface_intrinsic_after_frame(app, rt)
 	git_history_finalize_geometry(app, rt)
 	if app.editor_row_trace.path != "" && app.editor_window_ready && len(app.editor_row_targets) > 0 {
 		editor_row_trace_capture(

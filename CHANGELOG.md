@@ -38,6 +38,12 @@ as separate entries.
 
 ### Fixed
 
+- Fixed Settings scroll sizing on compact windows and at enlarged text scales by
+  using Alicorn's measured scroll extent and scaling control geometry with text.
+  The modal now keeps a usable scroll viewport and visible footer without an
+  after-frame rebuild loop.
+- Updated the Alicorn pin to include preferred-fallback invalidation, keeping
+  emoji face selection consistent when fonts are registered after text runs.
 - Kept open-document synchronization retryable after a workbench view allocation
   or activation failure, so a partial sync cannot be cached as complete.
 
