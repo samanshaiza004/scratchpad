@@ -483,6 +483,10 @@ func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, build
 	accessKitApache := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-0.23.1", "LICENSE-APACHE")
 	accessKitMIT := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-0.23.1", "LICENSE-MIT")
 	sdlLicense := filepath.Join(root, "packaging", "SDL-LICENSE.txt")
+	odinLicense, err := odinToolchainLicensePath(odinExe)
+	if err != nil {
+		return nil, nil, fmt.Errorf("locate Odin toolchain license: %w", err)
+	}
 	if staticRecipe != nil {
 		accessKitApache = staticRecipe.Artifacts.AccessKit.Licenses[0]
 		accessKitMIT = staticRecipe.Artifacts.AccessKit.Licenses[1]
@@ -498,7 +502,7 @@ func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, build
 		{name: "Caliber-LICENSE-MIT.txt", path: filepath.Join(caliberRoot, "LICENSE-MIT")},
 		{name: "AccessKit-LICENSE-APACHE.txt", path: accessKitApache},
 		{name: "AccessKit-LICENSE-MIT.txt", path: accessKitMIT},
-		{name: "Odin-LICENSE.txt", path: filepath.Join(filepath.Dir(odinExe), "LICENSE")},
+		{name: "Odin-LICENSE.txt", path: odinLicense},
 	}
 	if runtime.GOOS == "windows" {
 		licenseSources = append(licenseSources, licenseSource{
@@ -591,6 +595,33 @@ func goToolchainLicensePath(goroot string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("LICENSE not found in %s or its parent", goroot)
+}
+
+func odinToolchainLicensePath(odinExe string) (string, error) {
+	resolvedExe, err := filepath.EvalSymlinks(odinExe)
+	if err != nil {
+		return "", fmt.Errorf("resolve Odin executable %s: %w", odinExe, err)
+	}
+
+	resolvedDir := filepath.Dir(resolvedExe)
+	candidates := []string{filepath.Join(resolvedDir, "LICENSE")}
+	if filepath.Base(resolvedDir) == "bin" {
+		candidates = append(candidates, filepath.Join(filepath.Dir(resolvedDir), "LICENSE"))
+	}
+	if originalDir := filepath.Dir(odinExe); originalDir != resolvedDir {
+		candidates = append(candidates, filepath.Join(originalDir, "LICENSE"))
+	}
+
+	for _, path := range candidates {
+		info, err := os.Stat(path)
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return path, nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("inspect Odin license %s: %w", path, err)
+		}
+	}
+	return "", fmt.Errorf("LICENSE not found for Odin executable %s (checked %s)", odinExe, strings.Join(candidates, ", "))
 }
 
 func goRuntimeModules(root, goExe string) ([]moduleRecord, error) {

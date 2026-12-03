@@ -38,6 +38,8 @@ as separate entries.
 
 ### Fixed
 
+- Fixed Odin license discovery for package manifests when the compiler is
+  installed through a Homebrew symlink into its Cellar.
 - Fixed Settings scroll sizing on compact windows and at enlarged text scales by
   using Alicorn's measured scroll extent and scaling control geometry with text.
   The modal now keeps a usable scroll viewport and visible footer without an
