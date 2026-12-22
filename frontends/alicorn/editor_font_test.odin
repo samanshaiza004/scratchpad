@@ -134,7 +134,7 @@ test_editor_font_hot_swap_preserves_runtime_state_and_releases_old_faces :: proc
 	}
 
 	fresh_window := Floating_Window_State{owner=&app}
-	floating_window_initialize(rawptr(&fresh_window), &new_floating)
+	floating_window_initialize(&fresh_window, &new_floating)
 	testing.expect(t, editor_bytes_equal(new_floating.text_engine.monospace_font_data, app.editor_font_data) &&
 		editor_bytes_equal(new_floating.text_engine.monospace_italic_font_data, app.editor_font_italic_data),
 		"a floating window initialized after selection should inherit the selected regular and italic bytes")

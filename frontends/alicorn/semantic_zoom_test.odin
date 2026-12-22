@@ -962,13 +962,13 @@ test_semantic_zoom_detached_window_keeps_document_and_wheel_gestures_scoped :: p
 	testing.expect(t, semantic_zoom_test_wheel(&f, -0.4, modifiers) && primary_view.zoom.depth == 2,
 		"the primary window must retain an incomplete wheel step before detached input")
 	event := alicorn.Scroll_Event{delta_y=-0.6, x=-10, y=-10, modifiers=modifiers}
-	testing.expect(t, floating_window_scroll_capture(rawptr(window), &child_rt, event, window.editor_scroll_owner) && child_view.zoom.depth == 0,
+	testing.expect(t, floating_window_scroll_capture(window, &child_rt, event, window.editor_scroll_owner) && child_view.zoom.depth == 0,
 		"detached wheel input must not combine with the primary document's fractional gesture")
 	if len(window.editor_row_targets) == 0 { testing.expect(t, false, "detached source must have real rendered input targets"); return }
-	testing.expect(t, !floating_window_scroll_capture(rawptr(window), &child_rt, event, window.editor_row_targets[0].node),
+	testing.expect(t, !floating_window_scroll_capture(window, &child_rt, event, window.editor_row_targets[0].node),
 		"detached capture must reject a target outside its own scroll region")
 	event.delta_y = -0.4
-	testing.expect(t, floating_window_scroll_capture(rawptr(window), &child_rt, event, window.editor_scroll_owner) && child_view.zoom.depth == 1,
+	testing.expect(t, floating_window_scroll_capture(window, &child_rt, event, window.editor_scroll_owner) && child_view.zoom.depth == 1,
 		"the detached document's own fractional gesture must lower only its source detail")
 	for _ in 0..<8 { testing.expect(t, semantic_zoom_test_floating_frame(window, &child_rt)) }
 	testing.expect(t, f.app.backend.state.active == f.document_id && f.app.editor_scroll_owner == primary_owner &&

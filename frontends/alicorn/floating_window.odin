@@ -15,7 +15,6 @@ Floating_Window_State :: struct {
 	runtime: ^alicorn.Runtime,
 	document_id: string,
 	services: gui.UI_Host_Services,
-	hosted_waker: alicorn.Hosted_Waker,
 	after_frame_previous_ui_description_runtime: ^alicorn.Runtime,
 	visible_window_lane: bridge.Visible_Window_Lane,
 	editor_window: Editor_Window,
@@ -412,8 +411,30 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 		{label="Detail", items=state.semantic_zoom_items[:]},
 	}
 	title := fmt.tprintf("%s — Scratchpad", document_title(document.path))
-	description := floating_window_description(state, title)
-	if !alicorn.hosted_window_open(app.services.windows, description) {
+	if !gui.window_open(
+		app.services.windows, state, floating_window_render,
+		title=title,
+		width=760,
+		height=560,
+		menus=scratchpad_native_menus(state.caption_actions[:]),
+		menu_presentation=.Labels,
+		window_decorations=.Integrated_Title_Bar when ODIN_OS == .Windows else .System,
+		window_chrome_appearance=floating_window_chrome_appearance,
+		on_initialize=floating_window_initialize,
+		on_services=floating_window_services,
+		on_start=floating_window_start,
+		on_key=floating_window_key,
+		on_pointer=floating_window_pointer,
+		on_scroll_capture=floating_window_scroll_capture,
+		on_text_key=floating_window_text_key,
+		on_text_input=floating_window_text_input,
+		on_close_requested=floating_window_close_requested,
+		on_stop=floating_window_stop,
+		on_open_failed=floating_window_open_failed,
+		on_menu_command=floating_window_menu_command,
+		on_scheduled_wake=floating_window_scheduled_wake,
+		interaction_update_policy=.Explicit,
+	) {
 		delete(state.document_id, context.allocator)
 		free(state, allocator=context.allocator)
 		return false
@@ -428,41 +449,8 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 	return true
 }
 
-// floating_window_description is the floating editor's single host
-// description. Both renderers open it through the hosted window vocabulary.
-floating_window_description :: proc(window: ^Floating_Window_State, title: string) -> alicorn.Hosted_Window_Description {
-	return alicorn.Hosted_Window_Description{
-		title=title,
-		width=760,
-		height=560,
-		config=alicorn.Hosted_Runtime_Config{
-			state=rawptr(window),
-			render=floating_window_render,
-			menus=scratchpad_native_menus(window.caption_actions[:]),
-			menu_presentation=.Labels,
-			window_decorations=.Integrated_Title_Bar when ODIN_OS == .Windows else .System,
-			window_chrome_appearance=floating_window_chrome_appearance,
-			on_initialize=floating_window_initialize,
-			on_host_services=floating_window_host_services,
-			on_start=floating_window_start,
-			on_key=floating_window_hosted_key,
-			on_pointer=floating_window_pointer,
-			on_scroll_capture=floating_window_scroll_capture,
-			on_text_key=floating_window_text_key,
-			on_text_input=floating_window_text_input,
-			on_close_requested=floating_window_close_requested,
-			on_stop=floating_window_stop,
-			on_menu_command=floating_window_menu_command,
-			on_scheduled_wake=floating_window_scheduled_wake,
-			interaction_update_policy=.Explicit,
-		},
-		on_open_failed=floating_window_open_failed,
-	}
-}
-
-floating_window_initialize :: proc(state: rawptr, rt: ^alicorn.Runtime) {
-	if state == nil || rt == nil { return }
-	window := cast(^Floating_Window_State)state
+floating_window_initialize :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime) {
+	if window == nil || rt == nil { return }
 	window.runtime = rt
 	_ = alicorn.font_load_bytes(rt, .UI, SCRATCHPAD_UI_FONT_DATA)
 	_ = alicorn.font_load_italic_bytes(rt, .UI, SCRATCHPAD_UI_ITALIC_FONT_DATA)
@@ -480,22 +468,13 @@ floating_window_initialize :: proc(state: rawptr, rt: ^alicorn.Runtime) {
 	}
 }
 
-floating_window_host_services :: proc(state: rawptr, services: alicorn.Hosted_Host_Services) {
-	window := cast(^Floating_Window_State)state
-	if window == nil { return }
-	window.services = gui.UI_Host_Services{
-		windows=services.windows,
-		dialogs=services.dialogs,
-		quit=services.quit,
-		clipboard_text=services.clipboard,
-		scheduler=services.scheduler,
-	}
+floating_window_services :: proc(window: ^Floating_Window_State, services: gui.UI_Host_Services) {
+	window.services = services
 }
 
-floating_window_start :: proc(state: rawptr, waker: alicorn.Hosted_Waker) {
-	window := cast(^Floating_Window_State)state
-	if window == nil { return }
-	window.hosted_waker = waker
+// The floating document's readers wake the primary window: it owns the backend
+// publications both windows describe.
+floating_window_start :: proc(window: ^Floating_Window_State, _waker: gui.Application_Waker) {
 	if window.owner == nil || !window.owner.backend.started { return }
 	app := window.owner
 	_ = accessibility_source_lane_start(&window.accessibility_source_lane, &app.backend, app.waker.wake, app.waker.data)
@@ -504,13 +483,11 @@ floating_window_start :: proc(state: rawptr, waker: alicorn.Hosted_Waker) {
 	}
 }
 
-floating_window_close_requested :: proc(state: rawptr, rt: ^alicorn.Runtime) -> alicorn.Hosted_Close_Result {
+floating_window_close_requested :: proc(_window: ^Floating_Window_State, _rt: ^alicorn.Runtime) -> alicorn.Hosted_Close_Result {
 	return .Allow
 }
 
-floating_window_open_failed :: proc(state: rawptr) {
-	window := cast(^Floating_Window_State)state
-	if window == nil { return }
+floating_window_open_failed :: proc(window: ^Floating_Window_State) {
 	app := window.owner
 	if app != nil && app.floating_window == window {
 		app.floating_window = nil
@@ -521,9 +498,7 @@ floating_window_open_failed :: proc(state: rawptr) {
 	floating_window_state_destroy(window)
 }
 
-floating_window_stop :: proc(state: rawptr) {
-	window := cast(^Floating_Window_State)state
-	if window == nil { return }
+floating_window_stop :: proc(window: ^Floating_Window_State) {
 	app := window.owner
 	if window.accessibility_source_lane.thread != nil { _ = accessibility_source_lane_stop(&window.accessibility_source_lane) }
 	if window.visible_window_lane.thread != nil { _ = bridge.visible_window_lane_stop(&window.visible_window_lane) }
@@ -555,40 +530,32 @@ floating_window_state_destroy :: proc(window: ^Floating_Window_State) {
 floating_window_return_to_tabs :: proc(app: ^App) {
 	if app == nil || app.floating_window == nil { return }
 	app.floating_window.return_to_tabs = true
-	alicorn.hosted_window_close(app.services.windows)
+	gui.ui_window_close(app.services.windows)
 }
 
-// floating_window_render records the floating editor into the open frame the
-// host owns. A secondary window's render owns its root on every host.
-floating_window_render :: proc(
-	state: rawptr,
-	ui_context: ^gui.UI,
-	logical_width, logical_height: int,
-	dpi_scale: f32,
-) {
-	window := cast(^Floating_Window_State)state
-	if window == nil || ui_context == nil || ui_context.runtime == nil { return }
-	rt := ui_context.runtime
+// floating_window_render describes the floating editor. It sits under the
+// window's own root, as the primary window's description does.
+floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
+	rt := ui.runtime
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)
 	if !scratchpad_styles_ensure(app, rt) { return }
 	editor_accessibility_requests_drain(app, rt)
-	ui := ui_context
 	window.after_frame_previous_ui_description_runtime = app.ui_description_runtime
 	app.ui_description_runtime = rt
-	root := alicorn.container_begin(
-		ui, .Root, label="scratchpad-floating-document",
-		style=gui.layout_style(.Column, grow=1, gap=0, clip=true),
+	document_column, described := gui.layout_begin(
+		ui, gui.layout_style(.Column, grow=1, gap=0, clip=true),
+		label="scratchpad-floating-document",
 		color=alicorn.style_theme_color(rt, app.editor_theme, .Window_Background),
 	)
-	// A secondary window's render owns its root.
-	defer alicorn.container_end(ui)
+	if !described { return }
+	defer gui.layout_end(ui, document_column)
 	workbench_scope := gui.style_begin(ui, scratchpad_workbench_style_environment(app))
 	if document, found := find_document(&app.backend.state, window.document_id); found {
 		title := floating_window_document_heading(app, document)
 		if title != window.caption_title {
-			if alicorn.hosted_window_set_title(window.services.windows, title) {
+			if gui.ui_window_set_title(window.services.windows, title) {
 				delete(window.caption_title, context.allocator)
 				window.caption_title, _ = strings.clone(title, context.allocator)
 			}
@@ -680,7 +647,7 @@ floating_window_save :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 floating_window_toggle_topmost :: proc(window: ^Floating_Window_State) {
 	if window == nil { return }
 	requested := !window.always_on_top
-	if alicorn.hosted_window_set_always_on_top(window.services.windows, requested) { window.always_on_top = requested; window.caption_actions[1].state.checked = requested }
+	if gui.ui_window_set_always_on_top(window.services.windows, requested) { window.always_on_top = requested; window.caption_actions[1].state.checked = requested }
 }
 
 floating_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> host.Window_Chrome_Appearance {
@@ -692,8 +659,7 @@ floating_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -
 	return scratchpad_window_chrome_appearance(rawptr(app), rt)
 }
 
-floating_window_menu_command :: proc(state: rawptr, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
-	window := cast(^Floating_Window_State)state
+floating_window_menu_command :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)
@@ -704,17 +670,15 @@ floating_window_menu_command :: proc(state: rawptr, rt: ^alicorn.Runtime, comman
 	alicorn.invalidate_root(rt, "floating caption command")
 }
 
-floating_window_scheduled_wake :: proc(state: rawptr, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
-	window := cast(^Floating_Window_State)state
+floating_window_scheduled_wake :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)
 	application_scheduled_wake(app, rt, class)
 }
 
-floating_window_key :: proc(state: rawptr, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-	window := cast(^Floating_Window_State)state
-	if window == nil || window.owner == nil { return false }
+floating_window_key :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
+	if window.owner == nil { return false }
 	if key == .Zoom_In || key == .Zoom_Out || key == .Zoom_Reset {
 		app, scope := floating_editor_scope_enter(window, rt)
 		if app == nil { return false }
@@ -730,44 +694,28 @@ floating_window_key :: proc(state: rawptr, rt: ^alicorn.Runtime, key: alicorn.Ap
 	return false
 }
 
-floating_window_hosted_key :: proc(
-	state: rawptr,
-	rt: ^alicorn.Runtime,
-	_owner: alicorn.Node_ID,
-	event: alicorn.Hosted_Key_Event,
-) -> bool {
-	// Mirrors Alicorn's ui.run key adapter: only translated, pressed keys in
-	// the Application_Key vocabulary reach the shared handler.
-	if !event.pressed || event.key_code > u32(alicorn.Application_Key.Return) { return false }
-	return floating_window_key(state, rt, alicorn.Application_Key(event.key_code))
-}
-
-floating_window_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
-	window := cast(^Floating_Window_State)state
+floating_window_pointer :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)
 	editor_pointer(rawptr(app), rt, event, target)
 }
 
-floating_window_scroll_capture :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
-	window := cast(^Floating_Window_State)state
+floating_window_scroll_capture :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return false }
 	defer floating_editor_scope_leave(window, app, &scope)
 	return semantic_zoom_scroll_capture(app, rt, event, target)
 }
 
-floating_window_text_key :: proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
-	window := cast(^Floating_Window_State)state
+floating_window_text_key :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return false }
 	defer floating_editor_scope_leave(window, app, &scope)
 	return editor_text_key(app, rt, owner, event)
 }
 
-floating_window_text_input :: proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Hosted_Text_Input_Event) {
-	window := cast(^Floating_Window_State)state
+floating_window_text_input :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Hosted_Text_Input_Event) {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)

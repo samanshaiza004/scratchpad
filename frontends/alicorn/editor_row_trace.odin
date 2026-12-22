@@ -1,8 +1,8 @@
 package main
 
-// This opt-in observer is the one frontend diagnostic allowed to read
-// Alicorn's retained presentation internals. It only hashes runtime state;
-// normal editor behavior does not depend on the trace being enabled.
+// An opt-in observer of what each editor row retains for presentation. It only
+// hashes runtime state, through Alicorn's public read seams; normal editor
+// behavior does not depend on the trace being enabled.
 
 import "core:fmt"
 import "core:mem"
@@ -117,11 +117,10 @@ editor_row_trace_mix_text_style_span :: proc(hash: u64, span: alicorn.Text_Style
 }
 
 editor_row_trace_find_root :: proc(rt: ^alicorn.Runtime, text_node: alicorn.Node_ID) -> alicorn.Node_ID {
-	if rt == nil { return 0 }
 	current := text_node
 	for _ in 0..<64 {
-		node, found := rt.nodes[current]
-		if !found || node == nil { return text_node }
+		node, found := alicorn.node_presentation(rt, current)
+		if !found { return text_node }
 		if node.label == "scratchpad-editor-logical-line" || node.label == "scratchpad-table-visual-row" {
 			return current
 		}
@@ -131,20 +130,7 @@ editor_row_trace_find_root :: proc(rt: ^alicorn.Runtime, text_node: alicorn.Node
 	return text_node
 }
 
-editor_row_trace_node_in_subtree :: proc(rt: ^alicorn.Runtime, node_id, root_id: alicorn.Node_ID) -> bool {
-	if rt == nil || node_id == 0 || root_id == 0 { return false }
-	current := node_id
-	for _ in 0..<64 {
-		if current == root_id { return true }
-		node, found := rt.nodes[current]
-		if !found || node == nil || node.parent == 0 { return false }
-		current = node.parent
-	}
-	return false
-}
-
-editor_row_trace_style_node :: proc(hash: u64, node: ^alicorn.Node) -> u64 {
-	if node == nil { return hash }
+editor_row_trace_style_node :: proc(hash: u64, node: alicorn.Node_Presentation) -> u64 {
 	result := editor_wrap_fingerprint_mix(hash, u64(node.kind))
 	result = editor_wrap_fingerprint_mix(result, u64(node.font))
 	result = editor_row_trace_mix_f32(result, node.text_style.font_weight)
@@ -161,7 +147,7 @@ editor_row_trace_style_node :: proc(hash: u64, node: ^alicorn.Node) -> u64 {
 	result = editor_wrap_fingerprint_bool(result, node.style_environment.accessibility.differentiate_without_color)
 	result = editor_wrap_fingerprint_mix(result, u64(len(node.text_style_spans)))
 	for span in node.text_style_spans { result = editor_row_trace_mix_text_style_span(result, span) }
-	if node.text_run_valid {
+	if node.text_run.valid {
 		result = editor_wrap_fingerprint_bool(result, true)
 		result = editor_wrap_fingerprint_mix(result, node.text_run.font_generation)
 		result = editor_wrap_fingerprint_mix(result, node.text_run.style_hash)
@@ -225,14 +211,13 @@ editor_row_trace_fingerprints :: proc(
 	target: Editor_Row_Target,
 ) -> (fingerprints: Editor_Row_Trace_Fingerprints, row_node: alicorn.Node_ID, found: bool) {
 	if rt == nil || target.node == 0 { return }
-	text_node, text_found := rt.nodes[target.node]
-	if !text_found || text_node == nil { return }
+	// Both fail while a description is open; the trace reads completed frames.
+	order, order_ok := alicorn.retained_node_order(rt)
+	display, display_ok := alicorn.paint_display_list(rt)
+	if !order_ok || !display_ok { return }
+	text_node, text_found := alicorn.node_presentation(rt, target.node)
+	if !text_found { return }
 	row_node = editor_row_trace_find_root(rt, target.node)
-	if row_node == 0 { return }
-	row_found := false
-	row_found = row_node != target.node
-	if _, exists := rt.nodes[row_node]; exists { row_found = true }
-	if !row_found { return }
 	found = true
 
 	text_hash := u64(14695981039346656037)
@@ -249,10 +234,10 @@ editor_row_trace_fingerprints :: proc(
 	style_hash := u64(14695981039346656037)
 	geometry_hash := u64(14695981039346656037)
 	paint_hash := u64(14695981039346656037)
-	for node_id in rt.order {
-		if !editor_row_trace_node_in_subtree(rt, node_id, row_node) { continue }
-		node, node_found := rt.nodes[node_id]
-		if !node_found || node == nil { continue }
+	for node_id in order {
+		if !alicorn.node_is_within(rt, node_id, row_node) { continue }
+		node, node_found := alicorn.node_presentation(rt, node_id)
+		if !node_found { continue }
 		style_hash = editor_wrap_fingerprint_mix(style_hash, u64(node.kind))
 		style_hash = editor_row_trace_style_node(style_hash, node)
 		geometry_hash = editor_wrap_fingerprint_mix(geometry_hash, u64(node.kind))
@@ -261,20 +246,20 @@ editor_row_trace_fingerprints :: proc(
 		geometry_hash = editor_row_trace_mix_rect(geometry_hash, node.clip)
 		paint_hash = editor_wrap_fingerprint_mix(paint_hash, u64(node.kind))
 		paint_hash = editor_wrap_fingerprint_mix(paint_hash, node.paint_hash)
-		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.paint_background)
+		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.paints_background)
 		paint_hash = editor_row_trace_mix_color(paint_hash, node.color)
 		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.active)
 		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.selected)
 		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.hovered)
 		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.pressed)
-		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.text_interaction_show_caret)
+		paint_hash = editor_wrap_fingerprint_bool(paint_hash, node.shows_caret)
 		paint_hash = editor_wrap_fingerprint_mix(paint_hash, u64(len(node.text_paint_spans)))
 		for span in node.text_paint_spans { paint_hash = editor_row_trace_mix_text_paint_span(paint_hash, span) }
-		geometry_hash = editor_row_trace_mix_f32(geometry_hash, node.text_run.width if node.text_run_valid else 0)
-		geometry_hash = editor_row_trace_mix_f32(geometry_hash, node.text_run.height if node.text_run_valid else 0)
+		geometry_hash = editor_row_trace_mix_f32(geometry_hash, node.text_run.width)
+		geometry_hash = editor_row_trace_mix_f32(geometry_hash, node.text_run.height)
 	}
-	for command in rt.display {
-		if editor_row_trace_node_in_subtree(rt, command.owner, row_node) {
+	for command in display.commands {
+		if alicorn.node_is_within(rt, command.owner, row_node) {
 			paint_hash = editor_row_trace_paint_command(paint_hash, command)
 		}
 	}
