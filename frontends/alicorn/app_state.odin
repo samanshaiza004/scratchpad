@@ -92,6 +92,7 @@ App :: struct {
 	floating_surface_material: alicorn.Material_ID,
 	relief_materials: Scratchpad_Relief_Materials,
 	appearance_fixture_workbench: bool,
+	scene_fixture: Scene_Fixture,
 	appearance_fixture_pinned, appearance_fixture_pinned_ready: bool,
 	backend:                bridge.Backend,
 	visible_window_lane:    bridge.Visible_Window_Lane,

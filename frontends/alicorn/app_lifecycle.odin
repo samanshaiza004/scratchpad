@@ -348,6 +348,7 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 }
 
 application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
+	if app != nil { scene_fixture_scheduled_wake(app, rt) }
 	if class != .Frequent { return }
 	if app == nil || !app.backend.started { return }
 	if app.pinned.editing {

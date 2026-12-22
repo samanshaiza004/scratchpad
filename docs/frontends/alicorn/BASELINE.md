@@ -61,3 +61,22 @@ change the three scenes that show them:
 | git-sidebar | 47 | 49 | `f3bc0924c61ecd84` |
 | git-history | 80 | 70 | `443021125027649e` |
 | git-diff | 67 | 72 | `8608c032dae59995` |
+
+After the authoring, visual, interaction and validation work (Alicorn
+`ab03ca3`, 278 frontend tests):
+
+| Scene | Nodes | Paint commands | Fingerprint |
+|---|---:|---:|---|
+| start | 10 | 10 | `a2f695903c89b609` |
+| settings | 55 | 48 | `3f3466b465b558d3` |
+| quick-open (400 paths) | 30 | 35 | `96050a6d2d9e8afa` |
+| command-palette | 17 | 27 | `236e172f7ca15678` |
+| markdown-tasks | 35 | 18 | `217f045e3f74b2f4` |
+| git-sidebar | 48 | 50 | `8b97fb098edc8221` |
+| git-history | 80 | 70 | `99357be4a7528639` |
+| git-diff | 67 | 72 | `011fe59512a37918` |
+
+Alicorn has a text-size preference after all, and the frontend now follows it,
+so the two "not covered" notes about enlarged text above are out of date. The
+missing workspace and detached-window scenes are GPU captures now; see
+[VALIDATION.md](VALIDATION.md).

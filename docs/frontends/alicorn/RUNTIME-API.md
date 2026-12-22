@@ -62,6 +62,7 @@ semantic set helpers, which are plain `bit_set` literals.
 
 | Functions | Why |
 |---|---|
+| `request_presentation`, `style_root_accessibility_observation_set` | The scene fixture asks for a frame to capture, and sets an enlarged text size for one scene. |
 | `trace_action`, `cause_begin`, `cause_end` | Naming the cause of work in Alicorn's trace. |
 | `node_presentation`, `retained_node_order`, `paint_display_list` | The opt-in editor row trace and the style capture tool read what was painted. |
 | `begin_frame`, `end_frame`, `begin_presentation_frame`, `end_presentation_frame`, `container_begin`, `container_end`, `set_presentation_scale`, `text_engine_load_default_fonts` | The macOS style capture tool drives a Runtime without a window. |

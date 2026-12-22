@@ -92,7 +92,9 @@ git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		style=gui.layout_style(.Column, grow=1, clip=true),
 		label="git-sidebar-scroll", axes=.Vertical, scrollbars=.Auto, focusable=true)
 	defer gui.scroll_region_end(ui, scroll)
-	if gui.scroll_content(ui, gui.layout_style(.Column, height=FIT, padding=5, gap=4, clip=true), key=gui.key_string("scratchpad-git-sidebar-content"), label="git-sidebar-content", offset_y=scroll.offset_y) {
+	// A plain column, which the region scrolls. Alicorn cannot measure a
+	// scroll_content node, so an auto-height region would give it no height.
+	if gui.column(ui, key=gui.key_string("scratchpad-git-sidebar-content"), label="git-sidebar-content", padding=5, gap=4) {
 		git_change_group(app, ui, rt, fmt.tprintf("Staged · %d", staged_count), staged=true)
 		git_change_group(app, ui, rt, fmt.tprintf("Changes · %d", unstaged_count), staged=false)
 		if staged_count == 0 && unstaged_count == 0 { gui.text(ui, "Working tree clean.") }
@@ -154,8 +156,9 @@ git_commit_form :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, staged_cou
 		gui.key_string("scratchpad-git-commit-message"),
 		gui.layout_style(.Row, height=scaled(rt, 34))).node
 	if gui.button(ui, "Commit Staged", key="git-commit-staged",
-		width=-1, height=scaled(rt, 34), state=alicorn.Button_State{disabled=staged_count == 0 || app.backend.state.git.loading}, variant=.Primary,
-		content_style=GIT_SIDEBAR_ACTION_CONTENT) {
+		style=gui.layout_style(.Row, height=FIT, min_height=scaled(rt, 34)),
+		state=alicorn.Button_State{disabled=staged_count == 0 || app.backend.state.git.loading}, variant=.Primary,
+		text_style=alicorn.Text_Style{overflow=.Wrap}, content_style=GIT_SIDEBAR_ACTION_CONTENT) {
 		if !frame_deferred_action_schedule(app, .Git_Commit, value=app.git.commit.message.text) {
 			set_error(app, "Could not queue the Git commit until the current view finishes rendering.")
 			alicorn.invalidate_root(rt, "Scratchpad could not queue a Git commit")

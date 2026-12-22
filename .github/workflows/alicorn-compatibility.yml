@@ -1,0 +1,81 @@
+name: Alicorn compatibility
+
+# Builds Scratchpad against a newer Alicorn than it pins, to find breaking
+# changes before the pin moves. The pin in dependencies.lock.json is unchanged.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      alicorn-ref:
+        description: Alicorn branch, tag or commit to try
+        default: master
+
+jobs:
+  candidate:
+    runs-on: windows-latest
+    env:
+      ALICORN_REF: ${{ inputs.alicorn-ref || 'master' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Carnival-Science/Alicorn
+          ref: ${{ env.ALICORN_REF }}
+          path: .candidate/alicorn
+      - name: Use the candidate
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE '.candidate/alicorn'
+          "ALICORN_CANDIDATE_ROOT=$root" >> $env:GITHUB_ENV
+          "Candidate Alicorn: $(git -C $root rev-parse HEAD) ($env:ALICORN_REF)" >> $env:GITHUB_STEP_SUMMARY
+          "Pinned Alicorn: $((Get-Content dependencies.lock.json | ConvertFrom-Json).alicorn.revision)" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: laytan/setup-odin@v2
+        with:
+          token: false
+          release: nightly
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Add 64-bit cgo compiler to PATH
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:MSYS2_LOCATION 'ucrt64\bin')
+      # Frontend, bridge, scene, contrast, text-fit and accessibility tests.
+      - name: Test
+        shell: pwsh
+        run: .\tools\alicorn.ps1 test --allow-alicorn-revision
+      - name: SDL_GPU smoke
+        shell: pwsh
+        run: .\tools\alicorn.ps1 smoke -Renderer sdl-gpu --allow-alicorn-revision
+      - name: WebGPU smoke
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: .\tools\alicorn.ps1 smoke -Renderer webgpu --allow-alicorn-revision
+      - name: GPU scene captures
+        if: ${{ always() && !cancelled() }}
+        shell: pwsh
+        run: |
+          .\tools\alicorn.ps1 build --allow-alicorn-revision
+          go run ./tools/check-scene-captures
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: alicorn-compatibility-scenes
+          path: out/scenes/
+          if-no-files-found: ignore
+      - name: Report
+        if: ${{ always() }}
+        shell: pwsh
+        run: '"Result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY'

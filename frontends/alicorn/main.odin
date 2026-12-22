@@ -160,6 +160,7 @@ main :: proc() {
 		defer delete(fixture, context.allocator)
 		app.appearance_fixture_pinned = fixture == "1" || fixture == "true"
 	}
+	scene_fixture_initialize(&app)
 	run_scratchpad_application(&app)
 	if app.smoke {
 		session_passed := len(app.smoke_session_mode) == 0 || app.smoke_session_passed

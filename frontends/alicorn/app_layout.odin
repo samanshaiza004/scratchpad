@@ -458,6 +458,7 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 // After runs only once end_frame has reconciled and laid out the described tree.
 scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app_workbench_view_close_pending_apply(app, rt)
+	scene_fixture_after_frame(app, rt)
 	app_workbench_view_scroll_restore_after_frame(app, rt)
 	app_workbench_view_focus_after_frame(app, rt)
 	git_history_finalize_geometry(app, rt)
