@@ -180,7 +180,9 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		text := app.git.diff.text[line.start:line.end]
 		if line.kind == .Meta || line.kind == .Hunk {
 			color := gui.style_color(ui, .Muted_Text)
-			if line.kind == .Hunk { color = gui.style_color(ui, .Accent) }
+			if line.kind == .Hunk {
+				color = readable_ink(gui.style_color(ui, .Accent), gui.style_color(ui, .Text), gui.style_color(ui, .Editor_Background))
+			}
 			gui.text(ui, text, key=fmt.tprintf("git-diff-line-%d", index),
 				style=gui.layout_style(.Row, width=app.git.diff.content_width, height=21, padding=3),
 				color=color, font=.Monospace,
@@ -190,25 +192,29 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		background := alicorn.NO_BACKGROUND_COLOR
 		text_color := gui.style_color(ui, .Text)
 		marker := " "
+		number_color := gui.style_color(ui, .Muted_Text)
 		if line.kind == .Addition {
-			background = gui.style_color(ui, .Success)
-			background.a = 0.10
-			text_color = gui.style_color(ui, .Success)
+			colors := diff_colors(app, ui, rt, .Added)
+			background, text_color = colors.fill, colors.ink
 			marker = "+"
 		} else if line.kind == .Deletion {
-			background = gui.style_color(ui, .Danger)
-			background.a = 0.10
-			text_color = gui.style_color(ui, .Danger)
+			colors := diff_colors(app, ui, rt, .Removed)
+			background, text_color = colors.fill, colors.ink
 			marker = "−"
+		}
+		if line.kind == .Addition || line.kind == .Deletion {
+			// Line numbers sit on the tint too.
+			backdrop := color_composite(background, gui.style_color(ui, .Editor_Background))
+			number_color = readable_ink(number_color, gui.style_color(ui, .Text), backdrop)
 		}
 		if gui.layout(ui, gui.layout_style(.Row, width=app.git.diff.content_width, height=21, align=.Center, clip=true), key=gui.key_u64(u64(index+1)), label="git-diff-readable-line", color=background) {
 			old_text, new_text := "", ""
 			if line.old_line > 0 { old_text = fmt.tprintf("%d", line.old_line) }
 			if line.new_line > 0 { new_text = fmt.tprintf("%d", line.new_line) }
 			gui.text(ui, old_text, style=gui.layout_style(.Row, width=58, height=21, padding=3, align=.End),
-				font=.Monospace, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}, color=gui.style_color(ui, .Muted_Text))
+				font=.Monospace, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}, color=number_color)
 			gui.text(ui, new_text, style=gui.layout_style(.Row, width=58, height=21, padding=3, align=.End),
-				font=.Monospace, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}, color=gui.style_color(ui, .Muted_Text))
+				font=.Monospace, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}, color=number_color)
 			gui.text(ui, marker, style=gui.layout_style(.Row, width=24, height=21, align=.Center),
 				font=.Monospace, text_style=alicorn.Text_Style{font_size=11}, color=text_color)
 			gui.text(ui, text[1:], style=gui.layout_style(.Row, width=max(app.git.diff.content_width-140, 120), height=21),

@@ -311,21 +311,25 @@ workbench_group_render :: proc(
 		group_count := app_workbench_group_count(app)
 		view_index := workbench_view_find(window, group.active_view_id)
 		if view_index < 0 {
-			if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-				if group_count == 1 && len(app.backend.state.documents) == 0 {
-					if app.brand_mark != 0 {
-						_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
-							key=gui.key_string("scratchpad-brand-mark"),
-							style=gui.layout_style(.Row, width=40, height=40))
+			// The editor theme's ink needs the editor's paper under it: straight on
+			// the workbench it can be dark text on a dark surface.
+			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string(fmt.tprintf("workbench-empty-surface-%d", u64(group_id))), label="workbench-empty-surface", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
+				if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
+					if group_count == 1 && len(app.backend.state.documents) == 0 {
+						if app.brand_mark != 0 {
+							_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
+								key=gui.key_string("scratchpad-brand-mark"),
+								style=gui.layout_style(.Row, width=40, height=40))
+						}
+						gui.text(ui, "No document open")
+						gui.text(ui, "Open a file from this workspace to begin editing.")
+						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=210, height=42, variant=.Primary) {
+							quick_open_open_surface(app, rt)
+						}
+						gui.text(ui, "Ctrl+P opens Quick Open")
+					} else {
+						gui.text(ui, "This pane has no view.")
 					}
-					gui.text(ui, "No document open")
-					gui.text(ui, "Open a file from this workspace to begin editing.")
-					if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=210, height=42, variant=.Primary) {
-						quick_open_open_surface(app, rt)
-					}
-					gui.text(ui, "Ctrl+P opens Quick Open")
-				} else {
-					gui.text(ui, "This pane has no view.")
 				}
 			}
 			return
