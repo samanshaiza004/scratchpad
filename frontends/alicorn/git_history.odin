@@ -102,12 +102,12 @@ git_history_toolbar :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if wide, ok := gui.adaptive_alternative_begin(ui, gui.key_string("git-history-toolbar-wide"), "Wide",
 		minimum_width=GIT_HISTORY_TOOLBAR_WIDE_WIDTH, style=gui.layout_style(.Row, gap=10, align=.Center)); ok {
 		defer gui.adaptive_alternative_end(ui, wide)
-		git_history_toolbar_contents(app, ui, rt, title, "Open Beside", beside_width=100)
+		git_history_toolbar_contents(app, ui, rt, title, "Open Beside", beside_width=116)
 	}
 	if narrow, ok := gui.adaptive_alternative_begin(ui, gui.key_string("git-history-toolbar-narrow"), "Narrow",
 		style=gui.layout_style(.Row, gap=6, align=.Center)); ok {
 		defer gui.adaptive_alternative_end(ui, narrow)
-		git_history_toolbar_contents(app, ui, rt, "History", "Beside", beside_width=64)
+		git_history_toolbar_contents(app, ui, rt, "History", "Beside", beside_width=70)
 	}
 }
 

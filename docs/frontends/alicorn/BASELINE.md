@@ -58,6 +58,6 @@ change the three scenes that show them:
 
 | Scene | Nodes | Paint commands | Fingerprint |
 |---|---:|---:|---|
-| git-sidebar | 44 | 49 | `7b68f889ee6331a0` |
-| git-history | 77 | 70 | `6676d956052f5c00` |
-| git-diff | 64 | 72 | `9d223e55f0b22c21` |
+| git-sidebar | 47 | 49 | `f3bc0924c61ecd84` |
+| git-history | 80 | 70 | `443021125027649e` |
+| git-diff | 67 | 72 | `792e39697169af7d` |

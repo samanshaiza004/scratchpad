@@ -9,6 +9,13 @@ as separate entries.
 ## [Unreleased]
 
 ### Changed
+- The Git sidebar stays usable at narrow widths: its actions have their own row,
+  file rows put the name, before its directory, on a line above the actions, the
+  commit message is one line high again, and staging actions are labelled
+  "Stage" and "Unstage". The history toolbar shortens its labels in a narrow
+  pane.
+- Reorganized the Alicorn frontend by responsibility: `main.odin` is only the
+  entry point, and Quick Open and the Git views own their state and files.
 - Rewrote the Alicorn frontend against `alicorn:ui`: lexical and procedure-owned
   layout scopes, host-run `gui.run`/`webgpu.run` with typed callbacks, controlled
   `gui.Text_Buffer` fields, and `testui` screen tests. Updated the Alicorn pin.
