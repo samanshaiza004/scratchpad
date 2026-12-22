@@ -35,7 +35,7 @@ test_search_result_actions_complete_outside_description_loop :: proc(t: ^testing
 	app: App
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 1000, 800})
 	defer alicorn.destroy_runtime(&rt)
-	defer application_stop(rawptr(&app))
+	defer application_stop(&app)
 	fonts_loaded := alicorn.text_engine_load_font(&rt.text_engine, ALICORN_TEST_UI_FONT_DATA) &&
 		alicorn.text_engine_load_font_role(&rt.text_engine, .Monospace, ALICORN_TEST_MONO_FONT_DATA)
 	if !fonts_loaded {
@@ -66,7 +66,7 @@ test_search_result_actions_complete_outside_description_loop :: proc(t: ^testing
 	active_document_before := app.backend.state.active
 	testing.expect(t, active_document_before != "", "fixture must begin with an active editor document")
 	app.workspace_search_mode = true
-	app.workspace_search_query, _ = strings.clone("needle", context.allocator)
+	app.workspace_search_query.text, _ = strings.clone("needle", context.allocator)
 	app.workspace_search_started_query, _ = strings.clone("needle", context.allocator)
 	app.workspace_search_started_root, _ = strings.clone(app.backend.state.workspace_root, context.allocator)
 	workspace_search_view_begin(&app.workspace_search_view, 7)
@@ -89,7 +89,7 @@ test_search_result_actions_complete_outside_description_loop :: proc(t: ^testing
 	testing.expect(t, click_hit, "the preview's shaped text must map a pointer position to a source-text byte")
 	click := alicorn.Pointer_Event{kind=.Down, x=click_x, y=click_y, button=alicorn.POINTER_BUTTON_PRIMARY}
 	target := alicorn.process_pointer(&rt, click)
-	application_pointer(rawptr(&app), &rt, click, target)
+	application_pointer(&app, &rt, click, target)
 	testing.expect(t, app.workspace_search_edit_active && app.workspace_search_edit_index == 0,
 		"clicking source text must activate its result directly")
 	testing.expect(t, app.workspace_search_edit_ready,
@@ -111,7 +111,7 @@ test_search_result_actions_complete_outside_description_loop :: proc(t: ^testing
 	second_y := second_info.bounds.y+second_info.bounds.h*0.5
 	second_click := alicorn.Pointer_Event{kind=.Down, x=second_x, y=second_y, button=alicorn.POINTER_BUTTON_PRIMARY}
 	second_target := alicorn.process_pointer(&rt, second_click)
-	application_pointer(rawptr(&app), &rt, second_click, second_target)
+	application_pointer(&app, &rt, second_click, second_target)
 	testing.expect(t, app.workspace_search_edit_active && app.workspace_search_edit_index == 1 &&
 		app.workspace_search_edit_buffer.text == "needle two", "clicking a different result must safely transfer the single edit buffer")
 	testing.expect(t, app.backend.state.active == active_document_before,
@@ -137,7 +137,7 @@ test_search_result_actions_complete_outside_description_loop :: proc(t: ^testing
 		button=alicorn.POINTER_BUTTON_PRIMARY,
 	}
 	heading_target := alicorn.process_pointer(&rt, heading_click)
-	application_pointer(rawptr(&app), &rt, heading_click, heading_target)
+	application_pointer(&app, &rt, heading_click, heading_target)
 	testing.expect(t, !app.workspace_search_edit_active && app.workspace_search_view.generation != 7 &&
 		len(app.workspace_search_view.results) == 0, "heading navigation must safely finish editing and refresh after the click")
 }

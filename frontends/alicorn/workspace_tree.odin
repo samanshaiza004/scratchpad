@@ -33,20 +33,20 @@ Tree_Row :: struct {
 	expanded:  bool,
 }
 
-build_workspace_tree :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+build_workspace_tree :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if !app.backend.state.has_workspace {
 		app.tree_scroll_owner = 0
-		alicorn.container_begin(ui, .Container, label="workspace-tree-empty", style=alicorn.layout_style(grow=1, padding=12), color=alicorn.style_color(ui, .Subtle_Surface))
-		gui.text(ui, "Open a folder to browse files.")
-		alicorn.container_end(ui)
+		if gui.surface(ui, gui.layout_style(grow=1, padding=12), role=.Subtle_Surface, label="workspace-tree-empty") {
+			gui.text(ui, "Open a folder to browse files.")
+		}
 		return
 	}
 	root_index := tree_directory_index(app, "")
 	if root_index < 0 {
 		app.tree_scroll_owner = 0
-		alicorn.container_begin(ui, .Container, label="workspace-tree-loading", style=alicorn.layout_style(grow=1, padding=12), color=alicorn.style_color(ui, .Subtle_Surface))
-		gui.text(ui, "Loading workspace…")
-		alicorn.container_end(ui)
+		if gui.surface(ui, gui.layout_style(grow=1, padding=12), role=.Subtle_Surface, label="workspace-tree-loading") {
+			gui.text(ui, "Loading workspace…")
+		}
 		return
 	}
 
@@ -60,9 +60,9 @@ build_workspace_tree :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
 		app=app, rows=rows[:], active_document_path=active_document.path,
 		has_active_document=has_active_document,
 	}
-	_ = alicorn.drop_target(ui, SCRATCHPAD_DRAG_WORKSPACE, tree_semantic_id("", true), .On)
+	_ = gui.drop_target(ui, SCRATCHPAD_DRAG_WORKSPACE, tree_semantic_id("", true), .On)
 	event := alikit_tree.build(
-		ui, &app.workspace_tree_state, window, alicorn.key_string(TREE_SCROLL_KEY),
+		ui, &app.workspace_tree_state, window, gui.key_string(TREE_SCROLL_KEY),
 		workspace_tree_options(rawptr(&callbacks), session_ui_tree_scroll_request(app)),
 	)
 	app.tree_scroll_owner = app.workspace_tree_state.scroll_node
@@ -165,22 +165,22 @@ workspace_tree_icon_proc :: proc(_data: rawptr, item: alikit_tree.Item) -> alico
 	return .Folder_Closed
 }
 
-workspace_tree_label_color_proc :: proc(data: rawptr, ctx: ^alicorn.UI, item: alikit_tree.Item) -> alicorn.Color {
+workspace_tree_label_color_proc :: proc(data: rawptr, ctx: ^gui.UI, item: alikit_tree.Item) -> alicorn.Color {
 	callbacks := cast(^Workspace_Tree_Callback_Data)data
 	if callbacks == nil || ctx == nil { return {} }
 	row, _, found := workspace_tree_row_for_id(callbacks.rows, item.id)
 	if !found || !callbacks.has_active_document || row.is_dir ||
 	   !tree_path_is_workspace_entry(callbacks.app.tree_root_path, row.path, callbacks.active_document_path) {
-		return alicorn.style_color(ctx, .Text)
+		return gui.style_color(ctx, .Text)
 	}
 	return alicorn.style_contrast_fallback(
-		alicorn.style_color(ctx, .Accent),
-		alicorn.style_color(ctx, .Subtle_Surface),
+		gui.style_color(ctx, .Accent),
+		gui.style_color(ctx, .Subtle_Surface),
 		4.5,
 	)
 }
 
-workspace_tree_label_paint_proc :: proc(data: rawptr, ctx: ^alicorn.UI, item: alikit_tree.Item, label_node: alicorn.Node_ID) {
+workspace_tree_label_paint_proc :: proc(data: rawptr, ctx: ^gui.UI, item: alikit_tree.Item, label_node: alicorn.Node_ID) {
 	callbacks := cast(^Workspace_Tree_Callback_Data)data
 	if callbacks == nil || ctx == nil || ctx.runtime == nil || label_node == 0 { return }
 	row, _, found := workspace_tree_row_for_id(callbacks.rows, item.id)
@@ -190,16 +190,16 @@ workspace_tree_label_paint_proc :: proc(data: rawptr, ctx: ^alicorn.UI, item: al
 	if accessibility.differentiate_without_color {
 		spans := make([]alicorn.Text_Paint_Span, 1, allocator=alicorn.runtime_scratch_allocator(ctx.runtime))
 		spans[0] = alicorn.Text_Paint_Span{start=0, end=len(item.label), underline=true}
-		_ = alicorn.text_paint_spans(ctx, label_node, spans[:])
+		_ = gui.text_paint_spans(ctx, label_node, spans[:])
 	}
 }
 
-workspace_tree_row_hook :: proc(_data: rawptr, ctx: ^alicorn.UI, item: alikit_tree.Item, semantic: alicorn.Semantic_ID) {
-	_ = alicorn.drag_source(ctx, SCRATCHPAD_DRAG_WORKSPACE, semantic)
-	if item.expandable { _ = alicorn.drop_target(ctx, SCRATCHPAD_DRAG_WORKSPACE, semantic, .On) }
+workspace_tree_row_hook :: proc(_data: rawptr, ctx: ^gui.UI, item: alikit_tree.Item, semantic: alicorn.Semantic_ID) {
+	_ = gui.drag_source(ctx, SCRATCHPAD_DRAG_WORKSPACE, semantic)
+	if item.expandable { _ = gui.drop_target(ctx, SCRATCHPAD_DRAG_WORKSPACE, semantic, .On) }
 }
 
-workspace_tree_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+workspace_tree_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || app.tree_scroll_owner == 0 { return false }
 	rows := make([dynamic]Tree_Row, 0, allocator=context.temp_allocator)
 	defer delete(rows)

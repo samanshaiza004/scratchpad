@@ -121,11 +121,11 @@ projection_sidebar_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, requested_fi
 	find_set_message(&app.structural_view_error, "")
 }
 
-projection_sidebar_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+projection_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil { return }
 	if gui.button(ui, "Back to Files", key="projection-back-to-files", width=104, height=26,
 		text_style=alicorn.Text_Style{font_size=13, overflow=.Ellipsis},
-		content_style=alicorn.button_content_style(.Start, padding_x=4, padding_y=0), variant=.Quiet) {
+		content_style=gui.button_content_style(.Start, padding_x=4, padding_y=0), variant=.Quiet) {
 		app.workspace_projection_mode = false
 		alicorn.invalidate_root(rt, "Scratchpad returned to the file tree")
 	}
@@ -137,26 +137,26 @@ projection_sidebar_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtim
 	}
 
 	gui.text(ui, projection_sidebar_title(app.structural_projection_kind),
-		style=alicorn.layout_style(.Row, height=STRUCTURAL_VIEW_HEADER_HEIGHT),
-		color=alicorn.style_color(ui, .Text),
+		style=gui.layout_style(.Row, height=STRUCTURAL_VIEW_HEADER_HEIGHT),
+		color=gui.style_color(ui, .Text),
 		text_style=alicorn.Text_Style{font_size=13, font_weight=alicorn.FONT_WEIGHT_MEDIUM},
 	)
 	gui.text(ui, active.path,
-		style=alicorn.layout_style(.Row, height=STRUCTURAL_VIEW_HEADER_HEIGHT, clip=true),
-		color=alicorn.style_color(ui, .Muted_Text),
+		style=gui.layout_style(.Row, height=STRUCTURAL_VIEW_HEADER_HEIGHT, clip=true),
+		color=gui.style_color(ui, .Muted_Text),
 		text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis},
 	)
 	if app.structural_view_error != "" {
-		gui.text(ui, app.structural_view_error, color=alicorn.style_color(ui, .Muted_Text))
+		gui.text(ui, app.structural_view_error, color=gui.style_color(ui, .Muted_Text))
 		return
 	}
 	if !app.structural_view_owned {
-		gui.text(ui, "Loading source structure…", color=alicorn.style_color(ui, .Muted_Text))
+		gui.text(ui, "Loading source structure…", color=gui.style_color(ui, .Muted_Text))
 		return
 	}
 	window := &app.structural_view_window
 	if !window.ready {
-		gui.text(ui, "Updating source structure…", color=alicorn.style_color(ui, .Muted_Text))
+		gui.text(ui, "Updating source structure…", color=gui.style_color(ui, .Muted_Text))
 		return
 	}
 	if !window.supported {
@@ -166,26 +166,26 @@ projection_sidebar_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtim
 	}
 	if window.total == 0 {
 		gui.text(ui, projection_sidebar_empty_message(app.structural_projection_kind),
-			color=alicorn.style_color(ui, .Muted_Text))
+			color=gui.style_color(ui, .Muted_Text))
 		return
 	}
 	count := fmt.tprintf("%d results", window.total)
 	gui.text(ui, count,
-		style=alicorn.layout_style(.Row, height=STRUCTURAL_VIEW_HEADER_HEIGHT),
-		color=alicorn.style_color(ui, .Muted_Text),
+		style=gui.layout_style(.Row, height=STRUCTURAL_VIEW_HEADER_HEIGHT),
+		color=gui.style_color(ui, .Muted_Text),
 		text_style=alicorn.Text_Style{font_size=12},
 	)
-	list_key := alicorn.key_string(fmt.tprintf(
+	list_key := gui.key_string(fmt.tprintf(
 		"scratchpad-structural-view-%s-%s",
 		active.id,
 		app.structural_projection_kind,
 	))
-	list := alicorn.virtual_list_begin(
+	list, _ := gui.virtual_list_begin(
 		ui,
 		window.total,
 		STRUCTURAL_VIEW_ROW_HEIGHT,
 		key=list_key,
-		style=alicorn.layout_style(grow=1, clip=true),
+		style=gui.layout_style(grow=1, clip=true),
 		label=fmt.tprintf("%s in %s", projection_sidebar_title(app.structural_projection_kind), active.path),
 		focusable=true,
 	)
@@ -194,18 +194,18 @@ projection_sidebar_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtim
 		segment_index := position-window.first
 		if segment_index < 0 || segment_index >= len(window.segments) {
 			gui.text(ui, "Loading…",
-				key=alicorn.key_pair(window.generation, u64(position)),
-				style=alicorn.layout_style(.Row, height=STRUCTURAL_VIEW_ROW_HEIGHT),
-				color=alicorn.style_color(ui, .Muted_Text))
+				key=gui.key_pair(window.generation, u64(position)),
+				style=gui.layout_style(.Row, height=STRUCTURAL_VIEW_ROW_HEIGHT),
+				color=gui.style_color(ui, .Muted_Text))
 			continue
 		}
 		segment := window.segments[segment_index]
 		projection_sidebar_row(app, ui, rt, segment)
 	}
-	alicorn.virtual_list_end(ui, list)
+	gui.virtual_list_end(ui, list)
 }
 
-projection_sidebar_row :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, segment: bridge.Semantic_View_Segment) {
+projection_sidebar_row :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, segment: bridge.Semantic_View_Segment) {
 	kind := app.structural_projection_kind
 	title := segment.text
 	switch kind {
@@ -219,7 +219,7 @@ projection_sidebar_row :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime,
 		title = fmt.tprintf("%s  ·  %s", segment.label, segment.section_context if segment.section_context != "" else segment.text)
 	}
 	if gui.row(ui,
-		key=alicorn.key_pair(segment.generation, u64(segment.ordinal)),
+		key=gui.key_pair(segment.generation, u64(segment.ordinal)),
 		label=fmt.tprintf("structural-result-%d", segment.ordinal),
 		height=STRUCTURAL_VIEW_ROW_HEIGHT,
 		gap=3,
@@ -230,25 +230,25 @@ projection_sidebar_row :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime,
 			_ = gui.box(ui, width=indent_width, height=1, fill=alicorn.NO_BACKGROUND_COLOR)
 		}
 		if gui.button(ui, title,
-			key=alicorn.key_pair(segment.generation, u64(segment.ordinal)),
+			key=gui.key_pair(segment.generation, u64(segment.ordinal)),
 			grow=1,
 			height=29,
 			variant=.Quiet,
 			text_style=alicorn.Text_Style{font_size=13, overflow=.Ellipsis},
-			content_style=alicorn.button_content_style(.Start, padding_x=4, padding_y=2),
+			content_style=gui.button_content_style(.Start, padding_x=4, padding_y=2),
 		) {
 			_ = projection_sidebar_navigate(app, rt, segment, false)
 		}
 		gui.text(ui, fmt.tprintf("%d", segment.source_start_line),
-			style=alicorn.layout_style(.Row, width=30),
-			color=alicorn.style_color(ui, .Muted_Text),
+			style=gui.layout_style(.Row, width=30),
+			color=gui.style_color(ui, .Muted_Text),
 			text_style=alicorn.Text_Style{font_size=11},
 		)
 		if kind == "tasks" {
 			toggle_label := "Toggle"
 			if segment.section_context == "complete" { toggle_label = "Reopen" }
 			if gui.button(ui, toggle_label,
-				key=alicorn.key_pair(segment.generation, u64(segment.ordinal)+0x80000000),
+				key=gui.key_pair(segment.generation, u64(segment.ordinal)+0x80000000),
 				width=58,
 				height=26,
 				variant=.Toolbar,

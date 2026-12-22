@@ -256,7 +256,7 @@ frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	case .Action:
 		if !manual_folding_run_action(app, rt, action.value, action.document_id,
 			action.source_instance_id, action.editor_revision) {
-			application_menu_command(rawptr(app), rt, action_id_for(action.value))
+			application_menu_command(app, rt, action_id_for(action.value))
 		}
 	case:
 		set_error(app, "Scratchpad received an unsupported deferred frame action.")

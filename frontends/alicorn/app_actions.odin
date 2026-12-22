@@ -5,8 +5,7 @@ import alicorn "alicorn:runtime"
 import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
-application_menu_command :: proc(state: rawptr, rt: ^alicorn.Runtime, command: host.Application_Command_ID) {
-	app := cast(^App)state
+application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
 	if manual_folding_action(app, rt, string_for_action_id(command)) { return }
 	if command == action_id_for(ACTION_PIN_SELECTION) { pinned_command(app, rt, "add"); return }
 	if command == action_id_for(ACTION_PINNED_FOCUS) { pinned_focus_request(app, rt); return }
@@ -44,7 +43,7 @@ application_menu_command :: proc(state: rawptr, rt: ^alicorn.Runtime, command: h
 		return
 	}
 	if command == action_id_for(ACTION_VIEW_EDITOR_ZOOM_IN) || command == action_id_for(ACTION_VIEW_EDITOR_ZOOM_OUT) || command == action_id_for(ACTION_VIEW_EDITOR_ZOOM_RESET) {
-		key := host.Application_Key.Zoom_Reset
+		key := alicorn.Application_Key.Zoom_Reset
 		if command == action_id_for(ACTION_VIEW_EDITOR_ZOOM_IN) { key = .Zoom_In }
 		if command == action_id_for(ACTION_VIEW_EDITOR_ZOOM_OUT) { key = .Zoom_Out }
 		if image_preview_handle_zoom_key(app, rt, key) { return }
@@ -306,7 +305,7 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 		semantic_zoom_reveal_input(app, rt, view)
 		clipboard_text := ""
 		if action_id == ACTION_MARKDOWN_SMART_PASTE {
-			text, clipboard_ok := host.ClipboardGetText(app.services.clipboard, allocator=context.allocator)
+			text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
 			if !clipboard_ok {
 				set_error(app, "Could not read text from the system clipboard.")
 				alicorn.invalidate_root(rt, "Scratchpad smart paste clipboard read failed")
@@ -482,7 +481,7 @@ sync_menu_states :: proc(app: ^App) {
 				window_end := active_window.start_byte+u64(len(active_window.source))
 				paste_range_available = start_byte >= active_window.start_byte && end_byte <= window_end
 			}
-			item.state = alicorn.Action_State{enabled=has_text && paste_range_available && app.services.clipboard.get_text != nil}
+			item.state = alicorn.Action_State{enabled=has_text && paste_range_available && app.services.clipboard_text.get_text != nil}
 		case ACTION_EDIT_SELECT_ALL:
 			item.state = alicorn.Action_State{enabled=has_text && editor_current_byte_length(app, active_document) > 0}
 		case ACTION_EDIT_DELETE_LINE:
@@ -495,13 +494,13 @@ sync_menu_states :: proc(app: ^App) {
 			case ACTION_EDIT_UNDO, ACTION_EDIT_REDO, ACTION_EDIT_CUT, ACTION_EDIT_PASTE, ACTION_EDIT_SELECT_ALL, ACTION_SELECTION_EXPAND:
 				item.state.enabled = false
 			case ACTION_EDIT_COPY:
-				item.state = alicorn.Action_State{enabled=active_view != nil && len(active_view.preedit_text) > 0 && app.services.clipboard.set_text != nil}
+				item.state = alicorn.Action_State{enabled=active_view != nil && len(active_view.preedit_text) > 0 && app.services.clipboard_text.set_text != nil}
 			}
 		}
 	}
 }
 
-string_for_action_id :: proc(id: host.Application_Command_ID) -> string {
+string_for_action_id :: proc(id: alicorn.Action_ID) -> string {
 	if id == action_id_for(ACTION_EDIT_UNDO) { return ACTION_EDIT_UNDO }
 	if id == action_id_for(ACTION_EDIT_REDO) { return ACTION_EDIT_REDO }
 	if id == action_id_for(ACTION_EDIT_CUT) { return ACTION_EDIT_CUT }
@@ -552,7 +551,7 @@ string_for_action_id :: proc(id: host.Application_Command_ID) -> string {
 	return ""
 }
 
-menu_action_state :: proc(state: ^bridge.State_Envelope, id: host.Application_Command_ID) -> alicorn.Action_State {
+menu_action_state :: proc(state: ^bridge.State_Envelope, id: alicorn.Action_ID) -> alicorn.Action_State {
 	for action in state.actions {
 		if action_id_for(action.id) == id { return alicorn.Action_State{enabled=action.visible && action.enabled, checked=action.checked} }
 	}
@@ -571,13 +570,13 @@ find_action :: proc(state: ^bridge.State_Envelope, id: string) -> (action: bridg
 	return
 }
 
-action_id_for :: proc(name: string) -> host.Application_Command_ID {
+action_id_for :: proc(name: string) -> alicorn.Action_ID {
 	hash: u32 = 2_166_136_261
 	for character in name {
 		hash = (hash ~ u32(character)) * 16_777_619
 	}
 	if hash == 0 { hash = 1 }
-	return host.Application_Command_ID(hash)
+	return alicorn.Action_ID(hash)
 }
 
 Scratchpad_Global_Command :: enum {
@@ -621,7 +620,7 @@ Scratchpad_Global_Command :: enum {
 Scratchpad_Global_Command_Binding :: struct {
 	command: Scratchpad_Global_Command,
 	action_id: string,
-	application_key: host.Application_Key,
+	application_key: alicorn.Application_Key,
 	has_application_key: bool,
 	shortcut: host.Application_Menu_Shortcut,
 	has_shortcut: bool,
@@ -676,7 +675,7 @@ scratchpad_global_binding :: proc(command: Scratchpad_Global_Command) -> (bindin
 	return
 }
 
-scratchpad_global_command_for_key :: proc(key: host.Application_Key) -> (command: Scratchpad_Global_Command, found: bool) {
+scratchpad_global_command_for_key :: proc(key: alicorn.Application_Key) -> (command: Scratchpad_Global_Command, found: bool) {
 	for binding in SCRATCHPAD_GLOBAL_COMMAND_BINDINGS {
 		if binding.has_application_key && binding.application_key == key { return binding.command, true }
 	}
@@ -690,7 +689,7 @@ scratchpad_global_command_for_action :: proc(action_id: string) -> (command: Scr
 	return
 }
 
-scratchpad_global_command_id :: proc(command: Scratchpad_Global_Command) -> host.Application_Command_ID {
+scratchpad_global_command_id :: proc(command: Scratchpad_Global_Command) -> alicorn.Action_ID {
 	binding, found := scratchpad_global_binding(command)
 	if !found || binding.action_id == "" { return 0 }
 	return action_id_for(binding.action_id)

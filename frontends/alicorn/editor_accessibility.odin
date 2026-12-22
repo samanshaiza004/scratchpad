@@ -2,6 +2,7 @@ package main
 
 import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 editor_accessibility_lane :: proc(app: ^App) -> ^Accessibility_Source_Lane {
@@ -99,7 +100,7 @@ editor_accessibility_document_has_pending_edit :: proc(app: ^App, document_id: s
 
 editor_accessibility_build_semantics :: proc(
 	app: ^App,
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	rt: ^alicorn.Runtime,
 	document: bridge.State_Document,
 	area_node: alicorn.Node_ID,
@@ -188,8 +189,8 @@ editor_accessibility_build_semantics :: proc(
 	}
 	area_label := document_title(document.path)
 	if area_label == "" { area_label = "Document editor" }
-	if !alicorn.semantic_describe_as(ui, editor_accessibility_area_id(document.id, document.instance_id), .Text_Area, area_label,
-	                                 description=description, states=area_states, actions=area_actions) {
+	if !gui.semantic_describe(ui, .Text_Area, area_label, description=description, states=area_states, actions=area_actions,
+	                          id=editor_accessibility_area_id(document.id, document.instance_id)) {
 		return
 	}
 

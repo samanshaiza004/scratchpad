@@ -68,7 +68,7 @@ pinned_surface_test_button_enabled :: proc(rt: ^alicorn.Runtime, label: string) 
 	snapshot:=alicorn.semantic_snapshot(rt,context.temp_allocator)
 	defer alicorn.semantic_snapshot_destroy(&snapshot)
 	for item in snapshot.nodes {
-		if item.role==.Button && item.label==label {
+		if (item.role==.Button || item.role==.Menu_Item) && item.label==label {
 			return !alicorn.semantic_states_has(item.states,.Disabled)
 		}
 	}
@@ -177,7 +177,7 @@ test_pinned_source_card_labels_geometry_and_themes :: proc(t: ^testing.T) {
 	menu_snapshot:=alicorn.semantic_snapshot(&f.rt,context.temp_allocator)
 	move_up_count,move_down_count,remove_count:=0,0,0
 	for item in menu_snapshot.nodes {
-		if item.role!=.Button {continue}
+		if item.role!=.Menu_Item {continue}
 		if item.label=="Move up" {move_up_count+=1}
 		if item.label=="Move down" {move_down_count+=1}
 		if item.label=="Remove pin" {remove_count+=1}

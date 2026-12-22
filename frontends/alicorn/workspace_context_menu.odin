@@ -2,6 +2,7 @@ package main
 
 import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 Workspace_Context_Target :: enum {
 	None,
@@ -88,7 +89,7 @@ workspace_context_menu_item_is_current :: proc(app: ^App) -> bool {
 	return false
 }
 
-workspace_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+workspace_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil { return }
 	if app.pinned.context_menu_open { return }
 	if app.workspace_search_context_menu_open {
@@ -110,7 +111,8 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Ru
 			app.workspace_search_context_projection_key = 0
 			return
 		}
-		if !alicorn.context_menu_begin(ui, alicorn.key_string("scratchpad-workspace-search-context-menu")) { return }
+		menu, menu_open := gui.context_menu_begin(ui, gui.key_string("scratchpad-workspace-search-context-menu"))
+		if !menu_open { return }
 		can_go_to_source := true
 		if app.workspace_search_edit_active {
 			can_go_to_source = !workspace_search_edit_has_pending_intents(app)
@@ -119,8 +121,8 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Ru
 				if found && interaction.composition_active { can_go_to_source = false }
 			}
 		}
-		alicorn.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_SEARCH_GO_TO_SOURCE), "Go to source", can_go_to_source)
-		action := alicorn.context_menu_end(ui)
+		gui.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_SEARCH_GO_TO_SOURCE), "Go to source", can_go_to_source)
+		action := gui.context_menu_end(ui, menu)
 		if action == action_id_for(ACTION_WORKSPACE_SEARCH_GO_TO_SOURCE) && can_go_to_source {
 			app.workspace_search_context_menu_open = false
 			_ = workspace_search_go_to_source(app, rt, index)
@@ -137,18 +139,19 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Ru
 		workspace_context_menu_clear(app)
 		return
 	}
-	if !alicorn.context_menu_begin(ui, alicorn.key_string("scratchpad-workspace-context-menu")) { return }
+	menu, menu_open := gui.context_menu_begin(ui, gui.key_string("scratchpad-workspace-context-menu"))
+	if !menu_open { return }
 	if app.workspace_context_target == .Workspace_Root {
 		can_create := app.backend.started && app.backend.state.has_workspace
-		alicorn.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_NEW_FILE), "New File…", can_create)
-		alicorn.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_NEW_FOLDER), "New Folder…", can_create)
+		gui.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_NEW_FILE), "New File…", can_create)
+		gui.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_NEW_FOLDER), "New Folder…", can_create)
 	} else {
-		alicorn.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_RENAME), "Rename", action_enabled(&app.backend.state, ACTION_WORKSPACE_RENAME))
-		alicorn.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_MOVE), "Move…", action_enabled(&app.backend.state, ACTION_WORKSPACE_MOVE))
-		alicorn.context_menu_separator(ui)
-		alicorn.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_TRASH), "Move to Trash", action_enabled(&app.backend.state, ACTION_WORKSPACE_TRASH))
+		gui.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_RENAME), "Rename", action_enabled(&app.backend.state, ACTION_WORKSPACE_RENAME))
+		gui.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_MOVE), "Move…", action_enabled(&app.backend.state, ACTION_WORKSPACE_MOVE))
+		gui.context_menu_separator(ui)
+		gui.context_menu_item(ui, action_id_for(ACTION_WORKSPACE_TRASH), "Move to Trash", action_enabled(&app.backend.state, ACTION_WORKSPACE_TRASH))
 	}
-	action := alicorn.context_menu_end(ui)
+	action := gui.context_menu_end(ui, menu)
 	if action == 0 { return }
 	if app.workspace_context_target == .Workspace_Root {
 		if action == action_id_for(ACTION_WORKSPACE_NEW_FILE) {
@@ -172,8 +175,7 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Ru
 	workspace_context_menu_clear(app)
 }
 
-application_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
-	app := cast(^App)state
+application_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
 	if app.editor_font_picker_open {
 		_ = scratchpad_editor_font_picker_pointer(app, rt, event, target)
 		return
@@ -195,5 +197,5 @@ application_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.
 	if workspace_tree_pointer(app, rt, event, target) { return }
 	if workspace_context_menu_pointer(app, rt, event, target) { return }
 	workbench_group_activate_from_pointer(app, rt, event)
-	editor_pointer(state, rt, event, target)
+	editor_pointer(rawptr(app), rt, event, target)
 }

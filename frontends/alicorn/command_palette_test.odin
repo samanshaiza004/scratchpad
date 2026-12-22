@@ -74,7 +74,7 @@ test_command_palette_enabled_commands_and_recents_sort_stably :: proc(t: ^testin
 		{action_id="file.open", title="Open File", category="File", enabled=true, order=1},
 		{action_id="workspace.new-file", title="New File", category="Workspace", enabled=true, order=2},
 	}
-	recent := [?]host.Application_Command_ID{action_id_for("workspace.new-file")}
+	recent := [?]alicorn.Action_ID{action_id_for("workspace.new-file")}
 	filtered := command_palette_filter_results(candidates[:], "", recent[:], context.temp_allocator)
 	defer delete(filtered)
 	testing.expect(t, len(filtered) == 3, "an empty query should show all currently visible commands")
@@ -134,8 +134,8 @@ test_command_palette_focus_keyboard_and_dismissal_are_local :: proc(t: ^testing.
 	testing.expect(t, app.command_palette_open && rt.focused == app.command_palette_node,
 		"opening the palette should move focus into its query field after that node exists")
 
-	down_handled := application_key(rawptr(&app), &rt, .Down)
-	escape_handled := application_key(rawptr(&app), &rt, .Escape)
+	down_handled := application_key(&app, &rt, .Down)
+	escape_handled := application_key(&app, &rt, .Escape)
 	testing.expect(t, down_handled && escape_handled && !app.command_palette_open,
 		"palette navigation and Escape should be consumed locally instead of leaking to the workspace")
 
@@ -296,7 +296,7 @@ test_command_palette_yields_navigation_during_ime_composition :: proc(t: ^testin
 		return
 	}
 	selection_before := app.command_palette_component.selection.id
-	handled := application_key(rawptr(&app), &rt, .Down)
+	handled := application_key(&app, &rt, .Down)
 	interaction, found := alicorn.text_field_interaction(&rt, query_node)
 	testing.expect(t, !handled && app.command_palette_open && found && interaction.composition_active &&
 		app.command_palette_component.selection.id == selection_before,
@@ -336,6 +336,7 @@ test_command_palette_sizes_from_results_and_caps_scroll_content :: proc(t: ^test
 	visible_sparse := min(max(len(sparse), 1), COMMAND_PALETTE_MAX_VISIBLE_ROWS)
 	if !command_palette_test_build(t, &app, &rt) { return }
 	panel, panel_ok := alicorn.node_info(&rt, app.command_palette_panel_node)
+	query_sparse, query_sparse_ok := alicorn.node_info(&rt, app.command_palette_node)
 	testing.expect(t, panel_ok && len(sparse) > 0 && len(sparse) < COMMAND_PALETTE_MAX_VISIBLE_ROWS,
 		"the focused query should produce a short natural-height result list")
 	if panel_ok {
@@ -351,10 +352,20 @@ test_command_palette_sizes_from_results_and_caps_scroll_content :: proc(t: ^test
 	if !command_palette_test_build(t, &app, &rt) { return }
 	panel, panel_ok = alicorn.node_info(&rt, app.command_palette_panel_node)
 	list, list_ok := alicorn.node_info(&rt, app.command_palette_results_scroll_node)
+	query_full, query_full_ok := alicorn.node_info(&rt, app.command_palette_node)
 	testing.expect(t, len(all_results) > COMMAND_PALETTE_MAX_VISIBLE_ROWS,
 		"the real command set should exceed the palette's bounded visible row count")
 	testing.expect(t, panel_ok && panel.bounds.h == f32(108)+COMMAND_PALETTE_MAX_LIST_HEIGHT,
 		"many results should grow the panel only to the capped list height")
+	// Quick Open semantics: growing the result set must extend the panel
+	// downward, never move the search field's anchor.
+	testing.expect(t, query_sparse_ok && query_full_ok &&
+		query_sparse.bounds.y == query_full.bounds.y,
+		"the palette search field should keep its vertical position across result-count changes")
+	if query_sparse_ok && query_full_ok {
+		testing.expect(t, query_full.bounds.y >= panel.bounds.y,
+			"the search field should stay inside the anchored panel")
+	}
 	testing.expect(t, list_ok && list.scroll_content_height == f32(len(all_results))*COMMAND_PALETTE_ROW_HEIGHT &&
 		list.scroll_viewport_height <= COMMAND_PALETTE_MAX_LIST_HEIGHT,
 		"the palette should retain the full result extent while keeping the scroll viewport bounded")

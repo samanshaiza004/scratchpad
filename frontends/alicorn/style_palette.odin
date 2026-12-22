@@ -1,6 +1,7 @@
 package main
 
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import "core:strings"
 
@@ -212,7 +213,7 @@ scratchpad_modal_backdrop_effect :: proc(
 	if !enabled || app == nil || rt == nil || scratchpad_modal_requires_opaque_surfaces(app, rt) {
 		return alicorn.BACKDROP_NONE
 	}
-	return alicorn.backdrop_blur(SCRATCHPAD_MODAL_BLUR_SIGMA, .Direct)
+	return gui.backdrop_blur(SCRATCHPAD_MODAL_BLUR_SIGMA, .Direct)
 }
 
 scratchpad_modal_overlay_color :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.Color {
@@ -239,19 +240,19 @@ scratchpad_modal_panel_fill :: proc(app: ^App, rt: ^alicorn.Runtime, translucent
 }
 
 scratchpad_modal_surface_begin :: proc(
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	app: ^App,
 	rt: ^alicorn.Runtime,
 	key: alicorn.UI_Key,
 	label: string,
 	style: alicorn.Layout_Style,
-) -> alicorn.Node_ID {
-	return alicorn.surface_begin(
+) -> (gui.Scope, bool) {
+	return gui.surface_begin(
 		ui,
-		alicorn.surface_core_color_role(.Surface),
+		style,
+		role=.Surface,
 		key=key,
 		label=label,
-	style=style,
 		shape=scratchpad_surface_shape(app, 6),
 		material=scratchpad_surface_material(app, app.floating_surface_material),
 		physical_height=scratchpad_surface_height(app, 1),

@@ -72,7 +72,7 @@ workspace_mutation_begin :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspac
 	alicorn.invalidate_root(rt, "Scratchpad workspace operation opened")
 }
 
-workspace_mutation_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+workspace_mutation_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || app.workspace_mutation_kind == .None { return false }
 	#partial switch key {
 	case .Escape:
@@ -101,7 +101,7 @@ workspace_mutation_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		if app.workspace_mutation_queued || app.workspace_mutation_kind == .Trash {
 			key := "workspace-mutation-cancel"
 			if app.workspace_mutation_kind == .Trash { key = "workspace-trash-cancel" }
-			if id, found := alicorn.node_by_key(rt, alicorn.key_string(key), .Button); found && alicorn.focus(rt, id) {
+			if id, found := alicorn.node_by_key(rt, gui.key_string(key), .Button); found && alicorn.focus(rt, id) {
 				app.workspace_mutation_focus_pending = false
 				return
 			}
@@ -145,7 +145,7 @@ workspace_mutation_stem_end :: proc(name: string) -> int {
 	return len(name)
 }
 
-workspace_mutation_build_dialog :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil { return }
 	label := "Workspace operation"
 	if app.workspace_mutation_kind == .Create_File { label = "New File" }
@@ -154,69 +154,71 @@ workspace_mutation_build_dialog :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn
 	if app.workspace_mutation_kind == .Move { label = "Move" }
 	if app.workspace_mutation_kind == .Trash { label = "Move to Trash" }
 	if app.workspace_mutation_kind == .Trash {
-		alicorn.modal_overlay_begin(ui, alicorn.key_string("workspace-trash-overlay"), style=alicorn.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt))
-		scratchpad_modal_surface_begin(ui, app, rt, alicorn.key_string("workspace-trash-dialog"), "workspace-trash-dialog", alicorn.layout_style(.Column, width=500, height=220, padding=22, gap=12, align=.Start, clip=true))
-		gui.text(ui, "Move this workspace item to the operating system Trash?")
-		gui.text(ui, app.workspace_mutation_source)
-		if app.workspace_mutation_queued {
-			gui.text(ui, "Waiting for pending editor changes to finish…")
-			if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
-				workspace_mutation_cancel(app, rt)
-			}
-		} else if app.workspace_mutation_dirty {
-			count := workspace_mutation_dirty_document_count(app)
-			gui.text(ui, fmt.tprintf("%d open document(s) have unsaved changes.", count))
-			if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
-			if gui.row(ui, label="workspace-trash-dirty-actions", height=38, gap=8, align=.Center) {
-				if gui.button(ui, "Save & Trash", key="workspace-trash-save", width=128, height=34) {
-					workspace_mutation_save_and_trash(app, rt)
-				}
-				if gui.button(ui, "Discard & Trash", key="workspace-trash-discard", width=138, height=34) {
-					workspace_mutation_submit(app, rt, true)
-				}
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-trash-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+			defer gui.modal_end(ui, modal)
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("workspace-trash-dialog"), "workspace-trash-dialog", gui.layout_style(.Column, width=500, height=220, padding=22, gap=12, align=.Start, clip=true))
+			defer gui.surface_end(ui, dialog)
+			gui.text(ui, "Move this workspace item to the operating system Trash?")
+			gui.text(ui, app.workspace_mutation_source)
+			if app.workspace_mutation_queued {
+				gui.text(ui, "Waiting for pending editor changes to finish…")
 				if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
 					workspace_mutation_cancel(app, rt)
 				}
-			}
-		} else {
-			if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
-			if gui.row(ui, label="workspace-trash-actions", height=38, gap=8, align=.Center) {
-				if gui.button(ui, "Move to Trash", key="workspace-trash-confirm", width=132, height=34) {
-					workspace_mutation_submit(app, rt, false)
+			} else if app.workspace_mutation_dirty {
+				count := workspace_mutation_dirty_document_count(app)
+				gui.text(ui, fmt.tprintf("%d open document(s) have unsaved changes.", count))
+				if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
+				if gui.row(ui, label="workspace-trash-dirty-actions", height=38, gap=8, align=.Center) {
+					if gui.button(ui, "Save & Trash", key="workspace-trash-save", width=128, height=34) {
+						workspace_mutation_save_and_trash(app, rt)
+					}
+					if gui.button(ui, "Discard & Trash", key="workspace-trash-discard", width=138, height=34) {
+						workspace_mutation_submit(app, rt, true)
+					}
+					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
+						workspace_mutation_cancel(app, rt)
+					}
 				}
-				if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
-					workspace_mutation_cancel(app, rt)
+			} else {
+				if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
+				if gui.row(ui, label="workspace-trash-actions", height=38, gap=8, align=.Center) {
+					if gui.button(ui, "Move to Trash", key="workspace-trash-confirm", width=132, height=34) {
+						workspace_mutation_submit(app, rt, false)
+					}
+					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
+						workspace_mutation_cancel(app, rt)
+					}
 				}
 			}
 		}
-		alicorn.surface_end(ui)
-		alicorn.modal_overlay_end(ui)
 		return
 	}
 
-	alicorn.modal_overlay_begin(ui, alicorn.key_string("workspace-mutation-overlay"), style=alicorn.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt))
-	scratchpad_modal_surface_begin(ui, app, rt, alicorn.key_string("workspace-mutation-dialog"), "workspace-mutation-dialog", alicorn.layout_style(.Column, width=500, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=320, padding=22, gap=12, align=.Start, clip=true))
-	gui.text(ui, label)
-	if app.workspace_mutation_queued {
-		gui.text(ui, "Waiting for pending editor changes to finish…")
-	} else if app.workspace_mutation_kind == .Move {
-		gui.text(ui, fmt.tprintf("Move %s to a workspace-relative destination path.", app.workspace_mutation_source))
-		app.workspace_mutation_name_node = alicorn.text_field(ui, app.workspace_mutation_name, key=alicorn.key_string("workspace-mutation-destination"), style=alicorn.layout_style(.Row, height=40), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-	} else {
-		if app.workspace_mutation_kind == .Rename { gui.text(ui, app.workspace_mutation_source) }
-		app.workspace_mutation_name_node = alicorn.text_field(ui, app.workspace_mutation_name, key=alicorn.key_string("workspace-mutation-name"), style=alicorn.layout_style(.Row, height=40), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-	}
-	if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
-	if gui.row(ui, label="workspace-mutation-actions", height=38, gap=8, align=.Center) {
-		if gui.button(ui, "Cancel", key="workspace-mutation-cancel", width=88, height=34, variant=.Quiet) {
-			workspace_mutation_cancel(app, rt)
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-mutation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		defer gui.modal_end(ui, modal)
+		dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("workspace-mutation-dialog"), "workspace-mutation-dialog", gui.layout_style(.Column, width=500, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=320, padding=22, gap=12, align=.Start, clip=true))
+		defer gui.surface_end(ui, dialog)
+		gui.text(ui, label)
+		if app.workspace_mutation_queued {
+			gui.text(ui, "Waiting for pending editor changes to finish…")
+		} else if app.workspace_mutation_kind == .Move {
+			gui.text(ui, fmt.tprintf("Move %s to a workspace-relative destination path.", app.workspace_mutation_source))
+			app.workspace_mutation_name_node = scratchpad_text_field(ui, rt, "Destination path", &app.workspace_mutation_name, gui.key_string("workspace-mutation-destination"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+		} else {
+			if app.workspace_mutation_kind == .Rename { gui.text(ui, app.workspace_mutation_source) }
+			app.workspace_mutation_name_node = scratchpad_text_field(ui, rt, "Name", &app.workspace_mutation_name, gui.key_string("workspace-mutation-name"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		}
-		if !app.workspace_mutation_queued && gui.button(ui, label if app.workspace_mutation_kind == .Rename || app.workspace_mutation_kind == .Move else "Create", key="workspace-mutation-confirm", width=118, height=34, variant=.Primary) {
-			workspace_mutation_submit(app, rt, false)
+		if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
+		if gui.row(ui, label="workspace-mutation-actions", height=38, gap=8, align=.Center) {
+			if gui.button(ui, "Cancel", key="workspace-mutation-cancel", width=88, height=34, variant=.Quiet) {
+				workspace_mutation_cancel(app, rt)
+			}
+			if !app.workspace_mutation_queued && gui.button(ui, label if app.workspace_mutation_kind == .Rename || app.workspace_mutation_kind == .Move else "Create", key="workspace-mutation-confirm", width=118, height=34, variant=.Primary) {
+				workspace_mutation_submit(app, rt, false)
+			}
 		}
 	}
-	alicorn.surface_end(ui)
-	alicorn.modal_overlay_end(ui)
 }
 
 workspace_mutation_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -237,10 +239,9 @@ workspace_mutation_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 workspace_mutation_clear :: proc(app: ^App) {
 	if app == nil { return }
 	if len(app.workspace_mutation_source) > 0 { delete(app.workspace_mutation_source, context.allocator) }
-	if len(app.workspace_mutation_name) > 0 { delete(app.workspace_mutation_name, context.allocator) }
+	_ = scratchpad_text_set(&app.workspace_mutation_name, "")
 	if len(app.workspace_mutation_error) > 0 { delete(app.workspace_mutation_error, context.allocator) }
 	app.workspace_mutation_source = ""
-	app.workspace_mutation_name = ""
 	app.workspace_mutation_error = ""
 	app.workspace_mutation_name_node = 0
 	app.workspace_mutation_focus_pending = false
@@ -252,13 +253,9 @@ workspace_mutation_clear :: proc(app: ^App) {
 
 workspace_mutation_set_name :: proc(app: ^App, value: string) {
 	if app == nil { return }
-	name_copy, clone_error := strings.clone(value, context.allocator)
-	if clone_error != nil {
+	if !scratchpad_text_set(&app.workspace_mutation_name, value) {
 		workspace_mutation_set_error(app, "Could not retain the operation name.")
-		return
 	}
-	if len(app.workspace_mutation_name) > 0 { delete(app.workspace_mutation_name, context.allocator) }
-	app.workspace_mutation_name = name_copy
 }
 
 workspace_mutation_set_error :: proc(app: ^App, value: string) {
@@ -272,7 +269,7 @@ workspace_mutation_set_error :: proc(app: ^App, value: string) {
 workspace_mutation_submit :: proc(app: ^App, rt: ^alicorn.Runtime, discard: bool) {
 	if app == nil || rt == nil || app.workspace_mutation_kind == .None { return }
 	if app.workspace_mutation_queued { return }
-	if app.workspace_mutation_kind != .Trash && app.workspace_mutation_name == "" {
+	if app.workspace_mutation_kind != .Trash && app.workspace_mutation_name.text == "" {
 		workspace_mutation_set_error(app, "Enter a name or destination path.")
 		app.workspace_mutation_focus_pending = true
 		alicorn.invalidate_root(rt, "Scratchpad workspace operation needs a value")
@@ -283,8 +280,8 @@ workspace_mutation_submit :: proc(app: ^App, rt: ^alicorn.Runtime, discard: bool
 			app,
 			.Workspace_Mutation,
 			path=app.workspace_mutation_source,
-			name=app.workspace_mutation_name,
-			relative_path=app.workspace_mutation_name if app.workspace_mutation_kind == .Move else "",
+			name=app.workspace_mutation_name.text,
+			relative_path=app.workspace_mutation_name.text if app.workspace_mutation_kind == .Move else "",
 			workspace_mutation_kind=app.workspace_mutation_kind,
 			source_is_dir=app.workspace_mutation_source_is_dir,
 			discard=discard,
@@ -307,8 +304,8 @@ workspace_mutation_submit :: proc(app: ^App, rt: ^alicorn.Runtime, discard: bool
 		rt,
 		app.workspace_mutation_kind,
 		app.workspace_mutation_source,
-		app.workspace_mutation_name,
-		app.workspace_mutation_name if app.workspace_mutation_kind == .Move else "",
+		app.workspace_mutation_name.text,
+		app.workspace_mutation_name.text if app.workspace_mutation_kind == .Move else "",
 		app.workspace_mutation_source_is_dir,
 		discard,
 		app.backend.state.workspace_root,
@@ -572,7 +569,7 @@ tree_restore_mutation_focus :: proc(app: ^App, rt: ^alicorn.Runtime, path: strin
 	_ = alicorn.semantic_focus_clear(rt)
 }
 
-tree_move_horizontal_focus :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+tree_move_horizontal_focus :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || (key != .Left && key != .Right) { return false }
 	rows := make([dynamic]Tree_Row, 0, allocator=context.temp_allocator)
 	defer delete(rows)

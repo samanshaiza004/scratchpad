@@ -210,7 +210,7 @@ command_palette_sort :: proc(results: []Command_Palette_Result) {
 	}
 }
 
-command_palette_recent_rank :: proc(action_id: host.Application_Command_ID, recent: []host.Application_Command_ID) -> int {
+command_palette_recent_rank :: proc(action_id: alicorn.Action_ID, recent: []alicorn.Action_ID) -> int {
 	for id, index in recent {
 		if id == action_id { return index }
 	}
@@ -257,7 +257,7 @@ command_palette_add_or_enrich :: proc(
 	})
 }
 
-command_palette_menu_action_name :: proc(app: ^App, id: host.Application_Command_ID) -> string {
+command_palette_menu_action_name :: proc(app: ^App, id: alicorn.Action_ID) -> string {
 	if app != nil {
 		for action in app.backend.state.actions {
 			if action_id_for(action.id) == id { return action.id }
@@ -327,7 +327,7 @@ command_palette_collect_results :: proc(app: ^App, allocator: mem.Allocator) -> 
 command_palette_filter_results :: proc(
 	candidates: []Command_Palette_Result,
 	query: string,
-	recent: []host.Application_Command_ID,
+	recent: []alicorn.Action_ID,
 	allocator: mem.Allocator,
 ) -> [dynamic]Command_Palette_Result {
 	results := make([dynamic]Command_Palette_Result, 0, allocator=allocator)
@@ -436,9 +436,9 @@ command_palette_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtim
 	app.command_palette_previous_focus = app.command_palette_component.previous_focus
 }
 
-command_palette_recent_add :: proc(app: ^App, id: host.Application_Command_ID) {
+command_palette_recent_add :: proc(app: ^App, id: alicorn.Action_ID) {
 	if app == nil || id == 0 { return }
-	new_recent: [8]host.Application_Command_ID
+	new_recent: [8]alicorn.Action_ID
 	new_recent[0] = id
 	count := 1
 	for old in app.command_palette_recent[:app.command_palette_recent_count] {
@@ -462,12 +462,12 @@ command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command
 			return false
 		}
 	} else {
-		application_menu_command(rawptr(app), rt, id)
+		application_menu_command(app, rt, id)
 	}
 	return true
 }
 
-command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key, from_build := false) -> bool {
+command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
 	if app == nil || rt == nil || !app.command_palette_open || !app.command_palette_component.initialized { return false }
 	results, filtered, items := command_palette_prepare_items(app, context.temp_allocator)
 	defer delete(results)
@@ -507,7 +507,7 @@ command_palette_capture_initial_text :: proc(app: ^App, rt: ^alicorn.Runtime, te
 	return true
 }
 
-command_palette_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil || !app.command_palette_open || !app.command_palette_component.initialized { return }
 	allocator := alicorn.runtime_scratch_allocator(rt)
 	results, filtered, items := command_palette_prepare_items(app, allocator)
@@ -518,7 +518,7 @@ command_palette_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) 
 		ui,
 		&app.command_palette_component,
 		items[:],
-		alicorn.key_string("scratchpad-command-palette"),
+		gui.key_string("scratchpad-command-palette"),
 		alikit.Options{
 			hide_title=true,
 			query_accessible_name="Search commands",

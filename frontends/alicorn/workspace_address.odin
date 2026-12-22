@@ -69,7 +69,7 @@ workspace_address_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.workspace_address_node = 0
 	app.workspace_address_selected_index = -1
 	app.workspace_address_confirm_open = false
-	find_set_message(&app.workspace_address_query, app.backend.state.workspace_root)
+	scratchpad_text_set(&app.workspace_address_query, app.backend.state.workspace_root)
 	find_set_message(&app.workspace_address_error, "")
 	workspace_address_browse_clear(app)
 	workspace_address_request_browse(app)
@@ -120,7 +120,7 @@ workspace_address_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, chang
 		if invalidate { alicorn.invalidate_root(rt, "Scratchpad rejected an oversized workspace path") }
 		return
 	}
-	find_set_message(&app.workspace_address_query, change.text)
+	scratchpad_text_set(&app.workspace_address_query, change.text)
 	find_set_message(&app.workspace_address_error, "")
 	app.workspace_address_selected_index = -1
 	app.workspace_address_confirm_open = false
@@ -139,7 +139,7 @@ workspace_address_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime,
 workspace_address_request_browse :: proc(app: ^App) {
 	if app == nil || !app.workspace_address_open || !app.backend.state.has_workspace { return }
 	base := app.backend.state.workspace_root
-	generation, accepted := bridge.workspace_browse_lane_request(&app.workspace_browse_lane, app.workspace_address_query, base)
+	generation, accepted := bridge.workspace_browse_lane_request(&app.workspace_browse_lane, app.workspace_address_query.text, base)
 	if !accepted {
 		app.workspace_address_loading = false
 		find_set_message(&app.workspace_address_error, "The directory suggestions could not be requested.")
@@ -155,7 +155,7 @@ workspace_address_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if !found { return }
 	defer bridge.workspace_browse_lane_result_destroy(&result, context.allocator)
 	if !app.workspace_address_open || result.generation != app.workspace_address_generation ||
-	   result.query != app.workspace_address_query || result.base_path != app.backend.state.workspace_root {
+	   result.query != app.workspace_address_query.text || result.base_path != app.backend.state.workspace_root {
 		return
 	}
 	app.workspace_address_loading = false
@@ -208,120 +208,120 @@ workspace_address_rows :: proc(app: ^App, allocator := context.temp_allocator) -
 	return rows
 }
 
-workspace_address_suggestions_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil { return }
-	alicorn.container_begin(ui, .Container, label="workspace-address-suggestions", style=alicorn.layout_style(.Column, grow=1, gap=6, padding=4, clip=true))
-	app.workspace_address_results_owner = 0
-	if app.workspace_address_confirm_open {
-		gui.text(ui, fmt.tprintf("Switch to %s? This will remove the current pinned references.", app.workspace_address_confirm_path))
-		if gui.row(ui, label="workspace-address-confirm-actions", height=36, gap=8) {
-			if gui.button(ui, "Switch workspace", key="workspace-address-confirm", height=32, variant=.Primary) {
-				workspace_address_confirm_switch(app, rt)
-			}
-			if gui.button(ui, "Cancel", key="workspace-address-cancel-confirm", height=32, variant=.Quiet) {
-				workspace_address_confirmation_clear(app)
-				find_set_message(&app.workspace_address_error, "")
-				alicorn.invalidate_root(rt, "Scratchpad cancelled workspace switch confirmation")
-			}
-		}
-	}
-	if app.workspace_address_browse.directory_path != "" {
-		if gui.row(ui, label="workspace-address-heading", height=26, justify=.Space_Between, align=.Center) {
-			gui.text(ui, fmt.tprintf("Folders in %s", app.workspace_address_browse.directory_path),
-				style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
-			if gui.button(ui, "×", key="workspace-address-close", width=28, height=26, variant=.Quiet) {
-				workspace_address_close_surface(app, rt, true)
+	if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=6, padding=4, clip=true), label="workspace-address-suggestions") {
+		app.workspace_address_results_owner = 0
+		if app.workspace_address_confirm_open {
+			gui.text(ui, fmt.tprintf("Switch to %s? This will remove the current pinned references.", app.workspace_address_confirm_path))
+			if gui.row(ui, label="workspace-address-confirm-actions", height=36, gap=8) {
+				if gui.button(ui, "Switch workspace", key="workspace-address-confirm", height=32, variant=.Primary) {
+					workspace_address_confirm_switch(app, rt)
+				}
+				if gui.button(ui, "Cancel", key="workspace-address-cancel-confirm", height=32, variant=.Quiet) {
+					workspace_address_confirmation_clear(app)
+					find_set_message(&app.workspace_address_error, "")
+					alicorn.invalidate_root(rt, "Scratchpad cancelled workspace switch confirmation")
+				}
 			}
 		}
-	}
-	if app.workspace_address_loading {
-		gui.text(ui, "Finding folders…", style=alicorn.layout_style(.Row, height=22))
-	} else if app.workspace_address_error != "" {
-		gui.text(ui, app.workspace_address_error, style=alicorn.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
-	} else {
-		rows := workspace_address_rows(app, alicorn.runtime_scratch_allocator(rt))
-		defer delete(rows)
-		if len(rows) == 0 {
-			gui.text(ui, "No matching folders. You can still enter a full path and press Enter.", style=alicorn.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
+		if app.workspace_address_browse.directory_path != "" {
+			if gui.row(ui, label="workspace-address-heading", height=26, justify=.Space_Between, align=.Center) {
+				gui.text(ui, fmt.tprintf("Folders in %s", app.workspace_address_browse.directory_path),
+					style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+				if gui.button(ui, "×", key="workspace-address-close", width=28, height=26, variant=.Quiet) {
+					workspace_address_close_surface(app, rt, true)
+				}
+			}
+		}
+		if app.workspace_address_loading {
+			gui.text(ui, "Finding folders…", style=gui.layout_style(.Row, height=22))
+		} else if app.workspace_address_error != "" {
+			gui.text(ui, app.workspace_address_error, style=gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
 		} else {
-			list := alicorn.virtual_list_begin(
-				ui,
-				len(rows),
-				WORKSPACE_ADDRESS_ROW_HEIGHT,
-				key=alicorn.key_string("scratchpad-workspace-address-results"),
-				style=alicorn.layout_style(.Column, grow=1, clip=true),
-				label="Workspace folders and recent workspaces",
-			)
-			app.workspace_address_results_owner = list.scroll.id
-			for index := list.first; index < list.last; index += 1 {
-				row := rows[index]
-				if row.kind == .Heading {
-					gui.text(ui, row.label, key=alicorn.key_string("workspace-address-recent-heading"), style=alicorn.layout_style(.Row, height=WORKSPACE_ADDRESS_ROW_HEIGHT, align=.Center))
-					continue
-				}
-				key := fmt.tprintf("workspace-address-option:%v:%s", row.kind, row.path)
-				row_button, clicked := alicorn.button_begin(
+			rows := workspace_address_rows(app, alicorn.runtime_scratch_allocator(rt))
+			defer delete(rows)
+			if len(rows) == 0 {
+				gui.text(ui, "No matching folders. You can still enter a full path and press Enter.", style=gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
+			} else {
+				list, _ := gui.virtual_list_begin(
 					ui,
-					"",
-					key=alicorn.key_string(key),
-					style=alicorn.layout_style(.Row, height=WORKSPACE_ADDRESS_ROW_HEIGHT, padding=3, gap=6, align=.Center),
-					state=alicorn.Button_State{selected=index == app.workspace_address_selected_index},
-					variant=.Quiet,
+					len(rows),
+					WORKSPACE_ADDRESS_ROW_HEIGHT,
+					key=gui.key_string("scratchpad-workspace-address-results"),
+					style=gui.layout_style(.Column, grow=1, clip=true),
+					label="Workspace folders and recent workspaces",
 				)
-				if row_button != 0 {
-					row_description := "Workspace folder"
-					if row.kind == .Parent { row_description = "Parent folder" }
-					if row.kind == .Exact { row_description = "Open this folder as a workspace" }
-					if row.kind == .Recent { row_description = "Recent workspace folder" }
-					row_states := alicorn.Semantic_States{}
-					if index == app.workspace_address_selected_index {
-						row_states = alicorn.semantic_states_add(row_states, .Selected)
+				app.workspace_address_results_owner = list.scroll.id
+				for index := list.first; index < list.last; index += 1 {
+					row := rows[index]
+					if row.kind == .Heading {
+						gui.text(ui, row.label, key=gui.key_string("workspace-address-recent-heading"), style=gui.layout_style(.Row, height=WORKSPACE_ADDRESS_ROW_HEIGHT, align=.Center))
+						continue
 					}
-					_ = alicorn.semantic_description(
+					key := fmt.tprintf("workspace-address-option:%v:%s", row.kind, row.path)
+					row_button, row_open := gui.button_begin(
 						ui,
-						.Button,
-						row.label,
-						description=row_description,
-						states=row_states,
-						actions=alicorn.semantic_actions_add({}, .Press),
+						"",
+						key=gui.key_string(key),
+						style=gui.layout_style(.Row, height=WORKSPACE_ADDRESS_ROW_HEIGHT, padding=3, gap=6, align=.Center),
+						state=alicorn.Button_State{selected=index == app.workspace_address_selected_index},
+						variant=.Quiet,
 					)
-					_ = alicorn.icon(ui, .Folder_Closed, key=alicorn.key_string("workspace-address-folder-icon"), size=16)
-					_ = gui.text(
-						ui,
-						row.label,
-						key="workspace-address-option-label",
-						style=alicorn.layout_style(.Row, grow=1),
-						text_style=alicorn.Text_Style{overflow=.Ellipsis},
-					)
-					alicorn.button_end(ui)
+					if row_open {
+						row_description := "Workspace folder"
+						if row.kind == .Parent { row_description = "Parent folder" }
+						if row.kind == .Exact { row_description = "Open this folder as a workspace" }
+						if row.kind == .Recent { row_description = "Recent workspace folder" }
+						row_states := alicorn.Semantic_States{}
+						if index == app.workspace_address_selected_index {
+							row_states = alicorn.semantic_states_add(row_states, .Selected)
+						}
+						_ = gui.semantic_describe(
+							ui,
+							.Button,
+							row.label,
+							description=row_description,
+							states=row_states,
+							actions=alicorn.semantic_actions_add({}, .Press),
+						)
+						_ = gui.icon(ui, .Folder_Closed, key=gui.key_string("workspace-address-folder-icon"), size=16)
+						_ = gui.text(
+							ui,
+							row.label,
+							key="workspace-address-option-label",
+							style=gui.layout_style(.Row, grow=1),
+							text_style=alicorn.Text_Style{overflow=.Ellipsis},
+						)
+						gui.button_end(ui, row_button)
+					}
+					if row_button.activated {
+						app.workspace_address_selected_index = index
+						workspace_address_request_switch(app, rt, row.path, false)
+					}
 				}
-				if clicked {
-					app.workspace_address_selected_index = index
-					workspace_address_request_switch(app, rt, row.path, false)
-				}
+				gui.virtual_list_end(ui, list)
 			}
-			alicorn.virtual_list_end(ui, list)
+		}
+		if app.workspace_address_browse.truncated {
+			gui.text(ui, "Folder list capped; type more of a path to narrow the suggestions.", style=gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
+		}
+		if app.workspace_address_error == "" && !app.workspace_address_confirm_open {
+			gui.text(ui, "↑/↓ choose  ·  Enter open  ·  Esc cancel  ·  Browse… for a folder dialog", style=gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
+		}
+		if gui.button(ui, "Browse…", key="workspace-address-browse-native", height=32, variant=.Quiet) {
+			if !workspace_address_block_composition(app, rt) {
+				app.workspace_address_focus_pending = true
+				request_file_dialog(app, rt, .Open_Folder, "Choose Workspace")
+			}
+		}
+		if gui.button(ui, "Close", key="workspace-address-done", height=30, variant=.Quiet) {
+			workspace_address_close_surface(app, rt, true)
 		}
 	}
-	if app.workspace_address_browse.truncated {
-		gui.text(ui, "Folder list capped; type more of a path to narrow the suggestions.", style=alicorn.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
-	}
-	if app.workspace_address_error == "" && !app.workspace_address_confirm_open {
-		gui.text(ui, "↑/↓ choose  ·  Enter open  ·  Esc cancel  ·  Browse… for a folder dialog", style=alicorn.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), text_style=alicorn.Text_Style{overflow=.Wrap})
-	}
-	if gui.button(ui, "Browse…", key="workspace-address-browse-native", height=32, variant=.Quiet) {
-		if !workspace_address_block_composition(app, rt) {
-			app.workspace_address_focus_pending = true
-			request_file_dialog(app, rt, .Open_Folder, "Choose Workspace")
-		}
-	}
-	if gui.button(ui, "Close", key="workspace-address-done", height=30, variant=.Quiet) {
-		workspace_address_close_surface(app, rt, true)
-	}
-	alicorn.container_end(ui)
 }
 
-workspace_address_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+workspace_address_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || !app.workspace_address_open { return false }
 	#partial switch key {
 	case .Escape:
@@ -351,12 +351,12 @@ workspace_address_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.
 				return true
 			}
 		}
-		if workspace_address_has_trailing_separator(app.workspace_address_query) {
+		if workspace_address_has_trailing_separator(app.workspace_address_query.text) {
 			find_set_message(&app.workspace_address_error, "Choose a listed folder, or remove the trailing separator to open this directory.")
 			alicorn.invalidate_root(rt, "Scratchpad kept workspace address entry in browse mode")
 			return true
 		}
-		workspace_address_request_switch(app, rt, app.workspace_address_query, false)
+		workspace_address_request_switch(app, rt, app.workspace_address_query.text, false)
 		return true
 	case:
 		return false
@@ -431,7 +431,7 @@ workspace_address_request_switch :: proc(app: ^App, rt: ^alicorn.Runtime, path: 
 	if !response.ok && response.code == "workspace_switch_requires_confirmation" {
 		if !app.workspace_address_open {
 			app.workspace_address_previous_focus = alicorn.focused_node(rt)
-			find_set_message(&app.workspace_address_query, path)
+			scratchpad_text_set(&app.workspace_address_query, path)
 			app.workspace_address_open = true
 			app.workspace_address_selected_index = -1
 			workspace_address_request_browse(app)

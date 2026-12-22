@@ -8,6 +8,7 @@ import "core:sync"
 import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
@@ -135,7 +136,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 	pending_installed := false
 	for _ in 0..<100 {
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(20_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 		if app.editor_window_ready && app.editor_window.editor_revision == document.editor_revision { pending_installed = true; break }
 	}
 	testing.expect(t, pending_installed && !app.editor_window.presentation_ready,
@@ -159,7 +160,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 	if len(plain_source) > 0 { mem.copy(rawptr(&plain_source[0]), rawptr(&app.editor_window.source[0]), len(plain_source)) }
 	ready_after_edit := false
 	for _ in 0..<300 {
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 		if current, found := find_document(&app.backend.state, document_id); found && current.presentation_ready && current.presentation_revision == current.editor_revision {
 			ready_after_edit = true
 			break
@@ -172,7 +173,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 	_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 	for _ in 0..<100 {
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(20_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 		if app.editor_window.presentation_ready && app.editor_window.presentation_revision == ready_document.editor_revision { break }
 	}
 	styled_installed := app.editor_window.presentation_ready && app.editor_window.presentation_revision == ready_document.editor_revision
@@ -226,16 +227,16 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 		view.selection_anchor, view.caret_byte = first_visual_source_end, first_visual_source_end
 		view.anchor_affinity, view.caret_affinity = .Trailing, .Trailing
 		wrapped_down := editor_text_key(
-			rawptr(&app), &rt, app.editor_scroll_owner,
-			host.Application_Text_Key_Event{key=.Down},
+			&app, &rt, app.editor_scroll_owner,
+			alicorn.Application_Text_Key_Event{key=.Down},
 		)
 		after_down_line, after_down_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 		testing.expect(t, wrapped_down && after_down_found && after_down_line.logical_line == wrapped_line.logical_line &&
 			view.caret_byte > first_visual_source_end,
 			"Down should move to the next shaped visual row within the same logical source line")
 		wrapped_up := editor_text_key(
-			rawptr(&app), &rt, app.editor_scroll_owner,
-			host.Application_Text_Key_Event{key=.Up},
+			&app, &rt, app.editor_scroll_owner,
+			alicorn.Application_Text_Key_Event{key=.Up},
 		)
 		up_line, up_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 		testing.expect(t, wrapped_up && up_line_found && up_line.logical_line == wrapped_line.logical_line &&
@@ -244,8 +245,8 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 		view.selection_anchor, view.caret_byte = first_visual_source_end, first_visual_source_end
 		view.anchor_affinity, view.caret_affinity = .Trailing, .Trailing
 		wrapped_shift_down := editor_text_key(
-			rawptr(&app), &rt, app.editor_scroll_owner,
-			host.Application_Text_Key_Event{key=.Down, shift=true},
+			&app, &rt, app.editor_scroll_owner,
+			alicorn.Application_Text_Key_Event{key=.Down, shift=true},
 		)
 		shift_line, shift_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 		testing.expect(t, wrapped_shift_down && shift_line_found && shift_line.logical_line == wrapped_line.logical_line &&

@@ -102,7 +102,7 @@ image_preview_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 }
 
-image_preview_handle_zoom_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+image_preview_handle_zoom_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	document, found := find_document(&app.backend.state, app.backend.state.active)
 	if !found || document.view_kind != "image" { return false }
 	view := image_preview_view_ensure(app, document.id)
@@ -210,7 +210,7 @@ image_preview_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	alicorn.invalidate_root(rt,"image preview worker completed")
 }
 
-build_image_preview :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, document: bridge.State_Document, dpi_scale: f32) {
+build_image_preview :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document, dpi_scale: f32) {
 	if app == nil || ui == nil || rt == nil { return }
 	view := image_preview_view_ensure(app, document.id)
 	if view == nil {
@@ -233,17 +233,17 @@ build_image_preview :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, do
 	if view.fit { zoom = min(max(outer.w-2*IMAGE_PREVIEW_PADDING, 1)/base_width, max(outer.h-2*IMAGE_PREVIEW_PADDING, 1)/base_height, 1) }
 	view.effective_zoom = zoom
 	if gui.row(ui, label="image-preview-toolbar", height=IMAGE_PREVIEW_TOOLBAR_HEIGHT, gap=8, align=.Center) {
-		gui.text(ui, fmt.tprintf("%s · %d × %d · %s · Read-only", document_title(document.path), app.image_preview_width, app.image_preview_height, document.image_format), style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+		gui.text(ui, fmt.tprintf("%s · %d × %d · %s · Read-only", document_title(document.path), app.image_preview_width, app.image_preview_height, document.image_format), style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 		if gui.row(ui, label="image-preview-zoom-controls", width=244, height=28, gap=4, align=.Center) {
 			if gui.button(ui, "−", key="image-preview-zoom-out", width=32, height=28, variant=.Toolbar) {
 				_ = image_preview_zoom_step(view, rt, -1)
 			}
-			_ = alicorn.tooltip(ui, "Zoom out")
-			gui.text(ui, fmt.tprintf("%d%%", int(zoom*100+0.5)), style=alicorn.layout_style(.Row, width=48), text_style=alicorn.Text_Style{overflow=.Clip})
+			_ = gui.tooltip(ui, "Zoom out")
+			gui.text(ui, fmt.tprintf("%d%%", int(zoom*100+0.5)), style=gui.layout_style(.Row, width=48), text_style=alicorn.Text_Style{overflow=.Clip})
 			if gui.button(ui, "+", key="image-preview-zoom-in", width=32, height=28, variant=.Toolbar) {
 				_ = image_preview_zoom_step(view, rt, 1)
 			}
-			_ = alicorn.tooltip(ui, "Zoom in")
+			_ = gui.tooltip(ui, "Zoom in")
 			if gui.button(ui, "Fit", key="image-preview-fit", width=48, height=28, state=alicorn.Button_State{selected=view.fit}, variant=.Toolbar) {
 				_ = image_preview_set_mode(view, rt, true)
 			}
@@ -280,33 +280,33 @@ build_image_preview :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, do
 		view.restore_scroll = false
 		view.scroll_x, view.scroll_y = 0, 0
 	}
-	scroll := alicorn.scroll_region_begin(ui, key=alicorn.key_string(fmt.tprintf("image-preview-scroll-%s", document.id)), content_width=content_width, content_height=content_height, line_width=48, line_height=48, style=alicorn.layout_style(.Column, grow=1, clip=true), label="image-preview-scroll-region", axes=.Both, scrollbars=.Auto, focusable=true)
+	scroll, _ := gui.scroll_region_begin(ui, key=gui.key_string(fmt.tprintf("image-preview-scroll-%s", document.id)), content_width=content_width, content_height=content_height, line_width=48, line_height=48, style=gui.layout_style(.Column, grow=1, clip=true), label="image-preview-scroll-region", axes=.Both, scrollbars=.Auto, focusable=true)
 	view.scroll_owner = scroll.id
 	app.image_scroll_owner = scroll.id
 	// The scroll region owns input and scrollbar geometry. Its content wrapper
 	// applies both retained offsets to the image; changing a thumb alone never
 	// moves ordinary flow children. Virtual_List supplies that layout contract.
-	alicorn.container_begin(ui, .Virtual_List, label="image-preview-canvas", style=alicorn.layout_style(.Row, width=content_width, height=content_height, align=.Center, justify=.Center), color=image_preview_canvas_color(ui), scroll_offset_x=scroll.offset_x, scroll_offset_y=scroll.offset_y)
-	alt := fmt.tprintf("%s, %d by %d pixels", document_title(document.path), app.image_preview_width, app.image_preview_height)
-	_ = alicorn.image(ui, app.image_preview_handle, alt_text=alt, key=alicorn.key_string("image-preview-image"), style=alicorn.layout_style(.Row, width=image_width, height=image_height))
-	alicorn.container_end(ui)
-	alicorn.scroll_region_end(ui)
+	if gui.scroll_content(ui, gui.layout_style(.Row, width=content_width, height=content_height, align=.Center, justify=.Center), label="image-preview-canvas", offset_x=scroll.offset_x, offset_y=scroll.offset_y, color=image_preview_canvas_color(ui)) {
+		alt := fmt.tprintf("%s, %d by %d pixels", document_title(document.path), app.image_preview_width, app.image_preview_height)
+		_ = gui.image(ui, app.image_preview_handle, alt_text=alt, key=gui.key_string("image-preview-image"), style=gui.layout_style(.Row, width=image_width, height=image_height))
+	}
+	gui.scroll_region_end(ui, scroll)
 }
 
-image_preview_canvas_color :: proc(ui: ^alicorn.UI) -> alicorn.Color {
-	surface := alicorn.style_color(ui,.Subtle_Surface)
+image_preview_canvas_color :: proc(ui: ^gui.UI) -> alicorn.Color {
+	surface := gui.style_color(ui,.Subtle_Surface)
 	neutral := (surface.r+surface.g+surface.b)/3*0.88
 	return alicorn.Color{neutral,neutral,neutral,1}
 }
 
-build_unsupported_file_view :: proc(app: ^App, ui: ^alicorn.UI, document: bridge.State_Document) {
+build_unsupported_file_view :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document) {
 	if app == nil || ui == nil { return }
 	reason := document.view_error if document.view_error != "" else "This file format isn't supported for preview."
 	if gui.column(ui, label="unsupported-file-view", height=-1, grow=1, align=.Center, justify=.Center) {
-		alicorn.container_begin(ui, .Container, label="unsupported-file-message", style=alicorn.layout_style(.Column, max_width=560, padding=18, gap=8), color=alicorn.style_color(ui, .Subtle_Surface))
-		gui.text(ui, "Preview unavailable")
-		gui.text(ui, reason, text_style=alicorn.Text_Style{overflow=.Wrap})
-		alicorn.container_end(ui)
+		if gui.surface(ui, gui.layout_style(.Column, max_width=560, padding=18, gap=8), role=.Subtle_Surface, label="unsupported-file-message") {
+			gui.text(ui, "Preview unavailable")
+			gui.text(ui, reason, text_style=alicorn.Text_Style{overflow=.Wrap})
+		}
 	}
 }
 

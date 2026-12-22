@@ -30,7 +30,7 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.symbol_picker_page_first = 0
 	app.symbol_picker_selected_index = 0
 	app.symbol_picker_focus_pending = true
-	find_set_message(&app.symbol_picker_query, "")
+	scratchpad_text_set(&app.symbol_picker_query, "")
 	app.structural_projection_kind = "symbols"
 	app.structural_view_scroll_owner = 0
 	projection_sidebar_window_clear(app)
@@ -45,7 +45,7 @@ symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_foc
 	app.symbol_picker_overlay_node = 0
 	app.symbol_picker_panel_node = 0
 	app.symbol_picker_results_owner = 0
-	find_set_message(&app.symbol_picker_query, "")
+	scratchpad_text_set(&app.symbol_picker_query, "")
 	if app.symbol_picker_previous_projection_kind != "" {
 		app.structural_projection_kind = app.symbol_picker_previous_projection_kind
 	}
@@ -71,9 +71,9 @@ symbol_picker_filter_indices :: proc(app: ^App, allocator := context.temp_alloca
 		label := segment.text
 		if segment.section_context != "" { label = fmt.tprintf("%s  %s", segment.label, segment.section_context) }
 		if label == "" { label = segment.label }
-		if len(app.symbol_picker_query) > 0 {
-			score := max(command_palette_field_score(app.symbol_picker_query, label),
-				command_palette_field_score(app.symbol_picker_query, segment.label))
+		if len(app.symbol_picker_query.text) > 0 {
+			score := max(command_palette_field_score(app.symbol_picker_query.text, label),
+				command_palette_field_score(app.symbol_picker_query.text, segment.label))
 			if score < 0 { continue }
 		}
 		append(&results, index)
@@ -108,157 +108,138 @@ symbol_picker_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, direction:
 	alicorn.invalidate_root(rt, "Scratchpad Go to Symbol selection moved")
 }
 
-symbol_picker_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil || !app.symbol_picker_open { return }
 	filtered := symbol_picker_filter_indices(app, alicorn.runtime_scratch_allocator(rt))
 	defer delete(filtered)
 	if len(filtered) == 0 { app.symbol_picker_selected_index = 0
 	} else { app.symbol_picker_selected_index = clamp(app.symbol_picker_selected_index, 0, len(filtered)-1) }
 	panel_height := f32(140)+f32(clamp(len(filtered), 1, 10))*SYMBOL_PICKER_ROW_HEIGHT
-	app.symbol_picker_overlay_node = alicorn.modal_overlay_begin(
-		ui,
-		alicorn.key_string("scratchpad-symbol-picker-overlay"),
-		style=alicorn.layout_style(.Column, grow=1, padding=32, align=.Center, justify=.Center, clip=true),
-		backdrop_color=scratchpad_modal_overlay_color(app, rt),
-	)
-	app.symbol_picker_panel_node = alicorn.surface_begin(
-		ui,
-		alicorn.surface_core_color_role(.Surface),
-		label="scratchpad-symbol-picker-panel",
-		key=alicorn.key_string("scratchpad-symbol-picker-panel"),
-		style=alicorn.layout_style(.Column, width=760, max_width=760, max_height=520, height=panel_height, padding=14, gap=8, clip=true),
-		shape=scratchpad_surface_shape(app, 7),
-		material=scratchpad_surface_material(app, app.floating_surface_material),
-		physical_height=scratchpad_surface_height(app, 1),
-		fill=scratchpad_modal_panel_fill(app, rt),
-		backdrop_effect=scratchpad_modal_backdrop_effect(app, rt),
-	)
-	_ = gui.interaction_scope(ui, app.symbol_picker_panel_node, rawptr(app), gui.Interaction_Scope_Options{
-		// Return remains on the application-key path because selecting a symbol
-		// can synchronously request its source location from the backend.
-		keys={.Escape, .Up, .Down, .Page_Up, .Page_Down},
-		modal=true,
-		on_text_change=symbol_picker_scope_text_change,
-	})
-	for {
-		event, found := gui.interaction_event_next(ui, app.symbol_picker_panel_node)
-		if !found { break }
-		if event.kind == .Key { _ = symbol_picker_handle_key(app, rt, event.key) }
-	}
-	if !app.symbol_picker_open {
-		alicorn.surface_end(ui)
-		alicorn.modal_overlay_end(ui)
-		return
-	}
-	gui.text(ui, "Go to Symbol", style=alicorn.layout_style(.Row, height=24),
-		text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
-	app.symbol_picker_query_node = alicorn.text_field(ui, app.symbol_picker_query,
-		key=alicorn.key_string("scratchpad-symbol-picker-query"),
-		style=alicorn.layout_style(.Row, height=40),
-		text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-	if app.symbol_picker_query_node != 0 {
-		_ = alicorn.semantic_text_field_label(ui, "Filter document symbols")
-	}
-
-	active, has_active := find_document(&app.backend.state, app.backend.state.active)
-	if !has_active || active.path == "" || active.view_kind == "image" || active.view_kind == "unsupported" {
-		gui.text(ui, "Open a text document to search its symbols.", style=alicorn.layout_style(.Row, height=24),
-			color=alicorn.style_color(ui, .Muted_Text))
-	} else if app.structural_view_error != "" {
-		gui.text(ui, app.structural_view_error, style=alicorn.layout_style(.Row, height=24),
-			color=alicorn.style_color(ui, .Muted_Text))
-	} else if !app.structural_view_owned || !app.structural_view_window.ready {
-		gui.text(ui, "Loading symbols…", style=alicorn.layout_style(.Row, height=24),
-			color=alicorn.style_color(ui, .Muted_Text))
-	} else if !app.structural_view_window.supported {
-		gui.text(ui, "This document does not provide a symbol projection.", style=alicorn.layout_style(.Row, height=24),
-			color=alicorn.style_color(ui, .Muted_Text))
-	} else if len(filtered) == 0 {
-		gui.text(ui, "No symbols match this query on the current page.", style=alicorn.layout_style(.Row, height=24),
-			color=alicorn.style_color(ui, .Muted_Text))
-	} else {
-		list := alicorn.virtual_list_begin(
-			ui,
-			len(filtered),
-			SYMBOL_PICKER_ROW_HEIGHT,
-			key=alicorn.key_string("scratchpad-symbol-picker-results"),
-			style=alicorn.layout_style(grow=1, clip=true),
-			label="Symbols in current document",
-			focusable=true,
-		)
-		app.symbol_picker_results_owner = list.scroll.id
-		for result_index := list.first; result_index < list.last; result_index += 1 {
-			segment_index := filtered[result_index]
-			if segment_index < 0 || segment_index >= len(app.structural_view_window.segments) { continue }
-			segment := app.structural_view_window.segments[segment_index]
-			label := segment.text
-			if segment.section_context != "" && segment.label != "heading" {
-				label = fmt.tprintf("%s  ·  %s", segment.label, segment.section_context)
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-symbol-picker-overlay"), gui.layout_style(.Column, grow=1, padding=32, align=.Center, justify=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		defer gui.modal_end(ui, modal)
+		app.symbol_picker_overlay_node = gui.current_container(ui)
+		if gui.surface(ui, gui.layout_style(.Column, width=760, max_width=760, max_height=520, height=panel_height, padding=14, gap=8, clip=true), role=.Surface, key=gui.key_string("scratchpad-symbol-picker-panel"), label="scratchpad-symbol-picker-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt)) {
+			app.symbol_picker_panel_node = gui.current_container(ui)
+			_ = gui.interaction_scope(ui, app.symbol_picker_panel_node, rawptr(app), gui.Interaction_Scope_Options{
+				// Return remains on the application-key path because selecting a symbol
+				// can synchronously request its source location from the backend.
+				keys={.Escape, .Up, .Down, .Page_Up, .Page_Down},
+				modal=true,
+				on_text_change=symbol_picker_scope_text_change,
+			})
+			for {
+				event, found := gui.interaction_event_next(ui, app.symbol_picker_panel_node)
+				if !found { break }
+				if event.kind == .Key { _ = symbol_picker_handle_key(app, rt, event.key) }
 			}
-			if label == "" { label = segment.label }
-			if gui.row(ui, key=alicorn.key_pair(segment.generation, u64(segment.ordinal)),
-				label="symbol-picker-row", height=SYMBOL_PICKER_ROW_HEIGHT-2, gap=8, align=.Center) {
-				if gui.button(ui, label,
-					key=alicorn.key_pair(segment.generation, u64(segment.ordinal)+0x10000000),
-					grow=1, height=SYMBOL_PICKER_ROW_HEIGHT-2,
-					state=alicorn.Button_State{selected=result_index == app.symbol_picker_selected_index},
-					variant=.Quiet,
-					text_style=alicorn.Text_Style{overflow=.Ellipsis},
-					content_style=alicorn.button_content_style(.Start, padding_x=8, padding_y=4),
-				) {
-					app.symbol_picker_selected_index = result_index
-					if projection_sidebar_navigate(app, rt, segment, false) {
-						app.workspace_search_mode = false
-						app.workspace_projection_mode = false
-						symbol_picker_close_surface(app, rt, false)
+			if !app.symbol_picker_open {
+				return
+			}
+			gui.text(ui, "Go to Symbol", style=gui.layout_style(.Row, height=24),
+				text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
+			app.symbol_picker_query_node = scratchpad_text_field(ui, rt, "Filter document symbols", &app.symbol_picker_query,
+				gui.key_string("scratchpad-symbol-picker-query"),
+				gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+
+			active, has_active := find_document(&app.backend.state, app.backend.state.active)
+			if !has_active || active.path == "" || active.view_kind == "image" || active.view_kind == "unsupported" {
+				gui.text(ui, "Open a text document to search its symbols.", style=gui.layout_style(.Row, height=24),
+					color=gui.style_color(ui, .Muted_Text))
+			} else if app.structural_view_error != "" {
+				gui.text(ui, app.structural_view_error, style=gui.layout_style(.Row, height=24),
+					color=gui.style_color(ui, .Muted_Text))
+			} else if !app.structural_view_owned || !app.structural_view_window.ready {
+				gui.text(ui, "Loading symbols…", style=gui.layout_style(.Row, height=24),
+					color=gui.style_color(ui, .Muted_Text))
+			} else if !app.structural_view_window.supported {
+				gui.text(ui, "This document does not provide a symbol projection.", style=gui.layout_style(.Row, height=24),
+					color=gui.style_color(ui, .Muted_Text))
+			} else if len(filtered) == 0 {
+				gui.text(ui, "No symbols match this query on the current page.", style=gui.layout_style(.Row, height=24),
+					color=gui.style_color(ui, .Muted_Text))
+			} else {
+				list, _ := gui.virtual_list_begin(
+					ui,
+					len(filtered),
+					SYMBOL_PICKER_ROW_HEIGHT,
+					key=gui.key_string("scratchpad-symbol-picker-results"),
+					style=gui.layout_style(grow=1, clip=true),
+					label="Symbols in current document",
+					focusable=true,
+				)
+				app.symbol_picker_results_owner = list.scroll.id
+				for result_index := list.first; result_index < list.last; result_index += 1 {
+					segment_index := filtered[result_index]
+					if segment_index < 0 || segment_index >= len(app.structural_view_window.segments) { continue }
+					segment := app.structural_view_window.segments[segment_index]
+					label := segment.text
+					if segment.section_context != "" && segment.label != "heading" {
+						label = fmt.tprintf("%s  ·  %s", segment.label, segment.section_context)
+					}
+					if label == "" { label = segment.label }
+					if gui.row(ui, key=gui.key_pair(segment.generation, u64(segment.ordinal)),
+						label="symbol-picker-row", height=SYMBOL_PICKER_ROW_HEIGHT-2, gap=8, align=.Center) {
+						if gui.button(ui, label,
+							key=gui.key_pair(segment.generation, u64(segment.ordinal)+0x10000000),
+							grow=1, height=SYMBOL_PICKER_ROW_HEIGHT-2,
+							state=alicorn.Button_State{selected=result_index == app.symbol_picker_selected_index},
+							variant=.Quiet,
+							text_style=alicorn.Text_Style{overflow=.Ellipsis},
+							content_style=gui.button_content_style(.Start, padding_x=8, padding_y=4),
+						) {
+							app.symbol_picker_selected_index = result_index
+							if projection_sidebar_navigate(app, rt, segment, false) {
+								app.workspace_search_mode = false
+								app.workspace_projection_mode = false
+								symbol_picker_close_surface(app, rt, false)
+							}
+						}
+						gui.text(ui, fmt.tprintf("%d", segment.source_start_line),
+							style=gui.layout_style(.Row, width=48),
+							color=gui.style_color(ui, .Muted_Text),
+							text_style=alicorn.Text_Style{font_size=12},
+						)
 					}
 				}
-				gui.text(ui, fmt.tprintf("%d", segment.source_start_line),
-					style=alicorn.layout_style(.Row, width=48),
-					color=alicorn.style_color(ui, .Muted_Text),
-					text_style=alicorn.Text_Style{font_size=12},
-				)
+				gui.virtual_list_end(ui, list)
+			}
+
+			window := &app.structural_view_window
+			page_count := bridge.MAX_PROJECTION_WINDOW
+			previous_enabled := window.first > 0
+			next_enabled := window.first+len(window.segments) < window.total
+			if gui.row(ui, label="symbol-picker-footer", height=24, gap=8, align=.Center) {
+				first := window.first+1
+				last := window.first+len(window.segments)
+				if len(window.segments) == 0 { first = 0; last = 0 }
+				hint := fmt.tprintf("%d symbols  ·  ↑↓ select  ·  Enter open  ·  Esc close", len(filtered))
+				if window.total > page_count { hint = fmt.tprintf("%d–%d of %d  ·  PgUp/PgDn pages  ·  Esc close", first, last, window.total) }
+				gui.text(ui, hint,
+					style=gui.layout_style(.Row, grow=1),
+					color=gui.style_color(ui, .Muted_Text),
+					text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
+				if window.total > page_count && gui.button(ui, "‹", key="symbol-picker-previous-page", width=28, height=24,
+					state=alicorn.Button_State{disabled=!previous_enabled}, variant=.Toolbar) {
+					app.symbol_picker_page_first = max(window.first-page_count, 0)
+					app.symbol_picker_selected_index = 0
+					app.structural_view_scroll_owner = 0
+					projection_sidebar_window_clear(app)
+					alicorn.invalidate_root(rt, "Scratchpad Go to Symbol previous page")
+				}
+				if window.total > page_count && gui.button(ui, "›", key="symbol-picker-next-page", width=28, height=24,
+					state=alicorn.Button_State{disabled=!next_enabled}, variant=.Toolbar) {
+					app.symbol_picker_page_first = window.first+page_count
+					app.symbol_picker_selected_index = 0
+					app.structural_view_scroll_owner = 0
+					projection_sidebar_window_clear(app)
+					alicorn.invalidate_root(rt, "Scratchpad Go to Symbol next page")
+				}
 			}
 		}
-		alicorn.virtual_list_end(ui, list)
 	}
-
-	window := &app.structural_view_window
-	page_count := bridge.MAX_PROJECTION_WINDOW
-	previous_enabled := window.first > 0
-	next_enabled := window.first+len(window.segments) < window.total
-	if gui.row(ui, label="symbol-picker-footer", height=24, gap=8, align=.Center) {
-		first := window.first+1
-		last := window.first+len(window.segments)
-		if len(window.segments) == 0 { first = 0; last = 0 }
-		hint := fmt.tprintf("%d symbols  ·  ↑↓ select  ·  Enter open  ·  Esc close", len(filtered))
-		if window.total > page_count { hint = fmt.tprintf("%d–%d of %d  ·  PgUp/PgDn pages  ·  Esc close", first, last, window.total) }
-		gui.text(ui, hint,
-			style=alicorn.layout_style(.Row, grow=1),
-			color=alicorn.style_color(ui, .Muted_Text),
-			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
-		if window.total > page_count && gui.button(ui, "‹", key="symbol-picker-previous-page", width=28, height=24,
-			state=alicorn.Button_State{disabled=!previous_enabled}, variant=.Toolbar) {
-			app.symbol_picker_page_first = max(window.first-page_count, 0)
-			app.symbol_picker_selected_index = 0
-			app.structural_view_scroll_owner = 0
-			projection_sidebar_window_clear(app)
-			alicorn.invalidate_root(rt, "Scratchpad Go to Symbol previous page")
-		}
-		if window.total > page_count && gui.button(ui, "›", key="symbol-picker-next-page", width=28, height=24,
-			state=alicorn.Button_State{disabled=!next_enabled}, variant=.Toolbar) {
-			app.symbol_picker_page_first = window.first+page_count
-			app.symbol_picker_selected_index = 0
-			app.structural_view_scroll_owner = 0
-			projection_sidebar_window_clear(app)
-			alicorn.invalidate_root(rt, "Scratchpad Go to Symbol next page")
-		}
-	}
-	alicorn.surface_end(ui)
-	alicorn.modal_overlay_end(ui)
 }
 
-symbol_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+symbol_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || !app.symbol_picker_open { return false }
 	filtered := symbol_picker_filter_indices(app, context.temp_allocator)
 	defer delete(filtered)
@@ -318,7 +299,7 @@ symbol_picker_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Po
 symbol_picker_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change, invalidate := true) {
 	app := cast(^App)state
 	if app == nil || rt == nil || !app.symbol_picker_open || change.node != app.symbol_picker_query_node || !change.changed { return }
-	find_set_message(&app.symbol_picker_query, change.text)
+	scratchpad_text_set(&app.symbol_picker_query, change.text)
 	app.symbol_picker_selected_index = 0
 	if app.symbol_picker_results_owner != 0 {
 		_ = alicorn.virtual_list_ensure_visible(rt, app.symbol_picker_results_owner, 0,

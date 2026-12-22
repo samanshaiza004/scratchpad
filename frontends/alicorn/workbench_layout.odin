@@ -63,7 +63,7 @@ workbench_group_views_ordered :: proc(window: ^Workbench_State, group_id: Pane_G
 
 scratchpad_workbench_group_tabs_build :: proc(
 	app: ^App,
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	rt: ^alicorn.Runtime,
 	group_id: Pane_Group_ID,
 	width, height: f32,
@@ -110,7 +110,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		semantic_id := workbench_view_semantic_id(view.id)
 		if view.kind == .Editor { semantic_id = document_tab_semantic_id(view.resource.id) }
 		append(&items, alicorn.Tab_Bar_Item{
-			key=alicorn.key_string(fmt.tprintf("workbench-view-%d", u64(view.id))),
+			key=gui.key_string(fmt.tprintf("workbench-view-%d", u64(view.id))),
 			label=label,
 			label_italic=preview,
 			label_muted=preview,
@@ -123,10 +123,10 @@ scratchpad_workbench_group_tabs_build :: proc(
 	}
 	if app.workspace_search_tab_open && window.focused_group_id == group_id {
 		search_tooltip := "Workspace Search"
-		if app.workspace_search_query != "" { search_tooltip = fmt.tprintf("Search: %s", app.workspace_search_query) }
+		if app.workspace_search_query.text != "" { search_tooltip = fmt.tprintf("Search: %s", app.workspace_search_query.text) }
 		append(&entries, Workbench_Tab_Entry{search=true})
 		append(&items, alicorn.Tab_Bar_Item{
-			key=alicorn.key_string("scratchpad-workspace-search-tab"),
+			key=gui.key_string("scratchpad-workspace-search-tab"),
 			label="Search",
 			tooltip=search_tooltip,
 			selected=app.workspace_search_mode,
@@ -137,7 +137,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		if show_empty {
 			label := "No views open"
 			if len(app.backend.state.documents) == 0 { label = "No documents open" }
-			gui.text(ui, label, style=alicorn.layout_style(.Row, grow=1, height=height))
+			gui.text(ui, label, style=gui.layout_style(.Row, grow=1, height=height))
 		}
 		return
 	}
@@ -163,11 +163,11 @@ scratchpad_workbench_group_tabs_build :: proc(
 			}
 		}
 	}
-	style := alicorn.layout_style(.Row, grow=1, height=height, clip=true)
-	if compact && width > 0 { style = alicorn.layout_style(.Row, width=width, height=height, clip=true) }
-	result := alicorn.tab_bar(
+	style := gui.layout_style(.Row, grow=1, height=height, clip=true)
+	if compact && width > 0 { style = gui.layout_style(.Row, width=width, height=height, clip=true) }
+	result := gui.tab_bar(
 		ui,
-		alicorn.key_string(fmt.tprintf("workbench-group-tabs-%d", u64(group_id))),
+		gui.key_string(fmt.tprintf("workbench-group-tabs-%d", u64(group_id))),
 		items[:], options, style,
 	)
 	if compact && len(entries) == len(ordered) && len(result.item_nodes) == len(entries) {
@@ -226,7 +226,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 
 workbench_pane_render_node :: proc(
 	app: ^App,
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	rt: ^alicorn.Runtime,
 	dpi_scale, width, height: f32,
 	node_id: Pane_Node_ID,
@@ -244,14 +244,14 @@ workbench_pane_render_node :: proc(
 	if dimension <= 0 { dimension = 1 }
 	initial := clamp(node.preferred_position, 0.1, 0.9)*dimension
 	minimum := min(f32(220), max(dimension*0.32, 100))
-	split := alicorn.split_begin(
+	split, _ := gui.split_begin(
 		ui,
-		key=alicorn.key_string(fmt.tprintf("workbench-pane-split-%d", u64(node.id))),
+		key=gui.key_string(fmt.tprintf("workbench-pane-split-%d", u64(node.id))),
 		axis=alicorn.Split_Axis(node.axis),
 		initial=initial,
 		min_first=minimum,
 		min_second=minimum,
-		style=alicorn.layout_style(.Row, grow=1, gap=2, clip=true),
+		style=gui.layout_style(.Row, grow=1, gap=2, clip=true),
 		label="Scratchpad workbench pane split",
 	)
 	if split.position > 0 && dimension > 0 {
@@ -259,7 +259,6 @@ workbench_pane_render_node :: proc(
 			window.nodes[current_index].preferred_position = clamp(split.position/dimension, 0.1, 0.9)
 		}
 	}
-	alicorn.split_first_begin(ui, split)
 	first_width, first_height := width, height
 	second_width, second_height := width, height
 	if node.axis == .Horizontal {
@@ -269,18 +268,19 @@ workbench_pane_render_node :: proc(
 		first_height = split.position
 		second_height = max(height-split.position-2, 1)
 	}
-	workbench_pane_render_node(app, ui, rt, dpi_scale, first_width, first_height, node.first_child_id)
-	alicorn.split_first_end(ui, split)
-	alicorn.split_divider(ui, split)
-	alicorn.split_second_begin(ui, split)
-	workbench_pane_render_node(app, ui, rt, dpi_scale, second_width, second_height, node.second_child_id)
-	alicorn.split_second_end(ui, split)
-	alicorn.split_end(ui, split)
+	if gui.split_first(ui, split) {
+		workbench_pane_render_node(app, ui, rt, dpi_scale, first_width, first_height, node.first_child_id)
+	}
+	gui.split_divider(ui, split)
+	if gui.split_second(ui, split) {
+		workbench_pane_render_node(app, ui, rt, dpi_scale, second_width, second_height, node.second_child_id)
+	}
+	gui.split_end(ui, split)
 }
 
 workbench_group_render :: proc(
 	app: ^App,
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	rt: ^alicorn.Runtime,
 	dpi_scale, width, height: f32,
 	group_id: Pane_Group_ID,
@@ -290,122 +290,103 @@ workbench_group_render :: proc(
 	group_index := workbench_group_find(window, group_id)
 	if group_index < 0 { return }
 	group := window.groups[group_index]
-	key := alicorn.key_string(fmt.tprintf("workbench-group-%d", u64(group_id)))
-	node := alicorn.container_begin(
-		ui, .Container, key=key, label=fmt.tprintf("workbench-pane-group-%d", u64(group_id)),
-		style=alicorn.layout_style(.Column, grow=1, gap=0, clip=true),
-	)
-	_ = node
-	_ = alicorn.semantic_bind(ui, workbench_group_semantic_id(group_id))
-	_ = alicorn.drop_target(ui, SCRATCHPAD_DRAG_TABS, workbench_group_semantic_id(group_id), .On)
-	if app_workbench_group_count(app) > 1 {
-		alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Subtle_Surface),
-			key=alicorn.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))),
-			label="workbench-group-tab-surface",
-			style=alicorn.layout_style(.Row, height=34, gap=1, padding=2, clip=true),
-			material=scratchpad_surface_material(app, app.raised_surface_material),
-			physical_height=scratchpad_surface_height(app, 0.55),
-		)
-		scratchpad_workbench_group_tabs_build(app, ui, rt, group_id, width, 30, false, true)
-		alicorn.surface_end(ui)
-	}
-	if app.workspace_search_mode && window.focused_group_id == group_id {
-		alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Surface),
-			key=alicorn.key_string(fmt.tprintf("workbench-content-%d", u64(group_id))),
-			label="workbench-view-content", style=alicorn.layout_style(.Column, grow=1, clip=true),
-			material=scratchpad_surface_material(app, app.paper_surface_material),
-			physical_height=scratchpad_surface_height(app, -0.75),
-		)
-		workspace_search_editor_build(app, ui, rt)
-		alicorn.surface_end(ui)
-		alicorn.container_end(ui)
-		return
-	}
-	group_count := app_workbench_group_count(app)
-	view_index := workbench_view_find(window, group.active_view_id)
-	if view_index < 0 {
-		if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-			if group_count == 1 && len(app.backend.state.documents) == 0 {
-				if app.brand_mark != 0 {
-					_ = alicorn.image(ui, app.brand_mark, alt_text="Scratchpad mark",
-						key=alicorn.key_string("scratchpad-brand-mark"),
-						style=alicorn.layout_style(.Row, width=40, height=40))
-				}
-				gui.text(ui, "No document open")
-				gui.text(ui, "Open a file from this workspace to begin editing.")
-				if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=210, height=42, variant=.Primary) {
-					quick_open_open_surface(app, rt)
-				}
-				gui.text(ui, "Ctrl+P opens Quick Open")
-			} else {
-				gui.text(ui, "This pane has no view.")
+	key := gui.key_string(fmt.tprintf("workbench-group-%d", u64(group_id)))
+	node: alicorn.Node_ID
+	if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), key=key, label=fmt.tprintf("workbench-pane-group-%d", u64(group_id))) {
+		node = gui.current_container(ui)
+		_ = node
+		_ = gui.semantic_bind(ui, workbench_group_semantic_id(group_id))
+		_ = gui.drop_target(ui, SCRATCHPAD_DRAG_TABS, workbench_group_semantic_id(group_id), .On)
+		if app_workbench_group_count(app) > 1 {
+			if gui.surface(ui, gui.layout_style(.Row, height=34, gap=1, padding=2, clip=true), role=.Subtle_Surface, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.55)) {
+				scratchpad_workbench_group_tabs_build(app, ui, rt, group_id, width, 30, false, true)
 			}
 		}
-		alicorn.container_end(ui)
-		return
-	}
-	view := window.views[view_index]
-	content_key := alicorn.key_string(fmt.tprintf("workbench-content-%d", u64(group_id)))
-	content_label := "workbench-view-content"
-	if view.kind == .Editor { content_label = "document-surface" }
-	content := alicorn.surface_begin(ui, alicorn.surface_extension_color_role(scratchpad_editor_paper_surface_role()),
-		key=content_key, label=content_label,
-		style=alicorn.layout_style(.Column, grow=1, align=.Start, clip=true),
-		material=scratchpad_surface_material(app, app.paper_surface_material),
-		physical_height=scratchpad_surface_height(app, -0.75),
-		open_top_edge=app.document_connected_tab_node if group_count == 1 else 0,
-	)
-	_ = content
-	if window.focused_group_id == group_id { build_startup_notice(app, ui, rt) }
-	switch view.kind {
-	case .Editor:
-		if document, found := find_document(&app.backend.state, view.resource.id); found {
-			if floating_window_contains(app, document.id) {
-				if gui.column(ui, label="floating-document-placeholder", height=-1, grow=1, align=.Center, justify=.Center, gap=10) {
-					gui.text(ui, "No document open in this window.")
-					if gui.button(ui, "Return to tabs", key="floating-document-return-main", width=140, height=32, variant=.Toolbar) {
-						floating_window_return_to_tabs(app)
-					}
-				}
-			} else if app.backend.state.active != document.id {
-				if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-					gui.text(ui, document_title(document.path))
-					gui.text(ui, "This editor is not active in the shared editing session.")
-					if gui.button(ui, "Activate Editor", key=fmt.tprintf("activate-editor-view-%d", u64(view.id)), width=150, height=32, variant=.Toolbar) {
-						_ = app_workbench_activate_view(app, rt, view.id)
-						alicorn.invalidate_root(rt, "Scratchpad activated an editor view")
-					}
-				}
-			} else if alicorn.component_begin(ui, alicorn.key_string(document.id)) {
-				switch document.view_kind {
-				case "image":
-					editor_accessibility_retire(app, rt)
-					build_image_preview(app, ui, rt, document, dpi_scale)
-				case "unsupported":
-					editor_accessibility_retire(app, rt)
-					build_unsupported_file_view(app, ui, document)
-				case:
-					build_document_editor(app, ui, rt, document)
-				}
-				alicorn.component_end(ui)
+		if app.workspace_search_mode && window.focused_group_id == group_id {
+			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=.Surface, key=gui.key_string(fmt.tprintf("workbench-content-%d", u64(group_id))), label="workbench-view-content", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
+				workspace_search_editor_build(app, ui, rt)
 			}
-		} else {
-			gui.text(ui, "This document is no longer open.")
+			return
 		}
-	case .History:
-		app.git_history_graph_node = 0
-		app.git_history_list_node = 0
-		git_history_build(app, ui, rt, dpi_scale, width)
-	case .Diff:
-		git_diff_build(app, ui, rt)
-	}
-	alicorn.surface_end(ui)
-	if view.kind == .Editor {
-		if document, found := find_document(&app.backend.state, view.resource.id); found && !floating_window_contains(app, document.id) {
-			build_document_status(app, ui, rt, document)
+		group_count := app_workbench_group_count(app)
+		view_index := workbench_view_find(window, group.active_view_id)
+		if view_index < 0 {
+			if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
+				if group_count == 1 && len(app.backend.state.documents) == 0 {
+					if app.brand_mark != 0 {
+						_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
+							key=gui.key_string("scratchpad-brand-mark"),
+							style=gui.layout_style(.Row, width=40, height=40))
+					}
+					gui.text(ui, "No document open")
+					gui.text(ui, "Open a file from this workspace to begin editing.")
+					if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=210, height=42, variant=.Primary) {
+						quick_open_open_surface(app, rt)
+					}
+					gui.text(ui, "Ctrl+P opens Quick Open")
+				} else {
+					gui.text(ui, "This pane has no view.")
+				}
+			}
+			return
+		}
+		view := window.views[view_index]
+		content_key := gui.key_string(fmt.tprintf("workbench-content-%d", u64(group_id)))
+		content_label := "workbench-view-content"
+		if view.kind == .Editor { content_label = "document-surface" }
+		content: alicorn.Node_ID
+		if gui.surface(ui, gui.layout_style(.Column, grow=1, align=.Start, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=content_key, label=content_label, material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75), open_top_edge=app.document_connected_tab_node if group_count == 1 else 0) {
+			content = gui.current_container(ui)
+			_ = content
+			if window.focused_group_id == group_id { build_startup_notice(app, ui, rt) }
+			switch view.kind {
+			case .Editor:
+				if document, found := find_document(&app.backend.state, view.resource.id); found {
+					if floating_window_contains(app, document.id) {
+						if gui.column(ui, label="floating-document-placeholder", height=-1, grow=1, align=.Center, justify=.Center, gap=10) {
+							gui.text(ui, "No document open in this window.")
+							if gui.button(ui, "Return to tabs", key="floating-document-return-main", width=140, height=32, variant=.Toolbar) {
+								floating_window_return_to_tabs(app)
+							}
+						}
+					} else if app.backend.state.active != document.id {
+						if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
+							gui.text(ui, document_title(document.path))
+							gui.text(ui, "This editor is not active in the shared editing session.")
+							if gui.button(ui, "Activate Editor", key=fmt.tprintf("activate-editor-view-%d", u64(view.id)), width=150, height=32, variant=.Toolbar) {
+								_ = app_workbench_activate_view(app, rt, view.id)
+								alicorn.invalidate_root(rt, "Scratchpad activated an editor view")
+							}
+						}
+					} else if gui.key_scope(ui, gui.key_string(document.id)) {
+						switch document.view_kind {
+						case "image":
+							editor_accessibility_retire(app, rt)
+							build_image_preview(app, ui, rt, document, dpi_scale)
+						case "unsupported":
+							editor_accessibility_retire(app, rt)
+							build_unsupported_file_view(app, ui, document)
+						case:
+							build_document_editor(app, ui, rt, document)
+						}
+					}
+				} else {
+					gui.text(ui, "This document is no longer open.")
+				}
+			case .History:
+				app.git_history_graph_node = 0
+				app.git_history_list_node = 0
+				git_history_build(app, ui, rt, dpi_scale, width)
+			case .Diff:
+				git_diff_build(app, ui, rt)
+			}
+		}
+		if view.kind == .Editor {
+			if document, found := find_document(&app.backend.state, view.resource.id); found && !floating_window_contains(app, document.id) {
+				build_document_status(app, ui, rt, document)
+			}
 		}
 	}
-	alicorn.container_end(ui)
 }
 
 workbench_group_activate_from_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event) {
@@ -413,7 +394,7 @@ workbench_group_activate_from_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, e
 	window := app_workbench_window(app)
 	if window == nil { return }
 	for group in window.groups {
-		key := alicorn.key_string(fmt.tprintf("workbench-group-%d", u64(group.id)))
+		key := gui.key_string(fmt.tprintf("workbench-group-%d", u64(group.id)))
 		if node, found := alicorn.node_by_key(rt, key, .Container); found {
 			info, info_found := alicorn.node_info(rt, node)
 			if !info_found { continue }
@@ -437,7 +418,7 @@ workbench_group_activate_from_focus :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	window := app_workbench_window(app)
 	if window == nil { return }
 	for group in window.groups {
-		key := alicorn.key_string(fmt.tprintf("workbench-group-%d", u64(group.id)))
+		key := gui.key_string(fmt.tprintf("workbench-group-%d", u64(group.id)))
 		if node, node_found := alicorn.node_by_key(rt, key, .Container); node_found {
 			info, info_found := alicorn.node_info(rt, node)
 			if info_found && x >= info.bounds.x && x < info.bounds.x+info.bounds.w &&

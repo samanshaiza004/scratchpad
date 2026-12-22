@@ -163,10 +163,10 @@ test_image_preview_native_zoom_command_targets_image_not_text :: proc(t: ^testin
 	defer image_preview_views_destroy(&app)
 	view := image_preview_view_ensure(&app, document.id)
 	view.effective_zoom = 0.5
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_VIEW_EDITOR_ZOOM_IN))
+	application_menu_command(&app, &rt, action_id_for(ACTION_VIEW_EDITOR_ZOOM_IN))
 	testing.expect(t, !view.fit && view.zoom == 0.625 && app.editor_text_scale == 1,
 		"native View zoom commands should zoom the active image without changing editor typography")
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_VIEW_EDITOR_ZOOM_RESET))
+	application_menu_command(&app, &rt, action_id_for(ACTION_VIEW_EDITOR_ZOOM_RESET))
 	testing.expect(t, view.zoom == 1 && view.zoom_anchor_pending, "native Reset Zoom should restore image pixel size and reset pan")
 }
 

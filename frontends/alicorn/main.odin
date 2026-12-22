@@ -159,7 +159,7 @@ App :: struct {
 	editor_font_pending_size: f32,
 	editor_font_pending_persist: bool,
 	editor_font_picker_open: bool,
-	editor_font_picker_query: string,
+	editor_font_picker_query: gui.Text_Buffer,
 	editor_font_picker_selected: int,
 	editor_font_picker_query_node: alicorn.Node_ID,
 	editor_font_picker_results_owner: alicorn.Node_ID,
@@ -237,8 +237,9 @@ App :: struct {
 	editor_window_error:    string,
 	editor_window_rejected_request: bridge.Visible_Window_Request,
 	editor_window_request_rejected: bool,
-	waker:                  host.Application_Waker,
-	services:               host.Application_Services,
+	waker:                  gui.Application_Waker,
+	services:               gui.UI_Host_Services,
+	after_frame_previous_ui_description_runtime: ^alicorn.Runtime,
 	workspace_path:         string,
 	backend_library:        string,
 	error_message:          string,
@@ -286,7 +287,7 @@ App :: struct {
 	document_tab_reorder_motion_signature: u64,
 	workspace_mutation_kind: Workspace_Mutation_Kind,
 	workspace_mutation_source: string,
-	workspace_mutation_name: string,
+	workspace_mutation_name: gui.Text_Buffer,
 	workspace_mutation_error: string,
 	workspace_mutation_name_node: alicorn.Node_ID,
 	workspace_mutation_focus_pending: bool,
@@ -316,7 +317,7 @@ App :: struct {
 	settings_category: Settings_Category,
 	recent_workspaces_open: bool,
 	workspace_address_open: bool,
-	workspace_address_query: string,
+	workspace_address_query: gui.Text_Buffer,
 	workspace_address_node: alicorn.Node_ID,
 	workspace_address_results_owner: alicorn.Node_ID,
 	workspace_address_previous_focus: alicorn.Node_ID,
@@ -336,13 +337,13 @@ App :: struct {
 	workspace_git_sidebar: bool,
 	git_history_refs_split_position: f32,
 	git_history_detail_split_position: f32,
-	git_commit_message: string,
+	git_commit_message: gui.Text_Buffer,
 	git_commit_message_node: alicorn.Node_ID,
 	git_commit_clear_pending: bool,
 	git_commit_submitted_message: string,
 	git_selected_commit: string,
 	git_repository_root: string,
-	git_history_filter: string,
+	git_history_filter: gui.Text_Buffer,
 	git_history_filter_node: alicorn.Node_ID,
 	git_history_list_node: alicorn.Node_ID,
 	git_history_graph_node: alicorn.Node_ID,
@@ -368,7 +369,7 @@ App :: struct {
 	git_diff_selected_hunk: int,
 	workspace_projection_mode: bool,
 	symbol_picker_open: bool,
-	symbol_picker_query: string,
+	symbol_picker_query: gui.Text_Buffer,
 	symbol_picker_query_node: alicorn.Node_ID,
 	symbol_picker_overlay_node: alicorn.Node_ID,
 	symbol_picker_panel_node: alicorn.Node_ID,
@@ -389,7 +390,7 @@ App :: struct {
 	structural_view_waiting_presentation: u64,
 	structural_view_scroll_owner: alicorn.Node_ID,
 	structural_view_error: string,
-	workspace_search_query: string,
+	workspace_search_query: gui.Text_Buffer,
 	workspace_search_started_query: string,
 	workspace_search_started_root: string,
 	workspace_search_query_node: alicorn.Node_ID,
@@ -432,7 +433,7 @@ App :: struct {
 	workspace_search_edit_node: alicorn.Node_ID,
 	find_open:              bool,
 	find_query:             alicorn.Text_Field_Buffer,
-	find_replace_text:      string,
+	find_replace_text:      gui.Text_Buffer,
 	find_query_edit_history: Find_Text_Edit_History,
 	find_replace_edit_history: Find_Text_Edit_History,
 	find_match_case:        bool,
@@ -453,7 +454,7 @@ App :: struct {
 	find_error:             string,
 	find_replace_message:   string,
 	go_to_line_open:        bool,
-	go_to_line_query:       string,
+	go_to_line_query:       gui.Text_Buffer,
 	go_to_line_query_node:  alicorn.Node_ID,
 	go_to_line_focus_pending: bool,
 	go_to_line_error:       string,
@@ -464,10 +465,10 @@ App :: struct {
 	command_palette_panel_node: alicorn.Node_ID,
 	command_palette_results_scroll_node: alicorn.Node_ID,
 	command_palette_previous_focus: alicorn.Node_ID,
-	command_palette_recent: [8]host.Application_Command_ID,
+	command_palette_recent: [8]alicorn.Action_ID,
 	command_palette_recent_count: int,
 	quick_open_open: bool,
-	quick_open_query: string,
+	quick_open_query: gui.Text_Buffer,
 	quick_open_node: alicorn.Node_ID,
 	quick_open_overlay_node: alicorn.Node_ID,
 	quick_open_panel_node: alicorn.Node_ID,
@@ -508,12 +509,6 @@ App :: struct {
 	smoke_session_expected_second: string,
 	smoke_session_expected_preview: string,
 	smoke_session_passed: bool,
-}
-
-// Adapt the native host's event-loop waker to Alicorn's backend-neutral UI
-// surface. The host retains ownership of the borrowed wake callback.
-scratchpad_ui_waker :: proc(waker: host.Application_Waker) -> gui.Application_Waker {
-	return gui.Application_Waker{data=waker.data, wake=waker.wake}
 }
 
 editor_window_request_is_rejected :: proc(app: ^App, request: bridge.Visible_Window_Request) -> bool {
@@ -683,10 +678,9 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 	return bridge.backend_stop(&app.backend, session=&session)
 }
 
-application_start :: proc(state: rawptr, waker: host.Application_Waker) {
-	app := cast(^App)state
+application_start :: proc(app: ^App, waker: gui.Application_Waker) {
 	app.waker = waker
-	app.theme_compiler.waker = scratchpad_ui_waker(waker)
+	app.theme_compiler.waker = waker
 	start_backend(app)
 	if app.selected_theme_id == SCRATCHPAD_THEME_BUILTIN_MOCHA {
 		if !scratchpad_theme_compile_mocha_request(app) || !scratchpad_theme_pending_set(app, app.selected_theme_id) {
@@ -700,17 +694,16 @@ application_start :: proc(state: rawptr, waker: host.Application_Waker) {
 		}
 	}
 	if app.backend.started && app.live_theme.path != "" {
-		scratchpad_live_theme_start(&app.live_theme, scratchpad_ui_waker(waker))
+		scratchpad_live_theme_start(&app.live_theme, waker)
 	}
 	if app.appearance_fixture_workbench {
 		// One fixture-only deadline lets document loading settle before the host
 		// captures at one second. It adds no periodic wake to ordinary operation.
-		_ = host.application_schedule_after(app.services.scheduler, .Opportunistic, 1_200_000_000)
+		_ = alicorn.application_schedule_after(app.services.scheduler, .Opportunistic, 1_200_000_000)
 	}
 }
 
-application_services :: proc(state: rawptr, services: host.Application_Services) {
-	app := cast(^App)state
+application_services :: proc(app: ^App, services: gui.UI_Host_Services) {
 	app.services = services
 }
 
@@ -825,6 +818,15 @@ application_install_view_visible_window :: proc(
 			editor_window_destroy(&view.source_window)
 			view.source_window = window
 			view.source_window_ready = true
+			// The exact publication carries the parser's tokens for this revision.
+			// Keep a locally rebased optimistic snapshot only until the asynchronous
+			// projection catches up: both snapshots share editor_revision, so leaving
+			// the stale one installed would shadow the real spans during painting.
+			if view.optimistic_window_ready &&
+			   view.source_window.presentation_ready && !view.source_window.presentation_stale {
+				editor_window_destroy(&view.optimistic_window)
+				view.optimistic_window_ready = false
+			}
 			if view.position_reconcile_pending {
 				_ = editor_view_reconcile_positions(view, &view.source_window)
 			}
@@ -1034,8 +1036,8 @@ application_selection_diagnostic_revision_advance :: proc(app: ^App) {
 	}
 }
 
-application_wake :: proc(state: rawptr, rt: ^alicorn.Runtime) {
-	app := cast(^App)state
+application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
+	rt := cast(^alicorn.Runtime)ctx
 	if !app.backend.started { return }
 	app.smoke_wake_observed = true
 	if candidate, found := scratchpad_theme_compiler_take(&app.theme_compiler); found {
@@ -1151,7 +1153,7 @@ application_wake :: proc(state: rawptr, rt: ^alicorn.Runtime) {
 	workspace_address_take_completion(app, rt)
 	if floating := app.floating_window; floating != nil && !document_is_open(&app.backend.state, floating.document_id) {
 		floating.return_to_tabs = false
-		host.application_close_window(app.services.windows)
+		alicorn.hosted_window_close(app.services.windows)
 	}
 	application_visible_window_wake(app, rt, &app.visible_window_lane)
 	if floating := app.floating_window; floating != nil && floating.visible_window_lane.thread != nil {
@@ -1224,9 +1226,8 @@ editor_window_chase_pending_edits :: proc(
 	return true
 }
 
-application_scheduled_wake :: proc(state: rawptr, rt: ^alicorn.Runtime, class: host.Scheduled_Wake_Class) {
+application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
 	if class != .Frequent { return }
-	app := cast(^App)state
 	if app == nil || !app.backend.started { return }
 	if app.pinned.editing {
 		if view_index := editor_view_find(app.editor_views[:], app.pinned.edit_document_id); view_index >= 0 {
@@ -1257,7 +1258,7 @@ go_to_line_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.go_to_line_open = true
 	app.go_to_line_query_node = 0
 	app.go_to_line_focus_pending = true
-	find_set_message(&app.go_to_line_query, "")
+	gui.text_buffer_destroy(&app.go_to_line_query)
 	find_set_message(&app.go_to_line_error, "")
 	app.find_focus_pending = false
 	app.editor_focus_pending = false
@@ -1323,7 +1324,7 @@ go_to_line_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 			} else { line_count += u64(view.optimistic_line_delta) }
 		}
 	}
-	target_line, column, parsed := go_to_line_parse(app.go_to_line_query, line_count)
+	target_line, column, parsed := go_to_line_parse(app.go_to_line_query.text, line_count)
 	if !parsed {
 		find_set_message(&app.go_to_line_error, "Enter a line number or line:column (both start at 1).")
 		alicorn.invalidate_root(rt, "Scratchpad Go to Line input was invalid")
@@ -1349,8 +1350,7 @@ go_to_line_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	return true
 }
 
-application_key :: proc(state: rawptr, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
-	app := cast(^App)state
+application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if !app.command_palette_open && !app.quick_open_open && !app.symbol_picker_open &&
 	   !app.settings_surface_open && !app.go_to_line_open && app.workspace_mutation_kind == .None {
 		workbench_group_activate_from_focus(app, rt)
@@ -1664,9 +1664,9 @@ editor_pointer_outside_viewport :: proc(rt: ^alicorn.Runtime, owner_id: alicorn.
 editor_schedule_selection_autoscroll :: proc(app: ^App, outside: bool) {
 	if app == nil { return }
 	if outside {
-		_ = host.application_schedule_after(app.services.scheduler, .Frequent, EDITOR_SELECTION_AUTOSCROLL_INTERVAL_NS)
+		_ = alicorn.application_schedule_after(app.services.scheduler, .Frequent, EDITOR_SELECTION_AUTOSCROLL_INTERVAL_NS)
 	} else {
-		_ = host.application_cancel_scheduled_wake(app.services.scheduler, .Frequent)
+		_ = alicorn.application_cancel_scheduled_wake(app.services.scheduler, .Frequent)
 	}
 }
 
@@ -2051,12 +2051,11 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 // caret through the bounded visible projection and never dispatches a Caliber
 // document mutation.
 editor_text_key :: proc(
-	state: rawptr,
+	app: ^App,
 	rt: ^alicorn.Runtime,
 	owner: alicorn.Node_ID,
-	event: host.Application_Text_Key_Event,
+	event: alicorn.Application_Text_Key_Event,
 ) -> bool {
-	app := cast(^App)state
 	if app != nil && app.command_palette_open && owner != app.command_palette_component.query_node {
 		// The command palette takes ownership immediately, even before its field
 		// has been described and focused. Never let a key edit the underlying file.
@@ -3483,12 +3482,11 @@ editor_flush_pending_edits :: proc(app: ^App) -> bool {
 }
 
 editor_text_input :: proc(
-	state: rawptr,
+	app: ^App,
 	rt: ^alicorn.Runtime,
 	owner: alicorn.Node_ID,
-	event: host.Application_Text_Input_Event,
+	event: alicorn.Hosted_Text_Input_Event,
 ) {
-	app := cast(^App)state
 	if app == nil { return }
 	if app.command_palette_open && owner != app.command_palette_component.query_node {
 		if event.kind == .Commit {
@@ -3817,7 +3815,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 					alicorn.invalidate_root(rt, "Scratchpad refused invalid IME text for the UTF-8 clipboard")
 					return
 				}
-				if !host.ClipboardSetText(app.services.clipboard, string(view.preedit_text)) {
+				if !alicorn.ClipboardSetText(app.services.clipboard_text, string(view.preedit_text)) {
 					set_error(app, "Could not copy the active text composition to the system clipboard.")
 					alicorn.invalidate_root(rt, "Scratchpad clipboard write failed during IME composition")
 					return
@@ -3909,7 +3907,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 				return
 			}
 		}
-		if !host.ClipboardSetText(app.services.clipboard, string(bytes)) {
+		if !alicorn.ClipboardSetText(app.services.clipboard_text, string(bytes)) {
 			set_error(app, "Could not copy text to the system clipboard.")
 			alicorn.invalidate_root(rt, "Scratchpad clipboard write failed")
 			return
@@ -3919,7 +3917,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 			alicorn.invalidate_root(rt, "Scratchpad document Cut failed after clipboard copy")
 		}
 	case ACTION_EDIT_PASTE:
-		text, clipboard_ok := host.ClipboardGetText(app.services.clipboard, allocator=context.allocator)
+		text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
 		if !clipboard_ok {
 			set_error(app, "Could not read text from the system clipboard.")
 			alicorn.invalidate_root(rt, "Scratchpad clipboard read failed")
@@ -4178,7 +4176,7 @@ editor_document_has_recoverable_preedit :: proc(app: ^App, document_id: string) 
 	return false
 }
 
-editor_register_text_input_target :: proc(ui: ^alicorn.UI, owner: alicorn.Node_ID, view: ^Editor_View_State) -> bool {
+editor_register_text_input_target :: proc(ui: ^gui.UI, owner: alicorn.Node_ID, view: ^Editor_View_State) -> bool {
 	if ui == nil || owner == 0 || editor_preedit_recovery_is_full(view) { return false }
 	return alicorn.text_input_target(ui, owner)
 }
@@ -4204,7 +4202,7 @@ editor_copy_recoverable_preedit :: proc(app: ^App, rt: ^alicorn.Runtime, documen
 		alicorn.invalidate_root(rt, "Scratchpad refused invalid recovery text for the UTF-8 clipboard")
 		return false
 	}
-	if !host.ClipboardSetText(app.services.clipboard, string(view.preedit_text)) {
+	if !alicorn.ClipboardSetText(app.services.clipboard_text, string(view.preedit_text)) {
 		set_error(app, "Could not copy the committed recovery text. It remains available in this document.")
 		alicorn.invalidate_root(rt, "Scratchpad clipboard write failed during IME recovery")
 		return false
@@ -4261,8 +4259,7 @@ set_startup_error :: proc(app: ^App, message: string) {
 	set_error(app, message)
 }
 
-application_stop :: proc(state: rawptr) {
-	app := cast(^App)state
+application_stop :: proc(app: ^App) {
 	scratchpad_theme_compiler_stop(&app.theme_compiler)
 	scratchpad_live_theme_stop(&app.live_theme)
 	editor_row_trace_finish(&app.editor_row_trace)
@@ -4328,20 +4325,18 @@ application_stop :: proc(state: rawptr) {
 	workspace_search_edit_clear(app)
 	delete(app.workspace_search_pointer_targets)
 	app.workspace_search_pointer_targets = {}
-	if len(app.git_commit_message) > 0 { delete(app.git_commit_message, context.allocator) }
+	gui.text_buffer_destroy(&app.git_commit_message)
 	if len(app.git_commit_submitted_message) > 0 { delete(app.git_commit_submitted_message, context.allocator) }
 	if len(app.git_selected_commit) > 0 { delete(app.git_selected_commit, context.allocator) }
 	if len(app.git_repository_root) > 0 { delete(app.git_repository_root, context.allocator) }
-	if len(app.git_history_filter) > 0 { delete(app.git_history_filter, context.allocator) }
+	gui.text_buffer_destroy(&app.git_history_filter)
 	if len(app.git_history_graph_filter) > 0 { delete(app.git_history_graph_filter, context.allocator) }
 	if len(app.git_diff_text) > 0 { delete(app.git_diff_text, context.allocator) }
 	delete(app.git_diff_lines)
 	delete(app.git_diff_hunks)
-	app.git_commit_message = ""
 	app.git_commit_submitted_message = ""
 	app.git_selected_commit = ""
 	app.git_repository_root = ""
-	app.git_history_filter = ""
 	app.git_history_graph_filter = ""
 	app.git_diff_text = ""
 	app.git_diff_lines = {}
@@ -4354,18 +4349,18 @@ application_stop :: proc(state: rawptr) {
 	workspace_search_restore_selection_clear(app)
 	find_discard_saved_selection(app)
 	alicorn.text_field_buffer_destroy(&app.find_query)
-	find_set_message(&app.find_replace_text, "")
+	gui.text_buffer_destroy(&app.find_replace_text)
 	find_set_message(&app.find_replace_message, "")
 	find_set_message(&app.find_error, "")
 	alikit.destroy(&app.command_palette_component)
 	quick_open_destroy(app)
 	workspace_address_browse_clear(app)
 	workspace_address_confirmation_clear(app)
-	find_set_message(&app.workspace_address_query, "")
+	gui.text_buffer_destroy(&app.workspace_address_query)
 	find_set_message(&app.workspace_address_error, "")
 	scratchpad_editor_font_destroy(app)
-	find_set_message(&app.workspace_search_query, "")
-	find_set_message(&app.symbol_picker_query, "")
+	gui.text_buffer_destroy(&app.workspace_search_query)
+	gui.text_buffer_destroy(&app.symbol_picker_query)
 	find_set_message(&app.workspace_search_started_query, "")
 	find_set_message(&app.workspace_search_started_root, "")
 	find_set_message(&app.workspace_search_error, "")
@@ -4542,60 +4537,7 @@ main :: proc() {
 		defer delete(fixture, context.allocator)
 		app.appearance_fixture_pinned = fixture == "1" || fixture == "true"
 	}
-	window_decorations := host.Window_Decoration_Mode.System
-	when ODIN_OS == .Windows {
-		window_decorations = .Integrated_Title_Bar
-	}
-	window_chrome_height: f32
-	window_chrome_metrics: host.Window_Chrome_Metrics_Proc
-	window_chrome_layout: host.Window_Chrome_Layout_Proc
-	when ODIN_OS == .Darwin {
-		window_decorations = .Content_Title_Bar
-		window_chrome_height = SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT
-		window_chrome_metrics = scratchpad_content_titlebar_metrics
-		window_chrome_layout = scratchpad_content_titlebar_layout
-	}
-	when ODIN_OS == .Windows {
-		window_chrome_metrics = scratchpad_content_titlebar_metrics
-		window_chrome_layout = scratchpad_content_titlebar_layout
-	}
-	window_chrome_appearance: host.Application_Chrome_Appearance_Proc
-	menu_presentation := host.Application_Menu_Presentation.Labels
-	when ODIN_OS == .Windows {
-		window_chrome_appearance = scratchpad_window_chrome_appearance
-		menu_presentation = .Hidden
-	}
-	native_menus := scratchpad_native_menus(app.menus[:])
-
-	host.Run(host.Application{
-		state=rawptr(&app),
-		title="Scratchpad",
-		width=1200,
-		height=760,
-		menus=native_menus,
-		menu_presentation=menu_presentation,
-		window_decorations=window_decorations,
-		window_chrome_height=window_chrome_height,
-		window_chrome_metrics=window_chrome_metrics,
-		window_chrome_layout=window_chrome_layout,
-		window_chrome_appearance=window_chrome_appearance,
-		on_initialize=scratchpad_application_initialize,
-		build=build_app,
-		on_key=application_key,
-		on_pointer=application_pointer,
-		on_scroll_capture=semantic_zoom_scroll_capture,
-		on_drag=application_drag,
-		on_text_key=editor_text_key,
-		on_text_input=editor_text_input,
-		on_services=application_services,
-		on_start=application_start,
-		on_close_requested=application_close_requested,
-		on_dialog=application_dialog,
-		on_wake=application_wake,
-		on_scheduled_wake=application_scheduled_wake,
-		on_stop=application_stop,
-		on_menu_command=application_menu_command,
-	}, app.smoke)
+	run_scratchpad_application(&app)
 	if app.smoke {
 		session_passed := len(app.smoke_session_mode) == 0 || app.smoke_session_passed
 		passed := app.smoke_rendered && app.smoke_wake_observed && app.smoke_shutdown && session_passed

@@ -642,7 +642,7 @@ pinned_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, restore_active_docum
 	if rt!=nil {alicorn.invalidate_root(rt,"Scratchpad left pinned-source editing")}
 }
 
-pinned_edit_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: host.Application_Command_ID) -> bool {
+pinned_edit_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) -> bool {
 	name:=string_for_action_id(command)
 	if app!=nil && app.pinned.editing {
 		switch name {
@@ -720,24 +720,25 @@ pinned_context_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.P
 	return true
 }
 
-pinned_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+pinned_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app==nil || ui==nil || rt==nil || !app.pinned.context_menu_open { return }
 	if !alicorn.context_menu_is_open(rt) { app.pinned.context_menu_open=false;app.pinned.action_menu_pin=0;return }
-	if !alicorn.context_menu_begin(ui,alicorn.key_string("scratchpad-pinned-source-context-menu")) { return }
+	menu, menu_open := gui.context_menu_begin(ui,gui.key_string("scratchpad-pinned-source-context-menu"))
+	if !menu_open { return }
 	if pin_id:=app.pinned.action_menu_pin;pin_id!=0 {
 		pin_index:=-1
 		for pin,i in app.pinned.snapshot.ranges {if pin.id==pin_id {pin_index=i;break}}
 		if pin_index<0 {
-			_ = alicorn.context_menu_end(ui)
+			_ = gui.context_menu_end(ui, menu)
 			alicorn.context_menu_close(rt)
 			app.pinned.context_menu_open=false;app.pinned.action_menu_pin=0
 			return
 		}
 		can_change_pins := pinned_edit_transition_ready(app)
-		alicorn.context_menu_item(ui,action_id_for(ACTION_PINNED_MOVE_UP),"Move up",pin_index>0 && can_change_pins)
-		alicorn.context_menu_item(ui,action_id_for(ACTION_PINNED_MOVE_DOWN),"Move down",pin_index+1<len(app.pinned.snapshot.ranges) && can_change_pins)
-		alicorn.context_menu_item(ui,action_id_for(ACTION_PINNED_REMOVE),"Remove pin",can_change_pins)
-		action:=alicorn.context_menu_end(ui)
+		gui.context_menu_item(ui,action_id_for(ACTION_PINNED_MOVE_UP),"Move up",pin_index>0 && can_change_pins)
+		gui.context_menu_item(ui,action_id_for(ACTION_PINNED_MOVE_DOWN),"Move down",pin_index+1<len(app.pinned.snapshot.ranges) && can_change_pins)
+		gui.context_menu_item(ui,action_id_for(ACTION_PINNED_REMOVE),"Remove pin",can_change_pins)
+		action:=gui.context_menu_end(ui, menu)
 		if action!=0 {
 			app.pinned.action_menu_pin=0;app.pinned.context_menu_open=false
 			switch action {
@@ -756,8 +757,8 @@ pinned_context_menu_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runti
 			enabled=(document.view_kind==""||document.view_kind=="text") && view.selection_anchor!=view.caret_byte
 		}
 	}
-	alicorn.context_menu_item(ui,action_id_for(ACTION_PIN_SELECTION),"Pin Selection",enabled)
-	if alicorn.context_menu_end(ui)==action_id_for(ACTION_PIN_SELECTION) { app.pinned.context_menu_open=false;pinned_command(app,rt,"add") }
+	gui.context_menu_item(ui,action_id_for(ACTION_PIN_SELECTION),"Pin Selection",enabled)
+	if gui.context_menu_end(ui, menu)==action_id_for(ACTION_PIN_SELECTION) { app.pinned.context_menu_open=false;pinned_command(app,rt,"add") }
 }
 
 pinned_open_action_menu :: proc(app: ^App, rt: ^alicorn.Runtime, pin: bridge.Pin_ID) {
@@ -860,7 +861,7 @@ pinned_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: string, pin: br
 		if !result.ok {set_error(app,result.message);when ODIN_DEBUG {app.pinned.rejected_responses+=1};app.pinned.force_refresh=true} else {
 			switch command {
 			case "copy":
-				if !host.ClipboardSetText(app.services.clipboard,string(result.pinned_data)) {set_error(app,"Could not copy the complete pinned excerpt.")}
+				if !alicorn.ClipboardSetText(app.services.clipboard_text,string(result.pinned_data)) {set_error(app,"Could not copy the complete pinned excerpt.")}
 			case "go_to_source":
 				selection:=result.editor_selection
 				if selection.document_id!="" {
@@ -938,7 +939,7 @@ pinned_focus_request :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	alicorn.invalidate_root(rt,"Scratchpad focused Pinned")
 }
 
-pinned_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+pinned_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if !pinned_focus_owned(app,rt) {return false}
 	if app.pinned.editing {
 		#partial switch key {
@@ -980,35 +981,36 @@ pinned_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -
 	return false
 }
 
-pinned_button :: proc(app: ^App, ui: ^alicorn.UI, label, key: string, pin: bridge.Pin_ID=0, width: f32=-1, disabled:=false,
+pinned_button :: proc(app: ^App, ui: ^gui.UI, label, key: string, pin: bridge.Pin_ID=0, width: f32=-1, disabled:=false,
 	text_style:=alicorn.Text_Style{font_size=13,overflow=.Ellipsis},
 	content_style:=alicorn.Button_Content_Style{horizontal=.Start,vertical=.Center,padding_x=7,padding_y=4},
 	grow: f32=0) -> bool {
-	id, activated := alicorn.button_begin(ui, label, key=key,
-		style=alicorn.layout_style(.Row,width=width,height=32,grow=grow,compress_weight=1),
+	button, _ := gui.button_begin(ui, label, key=key,
+		style=gui.layout_style(.Row,width=width,height=32,grow=grow,compress_weight=1),
 		state=alicorn.Button_State{disabled=disabled}, variant=.Quiet,
 		text_style=text_style, content_style=content_style)
-	alicorn.button_end(ui)
+	id, activated := button.scope.node, button.activated
+	gui.button_end(ui, button)
 	append(&app.pinned.controls, Pinned_Control{id,pin,key})
 	if pin!=0 && key=="heading" && pin==app.pinned.selected { app.pinned.focus_target=id }
 	if pin==0 && key=="source" && len(app.pinned.snapshot.ranges)==0 { app.pinned.focus_target=id }
 	return activated
 }
 
-pinned_more_button :: proc(app: ^App, ui: ^alicorn.UI, pin: bridge.Pin_ID) -> bool {
-	id, clicked := alicorn.button_begin(ui, "⋯", key="pinned-more",
-		style=alicorn.layout_style(.Row,width=32,height=32), variant=.Quiet,
-		text_style=alicorn.Text_Style{font_size=20},
-		content_style=alicorn.button_content_style(.Center,padding_x=0,padding_y=0))
-	alicorn.button_end(ui)
-	alicorn.semantic_description(ui,.Button,"More actions",actions={.Press,.Focus})
+pinned_more_button :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pin_ID) -> bool {
+	clicked := gui.icon_button(ui, "More actions", .More_Horizontal,
+		key=gui.key_string("pinned-more"),
+		style=gui.layout_style(.Row,width=32,height=32), variant=.Quiet)
+	id := gui.last_node(ui)
+	gui.semantic_describe(ui,.Button,"More actions",actions={.Press,.Focus})
 	append(&app.pinned.controls, Pinned_Control{id,pin,"more"})
 	if clicked { pinned_open_action_menu(app,ui.runtime,pin) }
 	return clicked
 }
 
-pinned_hide_button :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
-	id,clicked:=alicorn.icon_button(ui,"Hide Pinned",.Close,key=alicorn.key_string("pinned-hide"),style=alicorn.layout_style(.Row,width=28,height=28),variant=.Quiet)
+pinned_hide_button :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+	clicked:=gui.icon_button(ui,"Hide Pinned",.Close,key=gui.key_string("pinned-hide"),style=gui.layout_style(.Row,width=28,height=28),variant=.Quiet)
+	id:=gui.last_node(ui)
 	append(&app.pinned.controls,Pinned_Control{id,0,"hide"})
 	if clicked {
 		if app.pinned.editing {
@@ -1040,59 +1042,65 @@ pinned_load_page :: proc(app: ^App, row,limit: int, anchor:u64=0) -> bool {
 
 // Each logical row keeps its own identity and bounded text product. The flat
 // paper and side borders abut across virtual rows, so one pin reads as one card.
-pinned_card_row_begin :: proc(app: ^App, ui: ^alicorn.UI, pin: bridge.Pinned_Range, height: f32, last: bool) {
+// Pinned_Card_Row is a pinned passage's card with its content column open. The
+// caller describes the content, then closes it with pinned_card_row_end.
+Pinned_Card_Row :: struct {
+	row, paper, content: gui.Scope,
+}
+
+pinned_card_row_begin :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pinned_Range, height: f32, last: bool) -> (card: Pinned_Card_Row) {
 	gap := PINNED_CARD_GAP if last else 0
-	alicorn.container_begin(ui, .Container, label="Pinned card row",
-		style=alicorn.layout_style(.Column,height=height+gap,clip=true))
-	alicorn.surface_begin(ui, alicorn.surface_extension_color_role(scratchpad_editor_paper_surface_role()),
-		label="Pinned source paper", style=alicorn.layout_style(.Row,height=height,clip=true))
-	rail := alicorn.style_color(ui, .Accent) if pin.id==app.pinned.selected else alicorn.style_color(ui, .Border)
-	alicorn.container_begin(ui, .Container, label="Pinned selection edge", style=alicorn.layout_style(width=3,height=height), color=rail)
-	alicorn.container_end(ui)
-	alicorn.container_begin(ui, .Container, label="Pinned card content", style=alicorn.layout_style(.Column,grow=1,height=height,clip=true))
-}
-
-pinned_card_row_end :: proc(ui: ^alicorn.UI, height: f32, last: bool) {
-	alicorn.container_end(ui)
-	alicorn.container_begin(ui, .Container, label="Pinned card edge", style=alicorn.layout_style(width=1,height=height), color=alicorn.style_color(ui,.Border))
-	alicorn.container_end(ui)
-	alicorn.surface_end(ui)
-	if last {
-		alicorn.container_begin(ui, .Container, label="Pinned card spacing", style=alicorn.layout_style(height=PINNED_CARD_GAP))
-		alicorn.container_end(ui)
+	card.row, _ = gui.layout_begin(ui, gui.layout_style(.Column,height=height+gap,clip=true), label="Pinned card row")
+	card.paper, _ = gui.surface_begin(ui, gui.layout_style(.Row,height=height,clip=true),
+		role=gui.surface_role(scratchpad_editor_paper_surface_role()), label="Pinned source paper")
+	rail := gui.style_color(ui, .Accent) if pin.id==app.pinned.selected else gui.style_color(ui, .Border)
+	if gui.surface(ui, gui.layout_style(width=3,height=height), fill=rail, label="Pinned selection edge") {
 	}
-	alicorn.container_end(ui)
+	card.content, _ = gui.layout_begin(ui, gui.layout_style(.Column,grow=1,height=height,clip=true), label="Pinned card content")
+	return
 }
 
-pinned_card_space :: proc(ui: ^alicorn.UI, height: f32, key: string="space", loc:=#caller_location) {
-	alicorn.container_begin(ui, .Container, key=key, style=alicorn.layout_style(height=height,width=height), loc=loc)
-	alicorn.container_end(ui)
+pinned_card_row_end :: proc(ui: ^gui.UI, card: Pinned_Card_Row, height: f32, last: bool) {
+	gui.layout_end(ui, card.content)
+	if gui.surface(ui, gui.layout_style(width=1,height=height), role=.Border, label="Pinned card edge") {
+	}
+	gui.surface_end(ui, card.paper)
+	if last {
+		if gui.layout(ui, gui.layout_style(height=PINNED_CARD_GAP), label="Pinned card spacing") {
+		}
+	}
+	gui.layout_end(ui, card.row)
 }
 
-pinned_card_rule :: proc(ui: ^alicorn.UI, loc:=#caller_location) {
-	alicorn.container_begin(ui, .Container, label="Pinned card rule", style=alicorn.layout_style(height=1), color=alicorn.style_color(ui,.Border),loc=loc)
-	alicorn.container_end(ui)
+pinned_card_space :: proc(ui: ^gui.UI, height: f32, key: string="space", loc:=#caller_location) {
+	if gui.layout(ui, gui.layout_style(height=height,width=height), key=key, loc=loc) {
+	}
 }
 
-pinned_card_actions :: proc(app: ^App, ui: ^alicorn.UI, pin: bridge.Pinned_Range) {
+pinned_card_rule :: proc(ui: ^gui.UI, loc:=#caller_location) {
+	if gui.surface(ui, gui.layout_style(height=1), role=.Border, label="Pinned card rule", loc=loc) {
+	}
+}
+
+pinned_card_actions :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pinned_Range) {
 	if gui.row(ui, label="Pinned source actions", height=PINNED_CARD_ACTION_HEIGHT, gap=4, align=.Center) {
 		pinned_card_space(ui, PINNED_CARD_INSET)
 		transition_ready := pinned_edit_transition_ready(app)
 		go_blocked := app.pinned.editing && !transition_ready
 		if pinned_button(app,ui,"Go to source","go",pin.id,width=112,disabled=pin.status!="current"||go_blocked) { pinned_command(app,ui.runtime,"go_to_source",pin.id) }
-		if go_blocked { alicorn.tooltip(ui,"Finish the pending edit or input composition before navigating to source.") }
-		alicorn.container_begin(ui, .Container, style=alicorn.layout_style(grow=1))
-		alicorn.container_end(ui)
+		if go_blocked { gui.tooltip(ui,"Finish the pending edit or input composition before navigating to source.") }
+		if gui.layout(ui, gui.layout_style(grow=1)) {
+		}
 		copy_too_large := pin.end_byte-pin.start_byte>64*1024
 		copy_blocked := app.pinned.editing && app.pinned.edit_pin==pin.id && !transition_ready
 		if pinned_button(app,ui,"Copy","copy",pin.id,width=58,disabled=pin.status!="current"||copy_too_large||copy_blocked) { pinned_command(app,ui.runtime,"copy",pin.id) }
-		if copy_blocked { alicorn.tooltip(ui,"Finish the pending edit or input composition before copying this passage.") }
-		if copy_too_large { alicorn.tooltip(ui,"Copy requires the complete range and is limited to 64 KiB; nothing will be copied for a larger pin.") }
+		if copy_blocked { gui.tooltip(ui,"Finish the pending edit or input composition before copying this passage.") }
+		if copy_too_large { gui.tooltip(ui,"Copy requires the complete range and is limited to 64 KiB; nothing will be copied for a larger pin.") }
 		pinned_card_space(ui, PINNED_CARD_INSET)
 	}
 }
 
-pinned_surface_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, dpi_scale: f32) {
+pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scale: f32) {
 	s := &app.pinned
 	clear(&s.controls)
 	clear(&s.read_row_targets)
@@ -1100,12 +1108,12 @@ pinned_surface_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, d
 	s.focus_target = 0
 	s.runtime = rt
 	pane_label:="Pinned passages"
-	if gui.layout(ui, alicorn.layout_style(.Column,grow=1,padding=10,gap=8,clip=true),
+	if gui.layout(ui, gui.layout_style(.Column,grow=1,padding=10,gap=8,clip=true),
 		key="pinned-pane", label=pane_label) {
 		if gui.row(ui,label="pinned-pane-header",height=32,gap=6,align=.Center) {
-			gui.text(ui,"Pinned",style=alicorn.layout_style(.Row,grow=1),text_style=alicorn.Text_Style{font_size=17,font_weight=alicorn.FONT_WEIGHT_MEDIUM})
+			gui.text(ui,"Pinned",style=gui.layout_style(.Row,grow=1),text_style=alicorn.Text_Style{font_size=17,font_weight=alicorn.FONT_WEIGHT_MEDIUM})
 			reference_word := "references" if len(s.snapshot.ranges)!=1 else "reference"
-			gui.text(ui,fmt.tprintf("%d %s",len(s.snapshot.ranges),reference_word),text_style=alicorn.Text_Style{font_size=12},color=alicorn.style_color(ui,.Muted_Text))
+			gui.text(ui,fmt.tprintf("%d %s",len(s.snapshot.ranges),reference_word),text_style=alicorn.Text_Style{font_size=12},color=gui.style_color(ui,.Muted_Text))
 			if s.single_pane && pinned_button(app,ui,"Back to source","source",width=112) {
 				if s.editing {pinned_edit_finish(app,rt,false)}
 				if !app.pinned.editing {
@@ -1115,12 +1123,12 @@ pinned_surface_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, d
 			pinned_hide_button(app,ui,rt)
 		}
 		if len(s.snapshot.ranges)==0 {
-			gui.text(ui,"Select a passage in source, then choose Document → Pin Selection.",style=alicorn.layout_style(padding=8),text_style=alicorn.Text_Style{overflow=.Wrap},color=alicorn.style_color(ui,.Muted_Text))
+			gui.text(ui,"Select a passage in source, then choose Document → Pin Selection.",style=gui.layout_style(padding=8),text_style=alicorn.Text_Style{overflow=.Wrap},color=gui.style_color(ui,.Muted_Text))
 			return
 		}
 		scale := editor_text_scale_effective(app)
 		if !s.index_ready || s.scale!=scale { pinned_index_reset(s,scale) }
-		list := alicorn.virtual_list_begin_variable(ui,&s.index,key="pinned-scroll",label="Pinned passages; use Up and Down to traverse headers",style=alicorn.layout_style(grow=1,clip=true),focusable=true)
+		list, _ := gui.virtual_list_variable_begin(ui,&s.index,key="pinned-scroll",label="Pinned passages; use Up and Down to traverse headers",style=gui.layout_style(grow=1,clip=true),focusable=true)
 		s.owner = list.scroll.id
 		if s.editing { s.focus_target = s.owner }
 		// Shape against the actual paper width, including edges and insets.
@@ -1162,181 +1170,181 @@ pinned_surface_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, d
 			page,item,found := pinned_find_row(s,row)
 			if !found && !loaded { loaded=true; if pinned_load_page(app,row,min(256,list.last-row+16)) { page,item,found=pinned_find_row(s,row) } }
 			if !found {
-				gui.text(ui,"Loading pinned source…",key=u64(row),style=alicorn.layout_style(height=alicorn.virtual_list_height_index_item_height(&s.index,row)))
+				gui.text(ui,"Loading pinned source…",key=u64(row),style=gui.layout_style(height=alicorn.virtual_list_height_index_item_height(&s.index,row)))
 				if loaded { alicorn.invalidate_root(rt,"Pinned next bounded page") }
 				continue
 			}
 			pin,pin_found := pinned_pin_at_row(&s.snapshot,row)
 			if !pin_found { continue }
 			// Give every row, surface, action and static text a stable scope.
-			alicorn.component_begin(ui,alicorn.key_pair(u64(pin.id),u64(row-pin.first_row)))
-			defer alicorn.component_end(ui)
-			paper_scope := alicorn.style_environment_push(ui,alicorn.Style_Environment{theme=app.editor_theme})
-			defer alicorn.style_environment_pop(ui,paper_scope)
-			if item.kind=="header" {
-				pinned_card_row_begin(app,ui,pin,PINNED_CARD_HEADER_HEIGHT,false)
-				pinned_card_rule(ui)
-				if gui.layout(ui,alicorn.layout_style(.Column,height=PINNED_CARD_HEADER_HEIGHT-2,padding=4,gap=0),label="Pinned reference heading") {
-					display_name := document_title(pin.path)
-					if display_name=="" { display_name=pin.relative_path }
-					range_label := fmt.tprintf("L%d-%d",pin.first_line+1,pin.first_line+pin.line_count)
-					status_label := fmt.tprintf("Lines %d-%d",pin.first_line+1,pin.first_line+pin.line_count)
-					state := pinned_status_presentation(pin.status)
-					accessible_description := fmt.tprintf("%s. %s",status_label,state.explanation)
-					if gui.row(ui,height=32,gap=4,align=.Center) {
-						gui.icon(ui,.File,size=16)
-						heading_disabled:=s.editing
-						if pinned_button(app,ui,display_name,"heading",pin.id,grow=1,disabled=heading_disabled,
-							text_style=alicorn.Text_Style{font_size=14,font_weight=alicorn.FONT_WEIGHT_MEDIUM,overflow=.Ellipsis},
-							content_style=alicorn.button_content_style(.Start,padding_x=0,padding_y=0)) { s.selected=pin.id; pinned_command(app,rt,"go_to_source",pin.id) }
-						heading_states:=alicorn.Semantic_States{}
-						heading_actions:=alicorn.Semantic_Actions{}
-						if heading_disabled {heading_states=alicorn.semantic_states_add(heading_states,.Disabled)} else {
-							heading_actions=alicorn.semantic_actions_add(heading_actions,.Press)
-							heading_actions=alicorn.semantic_actions_add(heading_actions,.Focus)
-						}
-						_ = alicorn.semantic_description(ui,.Button,display_name,description=accessible_description,states=heading_states,actions=heading_actions)
-						alicorn.tooltip(ui,pin.path)
-						gui.icon(ui,state.icon,size=14,color_role=state.color)
-						_ = gui.text(ui,state.label,style=alicorn.layout_style(.Row,width=58,height=22),
-							color=alicorn.style_color(ui,state.color),
-							text_style=alicorn.Text_Style{font_size=11,font_weight=alicorn.FONT_WEIGHT_MEDIUM,overflow=.Ellipsis})
-						_ = alicorn.semantic_description(ui,.Status,fmt.tprintf("Pinned source status: %s",state.label),
-							description=state.explanation,value=state.label)
-						alicorn.tooltip(ui,state.explanation)
-						gui.text(ui,range_label,style=alicorn.layout_style(width=72,clip=true),
-							text_style=alicorn.Text_Style{font_size=12,overflow=.Ellipsis},color=alicorn.style_color(ui,.Muted_Text))
-						if pinned_more_button(app,ui,pin.id) { s.selected=pin.id }
-					}
-				}
-				pinned_card_rule(ui)
-				pinned_card_row_end(ui,PINNED_CARD_HEADER_HEIGHT,false)
-				continue
-			}
-			is_status := item.kind=="status"
-			last := is_status || row==pin.first_row+pin.line_count
-			first := row==pin.first_row+1
-			text := "Source changed. Select the current passage in source and pin it again."
-			font := alicorn.Font_Role.UI if is_status else alicorn.Font_Role.Monospace
-			text_key := alicorn.key_pair(u64(pin.id),u64(item.start_byte))
-			line: Editor_Display_Line
-			display_text := text
-			interaction_anchor, interaction_caret := 0, 0
-			composition_row := false
-			row_editing := false
-			if is_status {
-				if pin.status=="missing" { text="Source closed. Open it and pin the current passage again." }
-			} else {
-				if s.editing && pin.id==s.edit_pin && edit_window_ready && edit_view!=nil {
-					if source_line,line_found := editor_window_line(edit_window,u64(max(item.source_line,0))); line_found {
-						segment_start := max(source_line.source_start,s.edit_start_byte)
-						segment_end := min(source_line.source_end,s.edit_end_byte)
-						if edit_view.optimistic_pending_edits==0 && (item.has_before || item.has_more) {
-							segment_start = max(segment_start,u64(max(item.start_byte,0)))
-							segment_end = min(segment_end,u64(max(item.end_byte,item.start_byte)))
-						}
-						if segment_end>=segment_start {
-							line,row_editing = editor_project_source_segment(edit_window,source_line,segment_start,segment_end,context.temp_allocator)
+			if gui.key_scope(ui,gui.key_pair(u64(pin.id),u64(row-pin.first_row))) {
+				paper_scope := gui.style_begin(ui,alicorn.Style_Environment{theme=app.editor_theme})
+				defer gui.style_end(ui,paper_scope)
+				if item.kind=="header" {
+					card := pinned_card_row_begin(app,ui,pin,PINNED_CARD_HEADER_HEIGHT,false)
+					pinned_card_rule(ui)
+					if gui.layout(ui,gui.layout_style(.Column,height=PINNED_CARD_HEADER_HEIGHT-2,padding=4,gap=0),label="Pinned reference heading") {
+						display_name := document_title(pin.path)
+						if display_name=="" { display_name=pin.relative_path }
+						range_label := fmt.tprintf("L%d-%d",pin.first_line+1,pin.first_line+pin.line_count)
+						status_label := fmt.tprintf("Lines %d-%d",pin.first_line+1,pin.first_line+pin.line_count)
+						state := pinned_status_presentation(pin.status)
+						accessible_description := fmt.tprintf("%s. %s",status_label,state.explanation)
+						if gui.row(ui,height=32,gap=4,align=.Center) {
+							gui.icon(ui,.File,size=16)
+							heading_disabled:=s.editing
+							if pinned_button(app,ui,display_name,"heading",pin.id,grow=1,disabled=heading_disabled,
+								text_style=alicorn.Text_Style{font_size=14,font_weight=alicorn.FONT_WEIGHT_MEDIUM,overflow=.Ellipsis},
+								content_style=gui.button_content_style(.Start,padding_x=0,padding_y=0)) { s.selected=pin.id; pinned_command(app,rt,"go_to_source",pin.id) }
+							heading_states:=alicorn.Semantic_States{}
+							heading_actions:=alicorn.Semantic_Actions{}
+							if heading_disabled {heading_states=alicorn.semantic_states_add(heading_states,.Disabled)} else {
+								heading_actions=alicorn.semantic_actions_add(heading_actions,.Press)
+								heading_actions=alicorn.semantic_actions_add(heading_actions,.Focus)
+							}
+							_ = gui.semantic_describe(ui,.Button,display_name,description=accessible_description,states=heading_states,actions=heading_actions)
+							gui.tooltip(ui,pin.path)
+							gui.icon(ui,state.icon,size=14,color_role=state.color)
+							_ = gui.text(ui,state.label,style=gui.layout_style(.Row,width=58,height=22),
+								color=gui.style_color(ui,state.color),
+								text_style=alicorn.Text_Style{font_size=11,font_weight=alicorn.FONT_WEIGHT_MEDIUM,overflow=.Ellipsis})
+							_ = gui.semantic_describe(ui,.Status,fmt.tprintf("Pinned source status: %s",state.label),
+								description=state.explanation,value=state.label)
+							gui.tooltip(ui,state.explanation)
+							gui.text(ui,range_label,style=gui.layout_style(width=72,clip=true),
+								text_style=alicorn.Text_Style{font_size=12,overflow=.Ellipsis},color=gui.style_color(ui,.Muted_Text))
+							if pinned_more_button(app,ui,pin.id) { s.selected=pin.id }
 						}
 					}
-					if row_editing {
-						text=line.display
-						display_text=text
-						text_key=alicorn.key_pair(u64(pin.id),line.source_start)
-						anchor_source := min(max(edit_view.selection_anchor,line.source_start),line.source_end)
-						caret_source := min(max(edit_view.caret_byte,line.source_start),line.source_end)
-						interaction_anchor=editor_source_to_display(&line,anchor_source)
-						interaction_caret=editor_source_to_display(&line,caret_source)
-						if composition,composition_start,composition_end,applies := pinned_edit_preedit_display_for_segment(
-							edit_view,edit_window,&line,s.edit_start_byte,s.edit_end_byte,
-						); applies {
-							display_text=composition
-							interaction_anchor,interaction_caret=composition_start,composition_end
-							composition_row=composition!=""
+					pinned_card_rule(ui)
+					pinned_card_row_end(ui,card,PINNED_CARD_HEADER_HEIGHT,false)
+					continue
+				}
+				is_status := item.kind=="status"
+				last := is_status || row==pin.first_row+pin.line_count
+				first := row==pin.first_row+1
+				text := "Source changed. Select the current passage in source and pin it again."
+				font := alicorn.Font_Role.UI if is_status else alicorn.Font_Role.Monospace
+				text_key := gui.key_pair(u64(pin.id),u64(item.start_byte))
+				line: Editor_Display_Line
+				display_text := text
+				interaction_anchor, interaction_caret := 0, 0
+				composition_row := false
+				row_editing := false
+				if is_status {
+					if pin.status=="missing" { text="Source closed. Open it and pin the current passage again." }
+				} else {
+					if s.editing && pin.id==s.edit_pin && edit_window_ready && edit_view!=nil {
+						if source_line,line_found := editor_window_line(edit_window,u64(max(item.source_line,0))); line_found {
+							segment_start := max(source_line.source_start,s.edit_start_byte)
+							segment_end := min(source_line.source_end,s.edit_end_byte)
+							if edit_view.optimistic_pending_edits==0 && (item.has_before || item.has_more) {
+								segment_start = max(segment_start,u64(max(item.start_byte,0)))
+								segment_end = min(segment_end,u64(max(item.end_byte,item.start_byte)))
+							}
+							if segment_end>=segment_start {
+								line,row_editing = editor_project_source_segment(edit_window,source_line,segment_start,segment_end,context.temp_allocator)
+							}
+						}
+						if row_editing {
+							text=line.display
+							display_text=text
+							text_key=gui.key_pair(u64(pin.id),line.source_start)
+							anchor_source := min(max(edit_view.selection_anchor,line.source_start),line.source_end)
+							caret_source := min(max(edit_view.caret_byte,line.source_start),line.source_end)
+							interaction_anchor=editor_source_to_display(&line,anchor_source)
+							interaction_caret=editor_source_to_display(&line,caret_source)
+							if composition,composition_start,composition_end,applies := pinned_edit_preedit_display_for_segment(
+								edit_view,edit_window,&line,s.edit_start_byte,s.edit_end_byte,
+							); applies {
+								display_text=composition
+								interaction_anchor,interaction_caret=composition_start,composition_end
+								composition_row=composition!=""
+							}
+						}
+					}
+					if !row_editing {
+						bytes := page.data[item.offset:item.offset+item.length]
+						ok: bool
+						line,ok = editor_project_line(bytes,u64(item.start_byte),u64(item.source_line),context.temp_allocator)
+						if !ok { continue }
+						text = line.display
+					}
+				}
+				if !row_editing { display_text = text }
+				defer delete(line.display,context.temp_allocator)
+				defer delete(line.display_bytes,context.temp_allocator)
+				text_height := 20*scale
+				used_retained_measurement := false
+				edit_text_changed := row_editing && edit_view != nil &&
+				                      (edit_view.optimistic_pending_edits > 0 || edit_view.preedit_active)
+				if !s.measurement_refresh_pending && !edit_text_changed {
+					if text_node,exists := alicorn.node_by_key(rt,text_key,.Text); exists {
+						if info,valid := alicorn.node_info(rt,text_node); valid && info.text_geometry_available && abs(info.bounds.w-content_width)<0.5 {
+							text_height=pinned_text_allocation_height(info.text_content_height,text_height,dpi_scale)
+							used_retained_measurement=true
+							when ODIN_DEBUG { s.retained_text_measurement_hits+=1 }
 						}
 					}
 				}
-				if !row_editing {
-					bytes := page.data[item.offset:item.offset+item.length]
-					ok: bool
-					line,ok = editor_project_line(bytes,u64(item.start_byte),u64(item.source_line),context.temp_allocator)
-					if !ok { continue }
-					text = line.display
+				if !used_retained_measurement {
+					when ODIN_DEBUG { s.temporary_text_measurement_builds+=1 }
+					run,built := alicorn.runtime_text_run_build(rt,display_text,size=PINNED_TEXT_SIZE*scale,max_width=content_width,font=font,overflow=.Wrap,allocator=context.temp_allocator,scratch_allocator=alicorn.runtime_scratch_allocator(rt))
+					if built { text_height=pinned_text_allocation_height(run.height,text_height,dpi_scale); alicorn.text_run_destroy(&run) }
 				}
-			}
-			if !row_editing { display_text = text }
-			defer delete(line.display,context.temp_allocator)
-			defer delete(line.display_bytes,context.temp_allocator)
-			text_height := 20*scale
-			used_retained_measurement := false
-			edit_text_changed := row_editing && edit_view != nil &&
-			                      (edit_view.optimistic_pending_edits > 0 || edit_view.preedit_active)
-			if !s.measurement_refresh_pending && !edit_text_changed {
-				if text_node,exists := alicorn.node_by_key(rt,text_key,.Text); exists {
-					if info,valid := alicorn.node_info(rt,text_node); valid && info.text_geometry_available && abs(info.bounds.w-content_width)<0.5 {
-						text_height=pinned_text_allocation_height(info.text_content_height,text_height,dpi_scale)
-						used_retained_measurement=true
-						when ODIN_DEBUG { s.retained_text_measurement_hits+=1 }
-					}
-				}
-			}
-			if !used_retained_measurement {
-				when ODIN_DEBUG { s.temporary_text_measurement_builds+=1 }
-				run,built := alicorn.runtime_text_run_build(rt,display_text,size=PINNED_TEXT_SIZE*scale,max_width=content_width,font=font,overflow=.Wrap,allocator=context.temp_allocator,scratch_allocator=alicorn.runtime_scratch_allocator(rt))
-				if built { text_height=pinned_text_allocation_height(run.height,text_height,dpi_scale); alicorn.text_run_destroy(&run) }
-			}
-			top := PINNED_CARD_INSET if first else 0
-			bottom := PINNED_CARD_INSET+1 if last else 0
-			continuation := f32(36) if item.has_more||item.has_before else 0
-			actions := PINNED_CARD_ACTION_HEIGHT if last else 0
-			paper_height := top+text_height+continuation+actions+bottom
-			row_height := paper_height+(PINNED_CARD_GAP if last else 0)
-			if alicorn.virtual_list_height_index_set_height(&s.index,row,row_height) { alicorn.invalidate_root(rt,"Pinned visible source measured") }
-			pinned_card_row_begin(app,ui,pin,paper_height,last)
-			if first { pinned_card_space(ui,top) }
-			if gui.row(ui,label="Pinned excerpt line",height=text_height) {
-				pinned_card_space(ui,PINNED_CARD_INSET)
-				line_node := gui.text(ui,display_text,key=text_key,style=alicorn.layout_style(grow=1,height=text_height,clip=true),font=font,text_style=alicorn.Text_Style{font_size=PINNED_TEXT_SIZE*scale,overflow=.Wrap})
-				if !row_editing && !is_status && pin.status=="current" {
-					append(&s.read_row_targets,Pinned_Read_Row_Target{node=line_node,pin=pin.id,row=row})
-				}
-				if row_editing && edit_view!=nil {
-					append(&s.edit_row_targets,Editor_Row_Target{node=line_node,logical_line=line.logical_line,
-						cell_start=line.source_start,cell_end=line.source_end,is_segment=true})
-					show_caret := alicorn.focused_node(rt)==s.owner &&
-						((edit_view.caret_byte>=line.source_start && edit_view.caret_byte<=line.source_end) || composition_row)
-					_ = alicorn.text_interaction(
-						ui,
-						line_node,
-						alicorn.Text_Position{byte=interaction_anchor,affinity=edit_view.anchor_affinity},
-						alicorn.Text_Position{byte=interaction_caret,affinity=edit_view.caret_affinity},
-						show_caret,
-						selection_background=alicorn.Text_Selection_Background.Fill_Node_When_Single_Line,
-					)
-					if show_caret && alicorn.focused_node(rt)==s.owner {
-						app.editor_input_anchor_node=line_node
-						app.editor_input_anchor_byte=interaction_caret
-						app.editor_input_anchor_affinity=edit_view.caret_affinity
-					}
-				}
-				pinned_card_space(ui,PINNED_CARD_INSET)
-			}
-			if continuation>0 {
-				pinned_card_space(ui,4)
-				if gui.row(ui,height=32,gap=4) {
+				top := PINNED_CARD_INSET if first else 0
+				bottom := PINNED_CARD_INSET+1 if last else 0
+				continuation := f32(36) if item.has_more||item.has_before else 0
+				actions := PINNED_CARD_ACTION_HEIGHT if last else 0
+				paper_height := top+text_height+continuation+actions+bottom
+				row_height := paper_height+(PINNED_CARD_GAP if last else 0)
+				if alicorn.virtual_list_height_index_set_height(&s.index,row,row_height) { alicorn.invalidate_root(rt,"Pinned visible source measured") }
+				card := pinned_card_row_begin(app,ui,pin,paper_height,last)
+				if first { pinned_card_space(ui,top) }
+				if gui.row(ui,label="Pinned excerpt line",height=text_height) {
 					pinned_card_space(ui,PINNED_CARD_INSET)
-					if item.has_before && pinned_button(app,ui,"Line start","line-start",pin.id,width=80) { pinned_load_page(app,row,1); alicorn.invalidate_root(rt,"Pinned long line returned to start") }
-					if item.has_more && pinned_button(app,ui,"Continue line…","line-next",pin.id,width=130) { pinned_load_page(app,row,1,u64(item.end_byte)); alicorn.invalidate_root(rt,"Pinned long line continued") }
+					line_node := gui.text(ui,display_text,key=text_key,style=gui.layout_style(grow=1,height=text_height,clip=true),font=font,text_style=alicorn.Text_Style{font_size=PINNED_TEXT_SIZE*scale,overflow=.Wrap})
+					if !row_editing && !is_status && pin.status=="current" {
+						append(&s.read_row_targets,Pinned_Read_Row_Target{node=line_node,pin=pin.id,row=row})
+					}
+					if row_editing && edit_view!=nil {
+						append(&s.edit_row_targets,Editor_Row_Target{node=line_node,logical_line=line.logical_line,
+							cell_start=line.source_start,cell_end=line.source_end,is_segment=true})
+						show_caret := alicorn.focused_node(rt)==s.owner &&
+							((edit_view.caret_byte>=line.source_start && edit_view.caret_byte<=line.source_end) || composition_row)
+						_ = alicorn.text_interaction(
+							ui,
+							line_node,
+							alicorn.Text_Position{byte=interaction_anchor,affinity=edit_view.anchor_affinity},
+							alicorn.Text_Position{byte=interaction_caret,affinity=edit_view.caret_affinity},
+							show_caret,
+							selection_background=alicorn.Text_Selection_Background.Fill_Node_When_Single_Line,
+						)
+						if show_caret && alicorn.focused_node(rt)==s.owner {
+							app.editor_input_anchor_node=line_node
+							app.editor_input_anchor_byte=interaction_caret
+							app.editor_input_anchor_affinity=edit_view.caret_affinity
+						}
+					}
+					pinned_card_space(ui,PINNED_CARD_INSET)
 				}
+				if continuation>0 {
+					pinned_card_space(ui,4)
+					if gui.row(ui,height=32,gap=4) {
+						pinned_card_space(ui,PINNED_CARD_INSET)
+						if item.has_before && pinned_button(app,ui,"Line start","line-start",pin.id,width=80) { pinned_load_page(app,row,1); alicorn.invalidate_root(rt,"Pinned long line returned to start") }
+						if item.has_more && pinned_button(app,ui,"Continue line…","line-next",pin.id,width=130) { pinned_load_page(app,row,1,u64(item.end_byte)); alicorn.invalidate_root(rt,"Pinned long line continued") }
+					}
+				}
+				if last {
+					pinned_card_actions(app,ui,pin)
+					pinned_card_space(ui,PINNED_CARD_INSET)
+					pinned_card_rule(ui)
+				}
+				pinned_card_row_end(ui,card,paper_height,last)
 			}
-			if last {
-				pinned_card_actions(app,ui,pin)
-				pinned_card_space(ui,PINNED_CARD_INSET)
-				pinned_card_rule(ui)
-			}
-			pinned_card_row_end(ui,paper_height,last)
 		}
-		alicorn.virtual_list_end(ui,list)
+		gui.virtual_list_end(ui,list)
 	}
 }
 

@@ -20,13 +20,13 @@ Settings_Navigation_Style :: struct {
 }
 
 settings_navigation_style :: proc(
-	app: ^App, ui: ^alicorn.UI, control_height: f32,
+	app: ^App, ui: ^gui.UI, control_height: f32,
 ) -> (style: Settings_Navigation_Style) {
 	style = {
 		height=control_height, padding=16, radius=4,
 		text={font_size=15, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis},
-		selected_fill=alicorn.style_color(ui, .Selection),
-		mark_ink=alicorn.style_color(ui, .Text),
+		selected_fill=gui.style_color(ui, .Selection),
+		mark_ink=gui.style_color(ui, .Text),
 	}
 	switch app.surface_treatment {
 	case .Standard:
@@ -44,41 +44,41 @@ settings_navigation_style :: proc(
 }
 
 settings_navigation_button :: proc(
-	ui: ^alicorn.UI, category: Settings_Category, name: string, selected: bool, width: f32,
+	ui: ^gui.UI, category: Settings_Category, name: string, selected: bool, width: f32,
 	style: Settings_Navigation_Style,
 ) -> bool {
 	height := max(44, style.height)
-	owner, activated := alicorn.button_begin(ui, name,
-		key=alicorn.key_string(fmt.tprintf("settings-category-%d", category)),
-		style=alicorn.layout_style(.Row, width=width, height=height),
+	button, button_open := gui.button_begin(ui, name,
+		key=gui.key_string(fmt.tprintf("settings-category-%d", category)),
+		style=gui.layout_style(.Row, width=width, height=height),
 		state={selected=selected}, variant=.Quiet, presentation=.Custom)
-	if owner == 0 { return false }
-	defer alicorn.button_end(ui)
+	if !button_open { return false }
+	defer gui.button_end(ui, button)
+	owner, activated := button.scope.node, button.activated
 
-	fill := alicorn.style_color(ui, .Subtle_Surface)
+	fill := gui.style_color(ui, .Subtle_Surface)
 	if selected { fill = style.selected_fill }
-	face := alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Subtle_Surface),
-		key=gui.key_u64(1), label="settings-category-face",
-		style=alicorn.layout_style(.Row, width=width, height=height),
+	face, face_open := gui.surface_begin(ui, gui.layout_style(.Row, width=width, height=height),
+		key=gui.key_u64(1), role=.Subtle_Surface, label="settings-category-face",
 		shape={kind=.Rounded_Rectangle, corner_radius=style.radius},
 		fill=fill, material=style.material if selected else alicorn.MATERIAL_FLAT,
 		physical_height=style.optical_height if selected else 0)
-	if face != 0 {
-		_ = alicorn.visual_part_attach(ui, face, owner, alicorn.visual_part_core(.Surface))
-		alicorn.surface_end(ui)
+	if face_open {
+		_ = alicorn.visual_part_attach(ui, face.node, owner, alicorn.visual_part_core(.Surface))
+		gui.surface_end(ui, face)
 	}
 	// Draw outlines below the label and mark. Keep the face RGB so Reduce
 	// Transparency gives the outline a matching background if it makes it opaque.
 	outline_fill := fill
 	outline_fill.a = 0
 	settings_navigation_outline(ui, owner, width, height, style.radius, 4, .Focus_Indicator,
-		.Owner_Focus_Visible, outline_fill, alicorn.style_color(ui, .Focus), 2)
+		.Owner_Focus_Visible, outline_fill, gui.style_color(ui, .Focus), 2)
 	settings_navigation_outline(ui, owner, width, height, style.radius, 5, .Overlay,
-		.Owner_Hovered, outline_fill, alicorn.style_color(ui, .Border), 1)
+		.Owner_Hovered, outline_fill, gui.style_color(ui, .Border), 1)
 
 	label := gui.positioned_text(ui, name, style.padding, height/2,
 		key=gui.key_u64(2), width=max(1, width-2*style.padding), vertical=.Middle,
-		font=style.font, text_style=style.text, color=alicorn.style_color(ui, .Text), clip=true)
+		font=style.font, text_style=style.text, color=gui.style_color(ui, .Text), clip=true)
 	if label != 0 {
 		_ = alicorn.visual_part_attach(ui, label, owner,
 			alicorn.visual_part_extension_id("scratchpad.settings.navigation", "label"))
@@ -104,21 +104,20 @@ settings_navigation_button :: proc(
 }
 
 settings_navigation_outline :: proc(
-	ui: ^alicorn.UI, owner: alicorn.Node_ID, width, height, radius: f32, key: u64,
+	ui: ^gui.UI, owner: alicorn.Node_ID, width, height, radius: f32, key: u64,
 	role: alicorn.Visual_Part_Core_ID, visibility: alicorn.Visual_Part_Visibility,
 	fill, stroke_color: alicorn.Color, stroke_width: f32,
 ) {
 	// These keys track decorative extents. The named part and its Button
 	// owner stay stable when a resize requires a new positioned outline.
 	extent := u64(transmute(u32)width)<<32 | u64(transmute(u32)height)
-	outline := alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Surface),
-		key=gui.key_pair(key, extent), label="settings-category-outline",
-		style=alicorn.layout_style(.Row, width=width, height=height),
+	scope, open := gui.surface_begin(ui, gui.layout_style(.Row, width=width, height=height),
+		key=gui.key_pair(key, extent), role=.Surface, label="settings-category-outline",
 		shape={kind=.Rounded_Rectangle, corner_radius=radius},
-		fill=fill, stroke={color=stroke_color, width=stroke_width},
-		stroke_placement=.Inside)
-	if outline == 0 { return }
-	alicorn.surface_end(ui)
+		fill=fill, stroke={color=stroke_color, width=stroke_width, placement=.Inside})
+	if !open { return }
+	gui.surface_end(ui, scope)
+	outline := scope.node
 	_ = alicorn.position_child(ui, outline, alicorn.positioned(0, 0))
 	_ = alicorn.visual_part_attach(ui, outline, owner, alicorn.visual_part_core(role), visibility)
 }

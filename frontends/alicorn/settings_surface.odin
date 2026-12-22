@@ -15,13 +15,13 @@ SETTINGS_EDITOR_PREVIEW :: "Aa Bb Cc    0O 1lI\nThe quick brown fox jumps over t
 // The Settings page uses intrinsic row and column sizing. Alicorn derives the
 // scroll extent from the fit-content form in the same layout pass.
 Settings_Form :: struct {
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	rt: ^alicorn.Runtime,
 	scale, gap: f32,
 }
 
 settings_form_row :: proc(form: ^Settings_Form, height: f32 = alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height: f32 = 0) -> alicorn.Layout_Style {
-	return alicorn.layout_style(.Row, width=-1, height=height, min_height=min_height)
+	return gui.layout_style(.Row, width=-1, height=height, min_height=min_height)
 }
 
 settings_form_text :: proc(form: ^Settings_Form, key, value: string, size: f32 = 16, weight := alicorn.FONT_WEIGHT_REGULAR) {
@@ -34,20 +34,20 @@ settings_form_text :: proc(form: ^Settings_Form, key, value: string, size: f32 =
 settings_form_checkbox :: proc(form: ^Settings_Form, key, label: string, value: ^bool, disabled := false) -> bool {
 	style := settings_form_row(form, min_height=44*form.scale)
 	if form.ui == nil || value == nil { return false }
-	return gui.checkbox(form.ui, label, value, key=alicorn.key_string(key), style=style, disabled=disabled)
+	return gui.checkbox(form.ui, label, value, key=gui.key_string(key), style=style, disabled=disabled)
 }
 
 settings_category_select :: proc(app: ^App, rt: ^alicorn.Runtime, category: Settings_Category) {
 	if app.settings_category == category { return }
 	app.settings_category = category
-	if scroll, found := alicorn.node_by_key(rt, alicorn.key_string("scratchpad-settings-scroll"), .Scroll_Region); found {
+	if scroll, found := alicorn.node_by_key(rt, gui.key_string("scratchpad-settings-scroll"), .Scroll_Region); found {
 		_ = alicorn.scroll_region_set_offset(rt, scroll, 0, "Scratchpad Settings category changed")
 	}
 	alicorn.invalidate_root(rt, "Scratchpad Settings category changed")
 }
 
 settings_surface_build :: proc(
-	app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, text_scale: f32 = 1,
+	app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, text_scale: f32 = 1,
 	navigation_style: Maybe(Settings_Navigation_Style) = nil,
 ) {
 	if app == nil || ui == nil || rt == nil { return }
@@ -69,55 +69,56 @@ settings_surface_build :: proc(
 	names := SETTINGS_CATEGORY_NAMES
 
 	modal_blur_enabled := !app.editor_font_picker_open
-	alicorn.modal_overlay_begin(ui, alicorn.key_string("scratchpad-settings-overlay"), style=alicorn.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt))
-	alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Surface), key=alicorn.key_string("scratchpad-settings"), label="scratchpad-settings", style=alicorn.layout_style(.Column, width=panel_width, height=panel_height, padding=padding, gap=gap, clip=true), shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt, translucent=modal_blur_enabled), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt, enabled=modal_blur_enabled))
-	if gui.row(ui, label="scratchpad-settings-header", height=max(48, 30*scale), align=.Center) {
-		gui.text(ui, "Settings", key="settings-heading", style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=24, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
-	}
-	if gui.layout(ui, label="scratchpad-settings-body", style=alicorn.layout_style(wide ? .Row : .Column, grow=1, gap=gap, clip=true)) {
-		if wide {
-			alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Subtle_Surface), key=alicorn.key_string("settings-navigation"), label="settings-navigation", style=alicorn.layout_style(.Column, width=navigation_width, padding=8, gap=6), shape=scratchpad_surface_shape(app, 4), material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.25))
-			style := navigation_style.? or_else settings_navigation_style(app, ui, control_height)
-			for category in Settings_Category {
-				if settings_navigation_button(ui, category, names[category], app.settings_category == category,
-					navigation_width-16, style) {
-					settings_category_select(app, rt, category)
-				}
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-settings-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		defer gui.modal_end(ui, modal)
+		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=panel_height, padding=padding, gap=gap, clip=true), role=.Surface, key=gui.key_string("scratchpad-settings"), label="scratchpad-settings", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt, translucent=modal_blur_enabled), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt, enabled=modal_blur_enabled)) {
+			if gui.row(ui, label="scratchpad-settings-header", height=max(48, 30*scale), align=.Center) {
+				gui.text(ui, "Settings", key="settings-heading", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=24, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
 			}
-			alicorn.surface_end(ui)
-		} else {
-			options: [4]alicorn.Select_Option
-			for category in Settings_Category { options[int(category)] = alicorn.Select_Option{key=u64(category)+1, label=names[category]} }
-			choice := alicorn.select_control(ui, alicorn.key_string("settings-category-select"), "Settings category", options[:], u64(app.settings_category)+1, style=alicorn.layout_style(.Row, width=-1, height=control_height))
-			if choice.changed { settings_category_select(app, rt, Settings_Category(choice.selected_key-1)) }
+			if gui.layout(ui, label="scratchpad-settings-body", style=gui.layout_style(wide ? .Row : .Column, grow=1, gap=gap, clip=true)) {
+				if wide {
+					if gui.surface(ui, gui.layout_style(.Column, width=navigation_width, padding=8, gap=6), role=.Subtle_Surface, key=gui.key_string("settings-navigation"), label="settings-navigation", shape=scratchpad_surface_shape(app, 4), material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.25)) {
+						style := navigation_style.? or_else settings_navigation_style(app, ui, control_height)
+						for category in Settings_Category {
+							if settings_navigation_button(ui, category, names[category], app.settings_category == category,
+								navigation_width-16, style) {
+								settings_category_select(app, rt, category)
+							}
+						}
+					}
+				} else {
+					options: [4]alicorn.Select_Option
+					for category in Settings_Category { options[int(category)] = alicorn.Select_Option{key=u64(category)+1, label=names[category]} }
+					choice := gui.select(ui, "Settings category", options[:], u64(app.settings_category)+1, gui.key_string("settings-category-select"), style=gui.layout_style(.Row, width=-1, height=control_height))
+					if choice.changed { settings_category_select(app, rt, Settings_Category(choice.selected_key-1)) }
+				}
+				form := Settings_Form{ui=ui, rt=rt, scale=scale, gap=max(16, 12*scale)}
+				region, _ := gui.scroll_region_begin(ui,
+					key=gui.key_string("scratchpad-settings-scroll"),
+					content_height_auto=true,
+					line_height=32,
+					style=gui.layout_style(.Column, grow=1, padding=max(8, 16/scale), clip=true),
+					label="scratchpad-settings-scroll",
+					axes=.Vertical,
+					scrollbars=.Always,
+					focusable=true,
+				)
+				if gui.layout(ui, gui.layout_style(.Column, width=form_width, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=form.gap), key=gui.key_string("settings-form"), label="settings-form") {
+					settings_page_build(app, &form)
+				}
+				gui.scroll_region_end(ui, region)
+			}
+			if gui.row(ui, label="scratchpad-settings-footer", height=control_height, gap=12, align=.Center) {
+				gui.text(ui, "Theme previews are saved when you choose Done", key="settings-save-note", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+				if gui.button(ui, "Cancel", key="settings-cancel", width=max(96, 80*scale), height=control_height, variant=.Quiet) {
+					settings_surface_cancel(app, rt)
+				}
+				done_label := "Done"
+				if app.theme_compile_pending { done_label = "Applying…" }
+				if gui.button(ui, done_label, key="settings-done", width=max(96, 80*scale), height=control_height, state=alicorn.Button_State{disabled=app.theme_compile_pending}) { settings_surface_close(app, rt) }
+			}
 		}
-		form := Settings_Form{ui=ui, rt=rt, scale=scale, gap=max(16, 12*scale)}
-		region := alicorn.scroll_region_begin(ui,
-			key=alicorn.key_string("scratchpad-settings-scroll"),
-			content_height_auto=true,
-			line_height=32,
-			style=alicorn.layout_style(.Column, grow=1, padding=max(8, 16/scale), clip=true),
-			label="scratchpad-settings-scroll",
-			axes=.Vertical,
-			scrollbars=.Always,
-			focusable=true,
-		)
-		alicorn.container_begin(ui, .Container, key=alicorn.key_string("settings-form"), label="settings-form", style=alicorn.layout_style(.Column, width=form_width, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=form.gap), scroll_offset_y=region.offset_y)
-		settings_page_build(app, &form)
-		alicorn.container_end(ui)
-		alicorn.scroll_region_end(ui)
 	}
-	if gui.row(ui, label="scratchpad-settings-footer", height=control_height, gap=12, align=.Center) {
-		gui.text(ui, "Theme previews are saved when you choose Done", key="settings-save-note", style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
-		if gui.button(ui, "Cancel", key="settings-cancel", width=max(96, 80*scale), height=control_height, variant=.Quiet) {
-			settings_surface_cancel(app, rt)
-		}
-		done_label := "Done"
-		if app.theme_compile_pending { done_label = "Applying…" }
-		if gui.button(ui, done_label, key="settings-done", width=max(96, 80*scale), height=control_height, state=alicorn.Button_State{disabled=app.theme_compile_pending}) { settings_surface_close(app, rt) }
-	}
-	alicorn.surface_end(ui)
-	alicorn.modal_overlay_end(ui)
 	if app.theme_customize_open { settings_theme_customize_dialog_build(app, ui, rt, control_height) }
 }
 
@@ -147,7 +148,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 				if selected_id == ids[index] { selected_key = u64(index+1) }
 			}
 			for entry, index in app.installed_themes { if selected_id == entry.id { selected_key = u64(index+5) } }
-			choice := alicorn.select_control(ui, alicorn.key_string("settings-color-theme"), "Color theme", options, selected_key, style=style)
+			choice := gui.select(ui, "Color theme", options, selected_key, gui.key_string("settings-color-theme"), style=style)
 			if choice.changed {
 				selected := ""
 				if choice.selected_key >= 1 && choice.selected_key <= 4 {
@@ -170,7 +171,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		style = settings_form_row(form, control_height)
 		if ui != nil {
 			options := [?]alicorn.Select_Option{{key=1, label="Standard"}, {key=2, label="Flat"}, {key=3, label="Workbench Relief"}}
-			choice := alicorn.select_control(ui, alicorn.key_string("settings-surface-treatment"), "Surface treatment", options[:], u64(app.surface_treatment)+1, style=style)
+			choice := gui.select(ui, "Surface treatment", options[:], u64(app.surface_treatment)+1, gui.key_string("settings-surface-treatment"), style=style)
 			if choice.changed {
 				values := [?]string{"standard", "flat", "workbench-relief"}
 				if !frame_deferred_action_schedule(app, .Theme_Treatment, values[choice.selected_key-1]) { set_error(app, "Could not queue the surface treatment.") }
@@ -199,7 +200,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		zoom_style := settings_form_row(form, control_height)
 		if ui != nil {
 			options := [?]alicorn.Select_Option{{key=1, label="Ctrl/Cmd + Alt/Option + wheel"}, {key=2, label="Ctrl/Cmd + Shift + wheel"}, {key=3, label="Disabled"}}
-			choice := alicorn.select_control(ui, alicorn.key_string("settings-semantic-zoom-wheel"), "Semantic zoom wheel gesture", options[:], u64(app.semantic_zoom_wheel)+1, style=zoom_style)
+			choice := gui.select(ui, "Semantic zoom wheel gesture", options[:], u64(app.semantic_zoom_wheel)+1, gui.key_string("settings-semantic-zoom-wheel"), style=zoom_style)
 			if choice.changed { app.semantic_zoom_wheel = Semantic_Zoom_Wheel(choice.selected_key-1); scratchpad_preferences_save(app); alicorn.invalidate_root(rt, "semantic zoom gesture changed") }
 		}
 		settings_form_text(form, "settings-semantic-zoom-note", "Changes source visibility through Full, Focus, Skim, and Overview. Font zoom keeps its existing shortcuts.")
@@ -210,14 +211,14 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		style := settings_form_row(form, control_height)
 		if ui != nil {
 			style.padding, style.gap, style.align = 10*form.scale, 10*form.scale, .Center
-			button, clicked := alicorn.button_begin(ui, "", key=alicorn.key_string("settings-editor-font-family"), style=style, variant=.Default)
-			if button != 0 {
-				_ = alicorn.semantic_description(ui, .Button, fmt.tprintf("Choose editor font family: %s", family), actions=alicorn.semantic_actions_add({}, .Press))
-				gui.text(ui, family, key="settings-editor-font-family-value", style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=18, overflow=.Ellipsis})
-				_ = alicorn.icon(ui, .Chevron_Down, key=alicorn.key_string("settings-editor-font-family-chevron"), size=18*form.scale)
-				alicorn.button_end(ui)
+			button, button_open := gui.button_begin(ui, "", key=gui.key_string("settings-editor-font-family"), style=style, variant=.Default)
+			if button_open {
+				_ = gui.semantic_describe(ui, .Button, fmt.tprintf("Choose editor font family: %s", family), actions=alicorn.semantic_actions_add({}, .Press))
+				gui.text(ui, family, key="settings-editor-font-family-value", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=18, overflow=.Ellipsis})
+				_ = gui.icon(ui, .Chevron_Down, key=gui.key_string("settings-editor-font-family-chevron"), size=18*form.scale)
+				gui.button_end(ui, button)
 			}
-			if clicked { scratchpad_editor_font_picker_open(app, rt) }
+			if button.activated { scratchpad_editor_font_picker_open(app, rt) }
 		}
 		settings_form_text(form, "settings-editor-font-size-label", "Font size", 18, alicorn.FONT_WEIGHT_MEDIUM)
 		size_control_height := control_height
@@ -227,18 +228,18 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 			style.gap, style.align = 8, .Center
 			if gui.layout(ui, label="settings-editor-font-size-controls", style=style) {
 				if gui.button(ui, "−", key="settings-editor-font-size-down", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, max(EDITOR_FONT_SIZE_MIN, size-1)) }
-				alicorn.container_begin(ui, .Container, label="settings-editor-font-size-display", style=alicorn.layout_style(.Row, grow=1, height=size_control_height, padding=10*form.scale, align=.Center), color=alicorn.style_color(ui, .Subtle_Surface))
-				gui.text(ui, fmt.tprintf("%.1f px", size), key="settings-editor-font-size-value", style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
-				alicorn.container_end(ui)
+				if gui.surface(ui, gui.layout_style(.Row, grow=1, height=size_control_height, padding=10*form.scale, align=.Center), role=.Subtle_Surface, label="settings-editor-font-size-display") {
+					gui.text(ui, fmt.tprintf("%.1f px", size), key="settings-editor-font-size-value", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+				}
 				if gui.button(ui, "+", key="settings-editor-font-size-up", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, min(EDITOR_FONT_SIZE_MAX, size+1)) }
 			}
 		}
 		style = settings_form_row(form)
 		style.direction, style.padding, style.gap = .Column, 16, 12
-		alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Subtle_Surface), key=alicorn.key_string("settings-editor-font-preview-surface"), label="settings-editor-font-preview-surface", style=style, shape=scratchpad_surface_shape(app, 4), material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.25))
-		gui.text(ui, "Preview", key="settings-editor-font-preview-label", style=alicorn.layout_style(.Row, width=-1, height=alicorn.LAYOUT_SIZE_FIT_CONTENT))
-		gui.text(ui, SETTINGS_EDITOR_PREVIEW, key="settings-editor-font-preview", style=alicorn.layout_style(.Row, width=-1, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), font=.Monospace, text_style=alicorn.Text_Style{font_size=size, overflow=.Wrap})
-		alicorn.surface_end(ui)
+		if gui.surface(ui, style, role=.Subtle_Surface, key=gui.key_string("settings-editor-font-preview-surface"), label="settings-editor-font-preview-surface", shape=scratchpad_surface_shape(app, 4), material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.25)) {
+			gui.text(ui, "Preview", key="settings-editor-font-preview-label", style=gui.layout_style(.Row, width=-1, height=alicorn.LAYOUT_SIZE_FIT_CONTENT))
+			gui.text(ui, SETTINGS_EDITOR_PREVIEW, key="settings-editor-font-preview", style=gui.layout_style(.Row, width=-1, height=alicorn.LAYOUT_SIZE_FIT_CONTENT), font=.Monospace, text_style=alicorn.Text_Style{font_size=size, overflow=.Wrap})
+		}
 		style = settings_form_row(form, control_height)
 		if ui != nil {
 			style.width = alicorn.LAYOUT_SIZE_FIT_CONTENT
@@ -306,7 +307,7 @@ settings_surface_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if !app.theme_preview_restore_pending { settings_surface_close(app, rt, accept_preview=false) }
 }
 
-settings_surface_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key) -> bool {
+settings_surface_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || !app.settings_surface_open { return false }
 	if key == .Escape { settings_surface_cancel(app, rt) }
 	return true

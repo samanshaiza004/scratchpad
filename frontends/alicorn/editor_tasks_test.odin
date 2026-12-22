@@ -48,7 +48,7 @@ test_task_marker_click_uses_undoable_source_command :: proc(t: ^testing.T) {
 	if !found { testing.expect(t, false, "task click regression needs the staged backend"); return }
 	app: App
 	rt := alicorn.new_runtime({0, 0, 800, 180})
-	defer { application_stop(rawptr(&app)); alicorn.destroy_runtime(&rt) }
+	defer { application_stop(&app); alicorn.destroy_runtime(&rt) }
 	init_menus(&app)
 	loaded, message := bridge.backend_load(&app.backend, library)
 	if !loaded { testing.expect(t, false, message); return }
@@ -113,7 +113,7 @@ test_task_marker_cut_keeps_source_editor_valid :: proc(t: ^testing.T) {
 		app: App
 		rt := alicorn.new_runtime({0, 0, 800, 180})
 		clipboard := Editor_Test_Clipboard{read_ok=true, write_ok=true}
-		app.services.clipboard = {data=rawptr(&clipboard), get_text=editor_test_clipboard_get_text, set_text=editor_test_clipboard_set_text}
+		app.services.clipboard_text = {data=rawptr(&clipboard), get_text=editor_test_clipboard_get_text, set_text=editor_test_clipboard_set_text}
 		app.backend.started = true
 		documents := [?]bridge.State_Document{{id="task-cut", path="tasks.md", language="markdown", editor_revision=1, line_count=3, byte_length=u64(len(original))}}
 		app.backend.state.active = "task-cut"

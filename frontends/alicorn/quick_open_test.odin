@@ -55,7 +55,7 @@ test_quick_open_result_cache_reuses_and_tracks_query_and_index_generation :: pro
 	app: App
 	app.quick_open_paths = paths[:]
 	app.quick_open_generation = 4
-	app.quick_open_query = "readme"
+	scratchpad_text_set(&app.quick_open_query, "readme")
 	defer quick_open_results_cache_clear(&app)
 
 	first, first_ok := quick_open_results_get(&app)
@@ -65,7 +65,7 @@ test_quick_open_result_cache_reuses_and_tracks_query_and_index_generation :: pro
 	testing.expect(t, raw_data(first) == raw_data(second),
 		"repeated reads for an unchanged query and index generation should reuse the retained result allocation")
 
-	app.quick_open_query = "guide"
+	scratchpad_text_set(&app.quick_open_query, "guide")
 	query_results, query_ok := quick_open_results_get(&app)
 	testing.expect(t, query_ok && len(query_results) == 1 && query_results[0].path == "docs/guide.md" &&
 		app.quick_open_results_query == "guide" && app.quick_open_results_valid,
@@ -202,13 +202,13 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 		full_list.scroll_viewport_height == QUICK_OPEN_RESULTS_HEIGHT,
 		"the virtual list should retain all results in a fixed ten-row viewport")
 
-	app.quick_open_query = "src"
+	scratchpad_text_set(&app.quick_open_query, "src")
 	alicorn.invalidate_root(&rt, "Quick Open query-only fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
 	query_panel, query_panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
 	testing.expect(t, query_panel_ok && query_panel.bounds == full_panel.bounds,
 		"query changes should not change the palette backdrop's resolved rectangle")
-	app.quick_open_query = ""
+	scratchpad_text_set(&app.quick_open_query, "")
 
 	quick_open_test_replace_index(&app, full_paths[:QUICK_OPEN_MAX_VISIBLE_ROWS])
 	alicorn.invalidate_root(&rt, "Quick Open exact cap fixture")
@@ -264,7 +264,7 @@ test_quick_open_scoped_input_owns_navigation_and_query_changes :: proc(t: ^testi
 	defer alicorn.destroy_runtime(&rt)
 	app: App
 	defer quick_open_results_cache_clear(&app)
-	defer find_set_message(&app.quick_open_query, "")
+	defer scratchpad_text_set(&app.quick_open_query, "")
 	app.quick_open_open = true
 	app.quick_open_ready = true
 	app.quick_open_focus_pending = true
@@ -275,7 +275,7 @@ test_quick_open_scoped_input_owns_navigation_and_query_changes :: proc(t: ^testi
 	testing.expect(t, app.quick_open_results_valid && app.quick_open_selected_index == 0,
 		"the initial Quick Open description should prepare results and select the first match")
 
-	consumed := alicorn.application_dispatch_key(&rt, rawptr(&app), application_key, .Down, text_input_focused=true)
+	consumed := alicorn.application_dispatch_key(&rt, rawptr(&app), application_key_dispatch, .Down, text_input_focused=true)
 	testing.expect(t, consumed && app.quick_open_selected_index == 0,
 		"the modal scope should queue Down instead of mutating selection during host event dispatch")
 	if !quick_open_test_render(t, &app, &rt) { return }
@@ -287,14 +287,14 @@ test_quick_open_scoped_input_owns_navigation_and_query_changes :: proc(t: ^testi
 		text="guide",
 		changed=true,
 	})
-	testing.expect(t, text_consumed && app.quick_open_query == "guide" && app.quick_open_selected_index == 0 &&
+	testing.expect(t, text_consumed && app.quick_open_query.text == "guide" && app.quick_open_selected_index == 0 &&
 		!app.quick_open_results_valid,
 		"a scoped query edit should update application-owned query state, reset selection, and invalidate the old projection")
 	guide_results, guide_ok := quick_open_results_get(&app)
 	testing.expect(t, guide_ok && len(guide_results) == 1 && guide_results[0].path == "docs/guide.md",
 		"the next projection read should reflect the scoped query change")
 
-	_ = alicorn.application_dispatch_key(&rt, rawptr(&app), application_key, .Escape, text_input_focused=true)
+	_ = alicorn.application_dispatch_key(&rt, rawptr(&app), application_key_dispatch, .Escape, text_input_focused=true)
 	testing.expect(t, app.quick_open_open,
 		"the scoped Escape event should remain deferred until the next description")
 	if !quick_open_test_render(t, &app, &rt) { return }
@@ -339,7 +339,7 @@ test_quick_open_cached_projection_avoids_repeated_full_index_scans :: proc(t: ^t
 	app: App
 	defer quick_open_results_cache_clear(&app)
 	app.quick_open_paths = paths[:]
-	app.quick_open_query = query
+	scratchpad_text_set(&app.quick_open_query, query)
 	app.quick_open_generation = 1
 	cold_started := time.tick_now()
 	warm, warm_ok := quick_open_results_get(&app)

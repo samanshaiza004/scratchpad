@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import "vendor:sdl3"
 
@@ -42,7 +43,7 @@ settings_style_capture :: proc(
 	   !scratchpad_surface_treatment_select(&app, &rt, treatment, persist=false) { return false }
 
 	settings_style_capture_build(&app, &rt)
-	focus, found := alicorn.node_by_key(&rt, alicorn.key_string("settings-category-1"), .Button)
+	focus, found := alicorn.node_by_key(&rt, gui.key_string("settings-category-1"), .Button)
 	if !found || !alicorn.focus(&rt, focus) { return false }
 	alicorn.focus_indicator_set(&rt, true)
 	settings_style_capture_build(&app, &rt)
@@ -71,11 +72,11 @@ settings_style_capture_build :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	for _ in 0..<4 {
 		ui, build := alicorn.begin_frame(rt)
 		if !build { return }
-		alicorn.container_begin(&ui, .Root, label="settings-capture", style=alicorn.layout_style(grow=1))
+		alicorn.container_begin(&ui, .Root, label="settings-capture", style=gui.layout_style(grow=1))
 		alicorn.container_end(&ui)
-		scope := alicorn.style_environment_push(&ui, alicorn.Style_Environment{theme=app.workbench_theme, text_scale=1})
+		scope := gui.style_begin(&ui, alicorn.Style_Environment{theme=app.workbench_theme, text_scale=1})
 		settings_surface_build(app, &ui, rt)
-		alicorn.style_environment_pop(&ui, scope)
+		gui.style_end(&ui, scope)
 		alicorn.end_frame(&ui)
 	}
 }

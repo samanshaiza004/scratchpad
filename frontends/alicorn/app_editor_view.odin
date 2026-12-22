@@ -6,13 +6,13 @@ import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import bridge "./bridge"
 
-editor_render_table_pipe :: proc(ui: ^alicorn.UI, pipe_index: int, row_height, text_scale: f32, color: alicorn.Color) {
+editor_render_table_pipe :: proc(ui: ^gui.UI, pipe_index: int, row_height, text_scale: f32, color: alicorn.Color) {
 	if ui == nil { return }
 	pipe := gui.text(
 		ui,
 		"|",
-		key=alicorn.key_u64(u64(pipe_index)),
-		style=alicorn.layout_style(.Row, width=10*text_scale, height=row_height, align=.Start),
+		key=gui.key_u64(u64(pipe_index)),
+		style=gui.layout_style(.Row, width=10*text_scale, height=row_height, align=.Start),
 		font=.Monospace,
 		text_style=alicorn.Text_Style{overflow=.Clip},
 	)
@@ -22,11 +22,11 @@ editor_render_table_pipe :: proc(ui: ^alicorn.UI, pipe_index: int, row_height, t
 		color=color,
 		color_set=true,
 	}}
-	_ = alicorn.text_paint_spans(ui, pipe, paint[:])
+	_ = gui.text_paint_spans(ui, pipe, paint[:])
 }
 
 editor_render_table_cells :: proc(
-	ui: ^alicorn.UI,
+	ui: ^gui.UI,
 	app: ^App,
 	rt: ^alicorn.Runtime,
 	view: ^Editor_View_State,
@@ -43,7 +43,7 @@ editor_render_table_cells :: proc(
 	if gui.row(
 		ui,
 		label="scratchpad-table-visual-row",
-		key=alicorn.key_u64(line.logical_line),
+		key=gui.key_u64(line.logical_line),
 		width=wrap_width, height=row_height, gap=0, align=.Start, clip=true,
 	) {
 		pipe_index := 0
@@ -59,8 +59,8 @@ editor_render_table_cells :: proc(
 			cell_node := gui.text(
 				ui,
 				cell_text,
-				key=alicorn.key_u64(u64(cell_index)),
-				style=alicorn.layout_style(.Row, width=table.widths[cell_index], height=row_height, align=.Start, clip=true),
+				key=gui.key_u64(u64(cell_index)),
+				style=gui.layout_style(.Row, width=table.widths[cell_index], height=row_height, align=.Start, clip=true),
 				font=.Monospace,
 				text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_REGULAR, overflow=cell_overflow},
 			)
@@ -91,8 +91,8 @@ editor_render_table_cells :: proc(
 			search_spans := workspace_search_match_paint_spans_for_line(window, &cell, view, markdown_palette, alicorn.runtime_scratch_allocator(rt))
 			paint_spans = editor_merge_text_paint_spans(paint_spans, search_spans, alicorn.runtime_scratch_allocator(rt))
 			if app.find_open { paint_spans = find_merge_paint_spans(window, &cell, &app.find_presentation, paint_spans, markdown_palette, alicorn.runtime_scratch_allocator(rt)) }
-			_ = alicorn.text_paint_spans(ui, cell_node, paint_spans)
-			_ = alicorn.text_style_spans(ui, cell_node, text_style_spans)
+			_ = gui.text_paint_spans(ui, cell_node, paint_spans)
+			_ = gui.text_style_spans(ui, cell_node, text_style_spans)
 			if !window_matches { anchor_display = caret_display }
 			_ = alicorn.text_interaction(
 				ui,
@@ -334,7 +334,7 @@ app_editor_view_ensure :: proc(app: ^App, document_id: string) -> (index: int, o
 	return app_editor_transient_view_ensure(app, document_id)
 }
 
-build_document_editor :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
+build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
 	view_created := editor_view_find(app.editor_views[:], document.id) < 0
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
 	if !view_ok {
@@ -428,20 +428,20 @@ build_document_editor :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 	if window_error == "" && view.source_request_generation == 0 { window_error = app.editor_window_error }
 	if window_error != "" { gui.text(ui, fmt.tprintf("Window: %s", window_error)) }
 	if document.status == "conflict" {
-		alicorn.container_begin(ui, .Container, label="document-conflict-actions", key=alicorn.key_string("document-conflict-actions"), style=alicorn.layout_style(.Column, height=68, padding=7, gap=4), color=alicorn.style_color(ui, .Subtle_Surface))
-		gui.text(ui, "This file changed on disk. Your edits are preserved. Reload discards them; Keep Mine overwrites the disk version.")
-		if gui.row(ui, label="document-conflict-buttons", height=30, gap=8, align=.Center) {
-			if gui.button(ui, "Reload from Disk", key="conflict-reload", width=140, height=28) {
-				editor_resolve_conflict(app, rt, document.id, false)
-			}
-			if gui.button(ui, "Keep Mine", key="conflict-keep", width=104, height=28) {
-				editor_resolve_conflict(app, rt, document.id, true)
-			}
-			if gui.button(ui, "Save As…", key="conflict-save-as", width=100, height=28) {
-				request_file_dialog(app, rt, .Save_File, "Save As")
+		if gui.surface(ui, gui.layout_style(.Column, height=68, padding=7, gap=4), role=.Subtle_Surface, key=gui.key_string("document-conflict-actions"), label="document-conflict-actions") {
+			gui.text(ui, "This file changed on disk. Your edits are preserved. Reload discards them; Keep Mine overwrites the disk version.")
+			if gui.row(ui, label="document-conflict-buttons", height=30, gap=8, align=.Center) {
+				if gui.button(ui, "Reload from Disk", key="conflict-reload", width=140, height=28) {
+					editor_resolve_conflict(app, rt, document.id, false)
+				}
+				if gui.button(ui, "Keep Mine", key="conflict-keep", width=104, height=28) {
+					editor_resolve_conflict(app, rt, document.id, true)
+				}
+				if gui.button(ui, "Save As…", key="conflict-save-as", width=100, height=28) {
+					request_file_dialog(app, rt, .Save_File, "Save As")
+				}
 			}
 		}
-		alicorn.container_end(ui)
 	}
 
 	semantic_zoom_prepare(app, rt, document, view)
@@ -667,13 +667,13 @@ build_document_editor :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 			offset_y=scroll_y,
 		}
 	}
-	editor_scroll := alicorn.scroll_region_begin(
+	editor_scroll, _ := gui.scroll_region_begin(
 		ui,
-		key=alicorn.key_string("editor-scroll-region"),
+		key=gui.key_string("editor-scroll-region"),
 		content_height=geometry_index.total_height,
 		line_height=geometry_index.estimated_height,
 		content_width=content_width,
-		style=alicorn.layout_style(grow=1, clip=true),
+		style=gui.layout_style(grow=1, clip=true),
 		label="scratchpad-visible-document-lines",
 		axes=.Both,
 		focusable=true,
@@ -689,21 +689,16 @@ build_document_editor :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 		editor_scroll.offset_y,
 		editor_scroll.viewport_height,
 	)
-	list_content_style := alicorn.layout_style(width=-1, height=editor_scroll.viewport_height, clip=true)
+	list_content_style := gui.layout_style(width=-1, height=editor_scroll.viewport_height, clip=true)
 	if content_width > 0 { list_content_style.width = content_width }
-	alicorn.container_begin(
-		ui,
-		.Virtual_List,
-		label="scratchpad-visible-document-lines",
-		style=list_content_style,
-		scroll_offset_y=list_metrics.offset_y,
-		layout_scroll_offset_y=list_metrics.leading_offset_y,
-		scroll_offset_x=editor_scroll.offset_x,
-		layout_scroll_offset_x=0,
-	)
-	style_scope := alicorn.style_environment_push(ui, alicorn.Style_Environment{text_scale=text_scale})
+	// The editor virtualizes its own rows, so it describes a scroll region and
+	// positions the row content itself.
+	content, _ := gui.scroll_content_begin(ui, list_content_style, label="scratchpad-visible-document-lines",
+		offset_x=editor_scroll.offset_x, layout_offset_x=0,
+		offset_y=list_metrics.offset_y, layout_offset_y=list_metrics.leading_offset_y)
+	style_scope := gui.style_begin(ui, alicorn.Style_Environment{text_scale=text_scale})
 	list := alicorn.Virtual_List_Handle{
-		scroll=editor_scroll,
+		scroll=editor_scroll.handle,
 		first=list_metrics.first,
 		last=list_metrics.last,
 	}
@@ -812,189 +807,173 @@ build_document_editor :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 			                           !view.preedit_active && !view.preedit_recoverable
 			markdown_row := editor_markdown_row_presentation(window, line, row_presentation_current)
 			row_background := editor_markdown_row_background(markdown_row)
-			editor_row_node := alicorn.container_begin(
-				ui,
-				.Container,
-				label="scratchpad-editor-logical-line",
-				key=alicorn.key_u64(line.logical_line),
-				style=alicorn.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true),
-				color=row_background,
-			)
-			// The parent virtual list shifts the whole row for horizontal scroll.
-			// Counter-shift fixed chrome and wrapped prose; no-wrap text stays in
-			// the parent's scrolling lane.
-			editor_gutter_node := alicorn.container_begin(
-				ui,
-				.Virtual_List,
-				label="scratchpad-editor-line-number-gutter",
-				key=alicorn.key_string("gutter"),
-				style=alicorn.layout_style(.Row, width=gutter_width, height=row_height, align=.Center, clip=true),
-				color=alicorn.style_color(ui, .Subtle_Surface),
-			)
-			fold_collapsed := manual_folding_header_button(app, ui, document, view, line.logical_line)
-			if gui.row(ui, label="scratchpad-editor-line-number-spacer", height=-1, grow=1) {
-			}
-			line_number_text := editor_line_number_text(line.logical_line+1)
-			line_number_node := gui.text(
-				ui,
-				line_number_text,
-				key=alicorn.key_u64(line.logical_line),
-				font=.Monospace,
-			)
-			if editor_table_line_is_projected(window, line) && row_window_matches && alicorn.focused_node(rt) == list.scroll.id &&
-			   view.caret_byte >= line.source_start && view.caret_byte <= line.source_end &&
-			   !view.preedit_active && !view.preedit_recoverable {
-				gutter_paint := [?]alicorn.Text_Paint_Span{{
-					start=0,
-					end=len(line_number_text),
-					background=markdown_palette.active_line_gutter,
-					background_set=true,
-				}}
-				_ = alicorn.text_paint_spans(ui, line_number_node, gutter_paint[:])
-			}
-			alicorn.container_end(ui)
-			alicorn.container_begin(
-				ui,
-				.Virtual_List,
-				label="scratchpad-editor-source-lane",
-				key=alicorn.key_string("source"),
-				style=alicorn.layout_style(.Row, width=wrap_width, height=row_height, clip=true),
-				scroll_offset_x=list.scroll.offset_x if !line_wraps else 0,
-				layout_scroll_offset_x=list.scroll.offset_x if !line_wraps else 0,
-			)
-			if table_wrap_active {
-				paint_table := row_window_covers_view && row_presentation_visual &&
-				               window.document_id == document.id && !view.preedit_active && !view.preedit_recoverable
-				editor_render_table_cells(
-					ui, app, rt, view, window, line, table_row, markdown_palette,
-					row_height, wrap_width, list.scroll.id, row_window_matches, paint_table,
-				)
-			} else {
-			anchor_source := min(max(view.selection_anchor, line.source_start), line.source_end)
-			caret_source := min(max(view.caret_byte, line.source_start), line.source_end)
-			display_text := line.display
-			anchor_display := editor_source_to_display(line, anchor_source)
-			caret_display := editor_source_to_display(line, caret_source)
-			caret_area_byte := caret_display
-			caret_area_affinity := view.caret_affinity
-			show_caret := row_window_matches && alicorn.focused_node(rt) == list.scroll.id && view.caret_byte >= line.source_start && view.caret_byte <= line.source_end
-			if row_window_matches {
-				if composition_display, composition_start, composition_end, applies := editor_preedit_display_for_line(view, window, line); applies {
-				display_text = composition_display
-				anchor_display, caret_display = composition_start, composition_end
-				if anchor_display == caret_display && len(view.preedit_text) > 0 {
-					// A zero-width SDL composition range still needs visible
-					// feedback; highlight the composed text as the underline
-					// equivalent while keeping the candidate caret at SDL's byte
-					// position.
-					anchor_display = composition_start
-					caret_display = composition_start+len(view.preedit_text)
+			editor_row_node: alicorn.Node_ID
+			if gui.surface(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true), fill=row_background, key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line") {
+				editor_row_node = gui.current_container(ui)
+				// The parent virtual list shifts the whole row for horizontal scroll.
+				// Counter-shift fixed chrome and wrapped prose; no-wrap text stays in
+				// the parent's scrolling lane.
+				editor_gutter_node: alicorn.Node_ID
+			fold_collapsed := false
+				if gui.scroll_content(ui, gui.layout_style(.Row, width=gutter_width, height=row_height, align=.Center, clip=true), key=gui.key_string("gutter"), label="scratchpad-editor-line-number-gutter", color=gui.style_color(ui, .Subtle_Surface)) {
+					editor_gutter_node = gui.current_container(ui)
+					fold_collapsed = manual_folding_header_button(app, ui, document, view, line.logical_line)
+					if gui.row(ui, label="scratchpad-editor-line-number-spacer", height=-1, grow=1) {
+					}
+					line_number_text := editor_line_number_text(line.logical_line+1)
+					line_number_node := gui.text(
+						ui,
+						line_number_text,
+						key=gui.key_u64(line.logical_line),
+						font=.Monospace,
+					)
+					if editor_table_line_is_projected(window, line) && row_window_matches && alicorn.focused_node(rt) == list.scroll.id &&
+					   view.caret_byte >= line.source_start && view.caret_byte <= line.source_end &&
+					   !view.preedit_active && !view.preedit_recoverable {
+						gutter_paint := [?]alicorn.Text_Paint_Span{{
+							start=0,
+							end=len(line_number_text),
+							background=markdown_palette.active_line_gutter,
+							background_set=true,
+						}}
+						_ = gui.text_paint_spans(ui, line_number_node, gutter_paint[:])
+					}
 				}
-				caret_area_byte = composition_end
-				caret_area_affinity = .Trailing
-				composition_start_line, start_found := editor_line_for_source(window, view.preedit_replace_start)
-				show_caret = start_found && composition_start_line.logical_line == line.logical_line && alicorn.focused_node(rt) == list.scroll.id
+				if gui.scroll_content(ui, gui.layout_style(.Row, width=wrap_width, height=row_height, clip=true), key=gui.key_string("source"), label="scratchpad-editor-source-lane", offset_x=list.scroll.offset_x if !line_wraps else 0, layout_offset_x=list.scroll.offset_x if !line_wraps else 0) {
+					if table_wrap_active {
+						paint_table := row_window_covers_view && row_presentation_visual &&
+						               window.document_id == document.id && !view.preedit_active && !view.preedit_recoverable
+						editor_render_table_cells(
+							ui, app, rt, view, window, line, table_row, markdown_palette,
+							row_height, wrap_width, list.scroll.id, row_window_matches, paint_table,
+						)
+					} else {
+					anchor_source := min(max(view.selection_anchor, line.source_start), line.source_end)
+					caret_source := min(max(view.caret_byte, line.source_start), line.source_end)
+					display_text := line.display
+					anchor_display := editor_source_to_display(line, anchor_source)
+					caret_display := editor_source_to_display(line, caret_source)
+					caret_area_byte := caret_display
+					caret_area_affinity := view.caret_affinity
+					show_caret := row_window_matches && alicorn.focused_node(rt) == list.scroll.id && view.caret_byte >= line.source_start && view.caret_byte <= line.source_end
+					if row_window_matches {
+						if composition_display, composition_start, composition_end, applies := editor_preedit_display_for_line(view, window, line); applies {
+						display_text = composition_display
+						anchor_display, caret_display = composition_start, composition_end
+						if anchor_display == caret_display && len(view.preedit_text) > 0 {
+							// A zero-width SDL composition range still needs visible
+							// feedback; highlight the composed text as the underline
+							// equivalent while keeping the candidate caret at SDL's byte
+							// position.
+							anchor_display = composition_start
+							caret_display = composition_start+len(view.preedit_text)
+						}
+						caret_area_byte = composition_end
+						caret_area_affinity = .Trailing
+						composition_start_line, start_found := editor_line_for_source(window, view.preedit_replace_start)
+						show_caret = start_found && composition_start_line.logical_line == line.logical_line && alicorn.focused_node(rt) == list.scroll.id
+						}
+					} else {
+						// The last authoritative selection may not describe the last-good
+						// bytes after an undo. Render the old text without stale selection
+						// or caret decoration while interaction authority is suspended.
+						anchor_display = caret_display
+					}
+					line_text_style := gui.layout_style(.Row, height=row_height)
+					if semantic_zoom_active(view) || manual_folding_projection_active(view) {
+						// Cached windows may be evicted while later visible rows are emitted;
+						// frame descriptions retain text through end_frame.
+						display_text = semantic_zoom_frame_text(rt, display_text)
+					}
+					text_overflow := alicorn.Text_Overflow.Clip
+					if line_wraps {
+						line_text_style.width = wrap_width
+						text_overflow = .Wrap
+					}
+					paint_current := row_window_covers_view && row_presentation_visual &&
+					                 window.document_id == document.id && !view.preedit_active && !view.preedit_recoverable
+					text_style_spans: []alicorn.Text_Style_Span
+					if paint_current { text_style_spans = editor_presentation_text_styles_for_line(window, line, alicorn.runtime_scratch_allocator(rt)) }
+					fold: Manual_Folding_Ellipsis
+					fold_open := false
+					if fold_collapsed && manual_folding_projection_active(view) && row_window_matches &&
+					   !view.preedit_active && !view.preedit_recoverable {
+						fold, fold_open = manual_folding_ellipsis_begin(ui, rt, line, wrap_width, row_height, text_scale, line_wraps, text_style_spans)
+					}
+					line_node := gui.text(
+						ui,
+						display_text,
+						key=gui.key_u64(line.logical_line),
+						style=line_text_style,
+						font=.Monospace,
+						text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_REGULAR, overflow=text_overflow},
+					)
+					paint_spans: []alicorn.Text_Paint_Span
+					if paint_current {
+						paint_spans = editor_presentation_spans_for_line(window, line, markdown_palette, alicorn.runtime_scratch_allocator(rt))
+					}
+					decoration_current := row_window_covers_view && window.document_id == document.id &&
+					                      !view.preedit_active && !view.preedit_recoverable
+					if decoration_current {
+						search_spans := workspace_search_match_paint_spans_for_line(window, line, view, markdown_palette, alicorn.runtime_scratch_allocator(rt))
+						paint_spans = editor_merge_text_paint_spans(paint_spans, search_spans, alicorn.runtime_scratch_allocator(rt))
+						if app.find_open { paint_spans = find_merge_paint_spans(window, line, &app.find_presentation, paint_spans, markdown_palette, alicorn.runtime_scratch_allocator(rt)) }
+					}
+					if bracket_match_found {
+						combined_spans := make([dynamic]alicorn.Text_Paint_Span, 0, len(paint_spans)+2, allocator=alicorn.runtime_scratch_allocator(rt))
+						for span in paint_spans { append(&combined_spans, span) }
+						bracket_bytes := [2]u64{bracket_match.first, bracket_match.second}
+						for source_byte in bracket_bytes {
+							if source_byte < line.source_start || source_byte >= line.source_end { continue }
+							start, end, mapped := editor_source_range_to_display(line, source_byte, source_byte+1)
+							if !mapped { continue }
+							append(&combined_spans, alicorn.Text_Paint_Span{
+								start=start,
+								end=end,
+								background=markdown_palette.bracket_match_background,
+								background_set=true,
+							})
+						}
+						paint_spans = combined_spans[:]
+					}
+					_ = gui.text_paint_spans(ui, line_node, paint_spans)
+					_ = gui.text_style_spans(ui, line_node, text_style_spans)
+					append(&app.editor_row_targets, Editor_Row_Target{node=line_node, logical_line=line.logical_line})
+					composition_row := false
+					if row_window_matches && view.preedit_active {
+						if composition_line, composition_found := editor_line_for_source(window, view.preedit_replace_start); composition_found {
+							composition_row = composition_line.logical_line == line.logical_line
+						}
+					}
+					if row_window_matches && alicorn.focused_node(rt) == list.scroll.id && ((view.caret_byte >= line.source_start && view.caret_byte <= line.source_end) || composition_row) {
+						app.editor_input_anchor_node = line_node
+						app.editor_input_anchor_byte = caret_area_byte
+						app.editor_input_anchor_affinity = caret_area_affinity
+					}
+					_ = alicorn.text_interaction(
+						ui,
+						line_node,
+						alicorn.Text_Position{byte=anchor_display, affinity=view.anchor_affinity},
+						alicorn.Text_Position{byte=caret_display, affinity=view.caret_affinity},
+						show_caret,
+						selection_background=alicorn.Text_Selection_Background.Fill_Node_When_Single_Line,
+					)
+					if show_caret && !view.preedit_active && !view.preedit_recoverable {
+						caret_position := alicorn.Text_Position{byte=caret_display, affinity=view.caret_affinity}
+						_ = gui.visual_row_background(ui, editor_row_node, line_node, caret_position, markdown_palette.active_line)
+						_ = gui.visual_row_background(ui, editor_gutter_node, line_node, caret_position, markdown_palette.active_line_gutter)
+					}
+					if fold_open { manual_folding_ellipsis_end(ui, fold) }
+					}
 				}
-			} else {
-				// The last authoritative selection may not describe the last-good
-				// bytes after an undo. Render the old text without stale selection
-				// or caret decoration while interaction authority is suspended.
-				anchor_display = caret_display
 			}
-			line_text_style := alicorn.layout_style(.Row, height=row_height)
-			if semantic_zoom_active(view) || manual_folding_projection_active(view) {
-				// Cached windows may be evicted while later visible rows are emitted;
-				// frame descriptions retain text through end_frame.
-				display_text = semantic_zoom_frame_text(rt, display_text)
-			}
-			text_overflow := alicorn.Text_Overflow.Clip
-			if line_wraps {
-				line_text_style.width = wrap_width
-				text_overflow = .Wrap
-			}
-			paint_current := row_window_covers_view && row_presentation_visual &&
-			                 window.document_id == document.id && !view.preedit_active && !view.preedit_recoverable
-			text_style_spans: []alicorn.Text_Style_Span
-			if paint_current { text_style_spans = editor_presentation_text_styles_for_line(window, line, alicorn.runtime_scratch_allocator(rt)) }
-			fold_source: alicorn.Node_ID
-			if fold_collapsed && manual_folding_projection_active(view) && row_window_matches &&
-			   !view.preedit_active && !view.preedit_recoverable {
-				fold_source = manual_folding_ellipsis_begin(ui, rt, line, wrap_width, row_height, text_scale, line_wraps, text_style_spans)
-			}
-			line_node := gui.text(
-				ui,
-				display_text,
-				key=alicorn.key_u64(line.logical_line),
-				style=line_text_style,
-				font=.Monospace,
-				text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_REGULAR, overflow=text_overflow},
-			)
-			paint_spans: []alicorn.Text_Paint_Span
-			if paint_current {
-				paint_spans = editor_presentation_spans_for_line(window, line, markdown_palette, alicorn.runtime_scratch_allocator(rt))
-			}
-			decoration_current := row_window_covers_view && window.document_id == document.id &&
-			                      !view.preedit_active && !view.preedit_recoverable
-			if decoration_current {
-				search_spans := workspace_search_match_paint_spans_for_line(window, line, view, markdown_palette, alicorn.runtime_scratch_allocator(rt))
-				paint_spans = editor_merge_text_paint_spans(paint_spans, search_spans, alicorn.runtime_scratch_allocator(rt))
-				if app.find_open { paint_spans = find_merge_paint_spans(window, line, &app.find_presentation, paint_spans, markdown_palette, alicorn.runtime_scratch_allocator(rt)) }
-			}
-			if bracket_match_found {
-				combined_spans := make([dynamic]alicorn.Text_Paint_Span, 0, len(paint_spans)+2, allocator=alicorn.runtime_scratch_allocator(rt))
-				for span in paint_spans { append(&combined_spans, span) }
-				bracket_bytes := [2]u64{bracket_match.first, bracket_match.second}
-				for source_byte in bracket_bytes {
-					if source_byte < line.source_start || source_byte >= line.source_end { continue }
-					start, end, mapped := editor_source_range_to_display(line, source_byte, source_byte+1)
-					if !mapped { continue }
-					append(&combined_spans, alicorn.Text_Paint_Span{
-						start=start,
-						end=end,
-						background=markdown_palette.bracket_match_background,
-						background_set=true,
-					})
-				}
-				paint_spans = combined_spans[:]
-			}
-			_ = alicorn.text_paint_spans(ui, line_node, paint_spans)
-			_ = alicorn.text_style_spans(ui, line_node, text_style_spans)
-			append(&app.editor_row_targets, Editor_Row_Target{node=line_node, logical_line=line.logical_line})
-			composition_row := false
-			if row_window_matches && view.preedit_active {
-				if composition_line, composition_found := editor_line_for_source(window, view.preedit_replace_start); composition_found {
-					composition_row = composition_line.logical_line == line.logical_line
-				}
-			}
-			if row_window_matches && alicorn.focused_node(rt) == list.scroll.id && ((view.caret_byte >= line.source_start && view.caret_byte <= line.source_end) || composition_row) {
-				app.editor_input_anchor_node = line_node
-				app.editor_input_anchor_byte = caret_area_byte
-				app.editor_input_anchor_affinity = caret_area_affinity
-			}
-			_ = alicorn.text_interaction(
-				ui,
-				line_node,
-				alicorn.Text_Position{byte=anchor_display, affinity=view.anchor_affinity},
-				alicorn.Text_Position{byte=caret_display, affinity=view.caret_affinity},
-				show_caret,
-				selection_background=alicorn.Text_Selection_Background.Fill_Node_When_Single_Line,
-			)
-			if show_caret && !view.preedit_active && !view.preedit_recoverable {
-				caret_position := alicorn.Text_Position{byte=caret_display, affinity=view.caret_affinity}
-				_ = alicorn.visual_row_background(ui, editor_row_node, line_node, caret_position, markdown_palette.active_line)
-				_ = alicorn.visual_row_background(ui, editor_gutter_node, line_node, caret_position, markdown_palette.active_line_gutter)
-			}
-			if fold_source != 0 { manual_folding_ellipsis_end(ui, fold_source) }
-			}
-			alicorn.container_end(ui)
-			alicorn.container_end(ui)
 		} else if row_window_matches || !window_available {
 			label := fmt.tprintf("Loading line %d…", line_number+1)
 			gui.text(
 				ui,
 				label,
-				key=alicorn.key_u64(line_number),
-				style=alicorn.layout_style(.Row, height=row_height),
+				key=gui.key_u64(line_number),
+				style=gui.layout_style(.Row, height=row_height),
 			)
 		} else {
 			// A newer document snapshot may have added rows that do not exist in
@@ -1003,13 +982,14 @@ build_document_editor :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 			gui.text(
 				ui,
 				"",
-				key=alicorn.key_u64(line_number),
-				style=alicorn.layout_style(.Row, height=row_height),
+				key=gui.key_u64(line_number),
+				style=gui.layout_style(.Row, height=row_height),
 			)
 		}
 	}
-	alicorn.virtual_list_end(ui, list)
-	alicorn.style_environment_pop(ui, style_scope)
+	gui.scroll_content_end(ui, content)
+	gui.scroll_region_end(ui, editor_scroll)
+	gui.style_end(ui, style_scope)
 	if semantic_zoom_active(view) { return }
 	if manual_folding_projection_active(view) {
 		window_covers_view, presentation_current := manual_folding_visible_windows_ready(
@@ -1114,16 +1094,16 @@ editor_focus_needs_status_cue :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		caret.rect.y+caret.rect.h<=viewport.y || caret.rect.y>=viewport.y+viewport.h
 }
 
-build_document_status :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
+build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
 	if app == nil || ui == nil { return }
 	if document.view_kind == "image" || document.view_kind == "unsupported" {
 		label := "Preview unavailable"
 		if document.view_kind == "image" && document.image_width > 0 && document.image_height > 0 {
 			label = fmt.tprintf("%d x %d pixels  |  %s  |  Read-only", document.image_width, document.image_height, document.image_format)
 		} else if document.view_kind == "image" { label = "Image preview unavailable | Read-only" }
-		alicorn.container_begin(ui, .Container, label="image-document-status-bar", style=alicorn.layout_style(.Row, height=32, padding=8, align=.Center), color=alicorn.style_color(ui, .Subtle_Surface))
-		gui.text(ui, label, style=alicorn.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
-		alicorn.container_end(ui)
+		if gui.surface(ui, gui.layout_style(.Row, height=32, padding=8, align=.Center), role=.Subtle_Surface, label="image-document-status-bar") {
+			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+		}
 		return
 	}
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
@@ -1160,9 +1140,9 @@ build_document_status :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 	}
 	wrap := fmt.tprintf("Wrap: %s", wrap_label)
 	focused := editor_focus_needs_status_cue(app, rt)
-	muted := alicorn.style_color(ui, .Muted_Text)
+	muted := gui.style_color(ui, .Muted_Text)
 	text_style := alicorn.Text_Style{font_size=13, overflow=.Ellipsis}
-	text_slot := alicorn.layout_style(.Row, compress_weight=1)
+	text_slot := gui.layout_style(.Row, compress_weight=1)
 	control_height :: f32(28)
 	padding :: f32(6)
 	metadata_width :: f32(184)
@@ -1171,8 +1151,8 @@ build_document_status :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 	compact_controls_width :: f32(184)
 	group_gap :: f32(8)
 	wide_min_width :: metadata_min_width + 2*(wide_side_min_width+group_gap)
-	button_content := alicorn.button_content_style(padding_x=4, padding_y=0)
-	row_style := alicorn.layout_style(.Row, grow=1, height=control_height, gap=group_gap, align=.Center)
+	button_content := gui.button_content_style(padding_x=4, padding_y=0)
+	row_style := gui.layout_style(.Row, grow=1, height=control_height, gap=group_gap, align=.Center)
 	status_shape := alicorn.Surface_Shape{kind=.Rectangle}
 	if scratchpad_find_editor_join_enabled(app) {
 		status_shape = alicorn.surface_shape_rounded_corners(alicorn.Surface_Corner_Radii{
@@ -1180,62 +1160,60 @@ build_document_status :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, 
 			bottom_left=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 		})
 	}
-	alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Subtle_Surface), label="document-status-bar", key=alicorn.key_string("document-status-bar"),
-		style=alicorn.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height=control_height+2*padding, padding=padding, align=.Center, clip=true),
-		shape=status_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove))
-	alicorn.adaptive_begin(ui, alicorn.key_string("document-status-responsive"),
-		style=alicorn.layout_style(.Row, grow=1, height=control_height),
-		label="document-status-responsive")
-	for wide in ([2]bool{true, false}) {
-		alicorn.adaptive_alternative_begin(ui,
-			alicorn.key_string("document-status-wide" if wide else "document-status-compact"),
-			"Wide" if wide else "Compact", minimum_width=wide_min_width if wide else 0,
-			style=row_style)
+	if gui.surface(ui, gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height=control_height+2*padding, padding=padding, align=.Center, clip=true), role=.Subtle_Surface, key=gui.key_string("document-status-bar"), label="document-status-bar", shape=status_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
+		adaptive, _ := gui.adaptive_begin(ui, gui.key_string("document-status-responsive"),
+			style=gui.layout_style(.Row, grow=1, height=control_height),
+			label="document-status-responsive")
+		for wide in ([2]bool{true, false}) {
+			alternative, _ := gui.adaptive_alternative_begin(ui,
+				gui.key_string("document-status-wide" if wide else "document-status-compact"),
+				"Wide" if wide else "Compact", minimum_width=wide_min_width if wide else 0,
+				style=row_style)
 
-		// Both outer groups take the same share of the wide row. The center
-		// stays put as the cursor position and button labels change.
-		side_min_width := wide_side_min_width if wide else 0
-		position_style := alicorn.layout_style(.Row, min_width=side_min_width, grow=1,
-			height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=group_gap, align=.Center, clip=true)
-		if gui.layout(ui, style=position_style, label="document-status-position") {
-			gui.text(ui, location, key="document-status-location" if wide else "document-status-compact-location",
-				style=text_slot, text_style=text_style)
-			if focused {
-				gui.text(ui, "Editor focused", key="document-editor-focus-cue", text_style=text_style, color=muted)
+			// Both outer groups take the same share of the wide row. The center
+			// stays put as the cursor position and button labels change.
+			side_min_width := wide_side_min_width if wide else 0
+			position_style := gui.layout_style(.Row, min_width=side_min_width, grow=1,
+				height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=group_gap, align=.Center, clip=true)
+			if gui.layout(ui, style=position_style, label="document-status-position") {
+				gui.text(ui, location, key="document-status-location" if wide else "document-status-compact-location",
+					style=text_slot, text_style=text_style)
+				if focused {
+					gui.text(ui, "Editor focused", key="document-editor-focus-cue", text_style=text_style, color=muted)
+				}
 			}
-		}
-		if wide {
-			metadata_style := alicorn.layout_style(.Row, width=metadata_width, min_width=metadata_min_width, compress_weight=1,
-				height=alicorn.LAYOUT_SIZE_FIT_CONTENT, justify=.Center, align=.Center, clip=true)
-			if gui.layout(ui, style=metadata_style, label="document-status-information") {
-				gui.text(ui, document_info, key="document-status-document-info", style=text_slot, text_style=text_style, color=muted)
-				_ = alicorn.tooltip(ui, document_info)
+			if wide {
+				metadata_style := gui.layout_style(.Row, width=metadata_width, min_width=metadata_min_width, compress_weight=1,
+					height=alicorn.LAYOUT_SIZE_FIT_CONTENT, justify=.Center, align=.Center, clip=true)
+				if gui.layout(ui, style=metadata_style, label="document-status-information") {
+					gui.text(ui, document_info, key="document-status-document-info", style=text_slot, text_style=text_style, color=muted)
+					_ = gui.tooltip(ui, document_info)
+				}
 			}
-		}
-		controls_style := alicorn.layout_style(.Row, height=control_height, min_width=side_min_width, grow=1,
-			gap=4, align=.Baseline, justify=.End, clip=true)
-		if !wide {
-			controls_style.grow = 0
-			controls_style.width = compact_controls_width
-			controls_style.min_width = 80
-			controls_style.compress_weight = 1
-		}
-		if gui.layout(ui, style=controls_style, label="document-status-controls") {
-			gui.text(ui, detail_label, key="document-semantic-detail" if wide else "document-semantic-detail-compact",
-				style=text_slot, text_style=text_style, color=muted)
-			_ = alicorn.tooltip(ui, detail_tooltip)
-			if gui.button(ui, wrap, key="document-wrap" if wide else "document-wrap-compact",
-				style=alicorn.layout_style(.Row, min_width=71, height=control_height),
-				text_style=text_style, content_style=button_content, variant=.Quiet) {
-				editor_toggle_wrap_mode(app, rt)
+			controls_style := gui.layout_style(.Row, height=control_height, min_width=side_min_width, grow=1,
+				gap=4, align=.Baseline, justify=.End, clip=true)
+			if !wide {
+				controls_style.grow = 0
+				controls_style.width = compact_controls_width
+				controls_style.min_width = 80
+				controls_style.compress_weight = 1
 			}
-			if wide && gui.button(ui, "Go to Line…", key="document-goto-line", height=control_height,
-				text_style=text_style, content_style=button_content, variant=.Quiet) {
-				go_to_line_open_surface(app, rt)
+			if gui.layout(ui, style=controls_style, label="document-status-controls") {
+				gui.text(ui, detail_label, key="document-semantic-detail" if wide else "document-semantic-detail-compact",
+					style=text_slot, text_style=text_style, color=muted)
+				_ = gui.tooltip(ui, detail_tooltip)
+				if gui.button(ui, wrap, key="document-wrap" if wide else "document-wrap-compact",
+					style=gui.layout_style(.Row, min_width=71, height=control_height),
+					text_style=text_style, content_style=button_content, variant=.Quiet) {
+					editor_toggle_wrap_mode(app, rt)
+				}
+				if wide && gui.button(ui, "Go to Line…", key="document-goto-line", height=control_height,
+					text_style=text_style, content_style=button_content, variant=.Quiet) {
+					go_to_line_open_surface(app, rt)
+				}
 			}
+			gui.adaptive_alternative_end(ui, alternative)
 		}
-		alicorn.adaptive_alternative_end(ui)
+		gui.adaptive_end(ui, adaptive)
 	}
-	alicorn.adaptive_end(ui)
-	alicorn.surface_end(ui)
 }

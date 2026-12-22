@@ -50,7 +50,7 @@ test_selection_expand_native_menu_reaches_authoritative_ranges :: proc(t: ^testi
 	testing.expect(t, menu_found, "Expand Selection should be reachable from Edit with a portable shortcut")
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 900, 600})
 	defer alicorn.destroy_runtime(&rt)
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_SELECTION_EXPAND))
+	application_menu_command(&app, &rt, action_id_for(ACTION_SELECTION_EXPAND))
 	view := &app.editor_views[view_index]
 	testing.expect(t, view.selection_anchor == 11 && view.caret_byte == 0,
 		"the native command should expand a reverse selection through the backend and preserve direction")

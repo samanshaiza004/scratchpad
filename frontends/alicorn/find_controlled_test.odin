@@ -13,7 +13,7 @@ import host "alicorn:native/sdl_gpu"
 test_focused_text_field_cut_uses_public_state_and_rolls_back_clipboard_failure :: proc(t: ^testing.T) {
 	clipboard := Editor_Test_Clipboard{text="", read_ok=true, write_ok=true}
 	app: App
-	app.services.clipboard = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
+	app.services.clipboard_text = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 360, 120})
 	defer {
 		if len(app.error_message) > 0 { delete(app.error_message, context.allocator) }
@@ -31,14 +31,14 @@ test_focused_text_field_cut_uses_public_state_and_rolls_back_clipboard_failure :
 	testing.expect(t, button_found, "the unrelated button should be retained")
 	testing.expect(t, alicorn.focus(&rt, field), "the text input should accept focus")
 	_ = alicorn.set_text_selection(&rt, field, 1, 5)
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_EDIT_CUT))
+	application_menu_command(&app, &rt, action_id_for(ACTION_EDIT_CUT))
 	remaining, remaining_ok := alicorn.text_field_value(&rt, field)
 	testing.expect(t, remaining_ok && remaining == "abc" && clipboard.last_write == "🙂",
 		"Cut should use the focused field's grapheme-safe selection and update the clipboard")
 
 	clipboard.write_ok = false
 	_ = alicorn.set_text_selection(&rt, field, 0, 1)
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_EDIT_CUT))
+	application_menu_command(&app, &rt, action_id_for(ACTION_EDIT_CUT))
 	remaining, remaining_ok = alicorn.text_field_value(&rt, field)
 	testing.expect(t, remaining_ok && remaining == "abc",
 		"a failed clipboard write should roll back the text-field deletion")
@@ -58,7 +58,7 @@ test_controlled_find_cut_undo_redo_targets_the_focused_field :: proc(t: ^testing
 	if !buffer_ok { return }
 	app.find_query = buffer
 	clipboard := Editor_Test_Clipboard{text="", read_ok=true, write_ok=true}
-	app.services.clipboard = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
+	app.services.clipboard_text = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
 	init_menus(&app)
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 480, 120})
 	defer {
@@ -79,7 +79,7 @@ test_controlled_find_cut_undo_redo_targets_the_focused_field :: proc(t: ^testing
 	}
 	testing.expect(t, cut_enabled, "Cut menu availability should not depend on a stale selection repaint")
 	_ = alicorn.set_text_selection(&rt, field, 5, 9)
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_EDIT_CUT))
+	application_menu_command(&app, &rt, action_id_for(ACTION_EDIT_CUT))
 	retained, retained_ok := alicorn.text_field_value(&rt, field)
 	testing.expect(t, retained_ok && retained == "alphaomega" && clipboard.last_write == "🙂",
 		"Cut should remove and copy the focused Find query's complete UTF-8 selection")
@@ -87,11 +87,11 @@ test_controlled_find_cut_undo_redo_targets_the_focused_field :: proc(t: ^testing
 	testing.expect(t, committed.changed && app.find_query.text == "alphaomega" &&
 		len(app.find_query_edit_history.undo) == 1 && app.find_query_edit_history.undo[0] == "alpha🙂omega",
 		"the next description should adopt Cut and record the prior query for Undo")
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_EDIT_UNDO))
+	application_menu_command(&app, &rt, action_id_for(ACTION_EDIT_UNDO))
 	retained, retained_ok = alicorn.text_field_value(&rt, field)
 	testing.expect(t, retained_ok && retained == "alpha🙂omega" && app.find_query.text == "alpha🙂omega",
 		"Undo after Cut should restore the focused query rather than the document editor")
-	application_menu_command(rawptr(&app), &rt, action_id_for(ACTION_EDIT_REDO))
+	application_menu_command(&app, &rt, action_id_for(ACTION_EDIT_REDO))
 	retained, retained_ok = alicorn.text_field_value(&rt, field)
 	testing.expect(t, retained_ok && retained == "alphaomega" && app.find_query.text == "alphaomega",
 		"Redo after Cut should restore the edited query")
@@ -129,7 +129,7 @@ test_controlled_find_commits_submit_reopen_and_programmatic_query :: proc(t: ^te
 	if !buffer_ok { testing.expect(t, false, "Find buffer should initialize"); return }
 	app.find_query = buffer
 	defer {
-		application_stop(rawptr(&app))
+		application_stop(&app)
 		testing.expect(t, len(tracking.allocation_map) == 0, "application shutdown must release the Find buffer through its original allocator")
 	}
 	loaded, message := bridge.backend_load(&app.backend, library)
@@ -171,7 +171,7 @@ test_controlled_find_commits_submit_reopen_and_programmatic_query :: proc(t: ^te
 	settled := controlled_find_test_render(&app, &rt)
 	testing.expect(t, !settled.changed && !settled.submitted, "the corrective description must not replay the edit")
 	active := app.find_presentation.active_match
-	testing.expect(t, !application_key(rawptr(&app), &rt, .Return), "the app key handler must defer Find Return to the controlled native path")
+	testing.expect(t, !application_key(&app, &rt, .Return), "the app key handler must defer Find Return to the controlled native path")
 	testing.expect(t, alicorn.text_field_request_submit(&rt, field), "Return should queue a controlled submit")
 	submitted := controlled_find_test_render(&app, &rt)
 	testing.expect(t, submitted.submitted && app.find_presentation.active_match == find_step_match(2, active, 1),
@@ -180,9 +180,9 @@ test_controlled_find_commits_submit_reopen_and_programmatic_query :: proc(t: ^te
 	alicorn.invalidate_root(&rt, "Find one-shot submit regression")
 	settled = controlled_find_test_render(&app, &rt)
 	testing.expect(t, !settled.submitted && app.find_presentation.active_match == active, "later descriptions must not repeat Find navigation")
-	testing.expect(t, application_key(rawptr(&app), &rt, .Find_Previous) &&
+	testing.expect(t, application_key(&app, &rt, .Find_Previous) &&
 		app.find_presentation.active_match == find_step_match(2, active, -1), "the previous-match shortcut must remain available")
-	testing.expect(t, application_key(rawptr(&app), &rt, .Escape), "Escape should close Find")
+	testing.expect(t, application_key(&app, &rt, .Escape), "Escape should close Find")
 	_ = controlled_find_test_render(&app, &rt)
 	find_restore_after_frame(&app, &rt)
 	testing.expect(t, app.editor_views[view_index].selection_anchor == 2 && app.editor_views[view_index].caret_byte == 2,

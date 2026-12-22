@@ -138,7 +138,7 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.quick_open_node = 0
 	app.quick_open_results_scroll_node = 0
 	app.quick_open_selected_index = 0
-	find_set_message(&app.quick_open_query, "")
+	scratchpad_text_set(&app.quick_open_query, "")
 	quick_open_results_cache_clear(app)
 	find_set_message(&app.quick_open_error, "")
 	quick_open_request_index(app)
@@ -152,7 +152,7 @@ quick_open_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus:
 	app.quick_open_restore_pending = restore_focus
 	app.quick_open_node = 0
 	app.quick_open_results_scroll_node = 0
-	find_set_message(&app.quick_open_query, "")
+	scratchpad_text_set(&app.quick_open_query, "")
 	// Keep the result array alive through the current description: a row can
 	// activate Quick Open while quick_open_build is still iterating that array.
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Quick Open closed") }
@@ -248,12 +248,12 @@ quick_open_results_get :: proc(app: ^App) -> (results: []Quick_Open_Result, ok: 
 	if app == nil { return }
 	if app.quick_open_results_valid &&
 	   app.quick_open_results_generation == app.quick_open_generation &&
-	   app.quick_open_results_query == app.quick_open_query {
+	   app.quick_open_results_query == app.quick_open_query.text {
 		return app.quick_open_results_cache[:], true
 	}
 	quick_open_results_cache_clear(app)
-	filtered := quick_open_filter(app.quick_open_paths, app.quick_open_query, context.allocator)
-	query_copy, clone_error := strings.clone(app.quick_open_query, context.allocator)
+	filtered := quick_open_filter(app.quick_open_paths, app.quick_open_query.text, context.allocator)
+	query_copy, clone_error := strings.clone(app.quick_open_query.text, context.allocator)
 	if clone_error != nil {
 		delete(filtered)
 		find_set_message(&app.quick_open_error, "Could not retain the Quick Open query results.")
@@ -365,7 +365,7 @@ quick_open_text_change :: proc(
 ) {
 	app := cast(^App)state
 	if app == nil || rt == nil || !app.quick_open_open || change.node != app.quick_open_node || !change.changed { return }
-	find_set_message(&app.quick_open_query, change.text)
+	scratchpad_text_set(&app.quick_open_query, change.text)
 	quick_open_results_cache_clear(app)
 	app.quick_open_selected_index = 0
 	if app.quick_open_error == "Could not retain the Quick Open query results." {
@@ -381,7 +381,7 @@ quick_open_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change
 	return true
 }
 
-quick_open_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+quick_open_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil || !app.quick_open_open { return }
 	quick_open_request_index(app)
 	results, results_ok := quick_open_results_get(app)
@@ -391,80 +391,65 @@ quick_open_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
 	backdrop_color := scratchpad_modal_overlay_color(app, rt)
 	panel_fill := scratchpad_modal_panel_fill(app, rt)
 	backdrop_effect := scratchpad_modal_backdrop_effect(app, rt)
-	app.quick_open_overlay_node = alicorn.modal_overlay_begin(
-		ui,
-		alicorn.key_string("scratchpad-quick-open-overlay"),
-		style=alicorn.layout_style(.Column, grow=1, padding=24, align=.Center, clip=true),
-		backdrop_color=backdrop_color,
-	)
-	app.quick_open_panel_node = alicorn.surface_begin(
-		ui,
-		alicorn.surface_core_color_role(.Surface),
-		label="scratchpad-quick-open-panel",
-		key=alicorn.key_string("scratchpad-quick-open-panel"),
-		style=alicorn.layout_style(.Column, width=-1, max_width=760, height=quick_open_panel_height(), padding=12, gap=8, clip=true),
-		shape=scratchpad_surface_shape(app, 7),
-		material=scratchpad_surface_material(app, app.floating_surface_material),
-		physical_height=scratchpad_surface_height(app, 1),
-		fill=panel_fill,
-		backdrop_effect=backdrop_effect,
-	)
-	_ = gui.interaction_scope(
-		ui,
-		app.quick_open_panel_node,
-		rawptr(app),
-		gui.Interaction_Scope_Options{
-			keys={.Escape, .Return, .Up, .Down},
-			modal=true,
-			on_text_change=quick_open_scope_text_change,
-		},
-	)
-	for {
-		event, found := gui.interaction_event_next(ui, app.quick_open_panel_node)
-		if !found { break }
-		if event.kind == .Key { _ = quick_open_handle_key(app, rt, event.key, from_build=true) }
-	}
-	if !app.quick_open_open {
-		alicorn.surface_end(ui)
-		alicorn.modal_overlay_end(ui)
-		return
-	}
-	alicorn.container_begin(ui, .Container, label="quick-open-heading", style=alicorn.layout_style(.Row, height=28, justify=.Space_Between, align=.Center))
-	gui.text(ui, "Quick Open", style=alicorn.layout_style(.Row, height=22, grow=1))
-	alicorn.container_end(ui)
-	app.quick_open_node = alicorn.text_field(ui, app.quick_open_query, key=alicorn.key_string("scratchpad-quick-open-query"), style=alicorn.layout_style(.Row, height=40), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-	alicorn.container_begin(ui, .Container, label="quick-open-result-slot", key=alicorn.key_string("quick-open-result-slot"), style=alicorn.layout_style(.Column, height=QUICK_OPEN_RESULTS_HEIGHT, clip=true))
-	if app.quick_open_error != "" {
-		gui.text(ui, app.quick_open_error, style=alicorn.layout_style(.Row, height=22))
-	} else if app.quick_open_loading && !app.quick_open_ready {
-		gui.text(ui, "Indexing workspace paths…", style=alicorn.layout_style(.Row, height=22))
-	} else if len(results) == 0 {
-		gui.text(ui, "No matching files", style=alicorn.layout_style(.Row, height=22))
-	} else {
-		list := alicorn.virtual_list_begin(
-			ui,
-			len(results),
-			QUICK_OPEN_ROW_HEIGHT,
-			key=alicorn.key_string("scratchpad-quick-open-results"),
-			style=alicorn.layout_style(height=-1, max_height=QUICK_OPEN_RESULTS_HEIGHT, grow=1, clip=true),
-			label="scratchpad-quick-open-results",
-		)
-		app.quick_open_results_scroll_node = list.scroll.id
-		for index := list.first; index < list.last; index += 1 {
-			result := results[index]
-			if gui.button(ui, result.path, key=result.path, height=QUICK_OPEN_ROW_HEIGHT, state=alicorn.Button_State{selected=index == app.quick_open_selected_index}, variant=.Quiet, text_style=alicorn.Text_Style{overflow=.Ellipsis}, content_style=alicorn.button_content_style(.Start, padding_x=9, padding_y=4)) {
-				app.quick_open_selected_index = index
-				_ = quick_open_execute(app, rt, result.path, true)
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-quick-open-overlay"), gui.layout_style(.Column, grow=1, padding=24, align=.Center, clip=true), backdrop_color=backdrop_color); modal_ok {
+		defer gui.modal_end(ui, modal)
+		app.quick_open_overlay_node = gui.current_container(ui)
+		if gui.surface(ui, gui.layout_style(.Column, width=-1, max_width=760, height=quick_open_panel_height(), padding=12, gap=8, clip=true), role=.Surface, key=gui.key_string("scratchpad-quick-open-panel"), label="scratchpad-quick-open-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=panel_fill, backdrop_effect=backdrop_effect) {
+			app.quick_open_panel_node = gui.current_container(ui)
+			_ = gui.interaction_scope(
+				ui,
+				app.quick_open_panel_node,
+				rawptr(app),
+				gui.Interaction_Scope_Options{
+					keys={.Escape, .Return, .Up, .Down},
+					modal=true,
+					on_text_change=quick_open_scope_text_change,
+				},
+			)
+			for {
+				event, found := gui.interaction_event_next(ui, app.quick_open_panel_node)
+				if !found { break }
+				if event.kind == .Key { _ = quick_open_handle_key(app, rt, event.key, from_build=true) }
 			}
+			if !app.quick_open_open {
+				return
+			}
+			if gui.layout(ui, gui.layout_style(.Row, height=28, justify=.Space_Between, align=.Center), label="quick-open-heading") {
+				gui.text(ui, "Quick Open", style=gui.layout_style(.Row, height=22, grow=1))
+			}
+			app.quick_open_node = scratchpad_text_field(ui, rt, "Find a file", &app.quick_open_query, gui.key_string("scratchpad-quick-open-query"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			if gui.layout(ui, gui.layout_style(.Column, height=QUICK_OPEN_RESULTS_HEIGHT, clip=true), key=gui.key_string("quick-open-result-slot"), label="quick-open-result-slot") {
+				if app.quick_open_error != "" {
+					gui.text(ui, app.quick_open_error, style=gui.layout_style(.Row, height=22))
+				} else if app.quick_open_loading && !app.quick_open_ready {
+					gui.text(ui, "Indexing workspace paths…", style=gui.layout_style(.Row, height=22))
+				} else if len(results) == 0 {
+					gui.text(ui, "No matching files", style=gui.layout_style(.Row, height=22))
+				} else {
+					list, _ := gui.virtual_list_begin(
+						ui,
+						len(results),
+						QUICK_OPEN_ROW_HEIGHT,
+						key=gui.key_string("scratchpad-quick-open-results"),
+						style=gui.layout_style(height=-1, max_height=QUICK_OPEN_RESULTS_HEIGHT, grow=1, clip=true),
+						label="scratchpad-quick-open-results",
+					)
+					app.quick_open_results_scroll_node = list.scroll.id
+					for index := list.first; index < list.last; index += 1 {
+						result := results[index]
+						if gui.button(ui, result.path, key=result.path, height=QUICK_OPEN_ROW_HEIGHT, state=alicorn.Button_State{selected=index == app.quick_open_selected_index}, variant=.Quiet, text_style=alicorn.Text_Style{overflow=.Ellipsis}, content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4)) {
+							app.quick_open_selected_index = index
+							_ = quick_open_execute(app, rt, result.path, true)
+						}
+					}
+					gui.virtual_list_end(ui, list)
+				}
+			}
+			footer := fmt.tprintf("%d files  ·  ↑/↓ navigate  ·  Enter open  ·  Esc close", len(results))
+			if app.quick_open_truncated { footer = fmt.tprintf("%s  ·  index capped at 5,000 files", footer) }
+			gui.text(ui, footer, style=gui.layout_style(.Row, height=20))
 		}
-		alicorn.virtual_list_end(ui, list)
 	}
-	alicorn.container_end(ui)
-	footer := fmt.tprintf("%d files  ·  ↑/↓ navigate  ·  Enter open  ·  Esc close", len(results))
-	if app.quick_open_truncated { footer = fmt.tprintf("%s  ·  index capped at 5,000 files", footer) }
-	gui.text(ui, footer, style=alicorn.layout_style(.Row, height=20))
-	alicorn.surface_end(ui)
-	alicorn.modal_overlay_end(ui)
 }
 
 quick_open_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) -> bool {
@@ -478,7 +463,7 @@ quick_open_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Point
 	return true
 }
 
-quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Application_Key, from_build := false) -> bool {
+quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
 	if app == nil || rt == nil || !app.quick_open_open { return false }
 	#partial switch key {
 	case .Escape:
@@ -499,6 +484,6 @@ quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: host.Applica
 quick_open_destroy :: proc(app: ^App) {
 	if app == nil { return }
 	quick_open_cache_clear(app)
-	find_set_message(&app.quick_open_query, "")
+	scratchpad_text_set(&app.quick_open_query, "")
 	find_set_message(&app.quick_open_error, "")
 }

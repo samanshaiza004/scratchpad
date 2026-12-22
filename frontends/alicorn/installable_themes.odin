@@ -1200,25 +1200,26 @@ scratchpad_theme_customize_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bo
 	return queued
 }
 
-settings_theme_customize_dialog_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime, control_height: f32) {
+settings_theme_customize_dialog_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, control_height: f32) {
 	if app == nil || ui == nil || rt == nil { return }
-	alicorn.modal_overlay_begin(ui, alicorn.key_string("theme-customize-overlay"), style=alicorn.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt))
-	panel_width := min(600, max(alicorn.viewport_bounds(rt).w-48, 1))
-	alicorn.surface_begin(ui, alicorn.surface_core_color_role(.Surface), key=alicorn.key_string("theme-customize-dialog"), label="theme-customize-dialog", style=alicorn.layout_style(.Column, width=panel_width, height=360, padding=20, gap=12), shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt))
-	gui.text(ui, "Duplicate and customize", key="theme-customize-heading", text_style=alicorn.Text_Style{font_size=22, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
-	gui.text(ui, "Color declarations are preserved; component styling remains Scratchpad-owned.")
-	if app.theme_compile_error != "" { gui.text(ui, app.theme_compile_error, key="theme-customize-error") }
-	gui.text_field(ui, "Theme name", &app.theme_customize_name, key=alicorn.key_string("theme-customize-name"), style=alicorn.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-	options: [4]alicorn.Select_Option
-	role_labels := SCRATCHPAD_THEME_CUSTOMIZE_ROLE_LABELS
-	for role in Scratchpad_Theme_Customize_Role { options[int(role)] = {key=u64(role)+1, label=role_labels[int(role)]} }
-	choice := alicorn.select_control(ui, alicorn.key_string("theme-customize-role"), "Color to customize", options[:], app.theme_customize_role, style=alicorn.layout_style(.Row, width=-1, height=control_height))
-	if choice.changed { app.theme_customize_role = choice.selected_key }
-	gui.text_field(ui, "Hex color (#RRGGBB)", &app.theme_customize_hex, key=alicorn.key_string("theme-customize-hex"), style=alicorn.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-	if gui.row(ui, label="theme-customize-actions", height=control_height, gap=10, align=.End) {
-		if gui.button(ui, "Cancel", key="theme-customize-cancel", width=100, height=control_height, variant=.Quiet) { app.theme_customize_open = false }
-		if gui.button(ui, "Duplicate", key="theme-customize-submit", width=130, height=control_height, variant=.Primary) { _ = scratchpad_theme_customize_submit(app, rt) }
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("theme-customize-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		defer gui.modal_end(ui, modal)
+		panel_width := min(600, max(alicorn.viewport_bounds(rt).w-48, 1))
+		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=360, padding=20, gap=12), role=.Surface, key=gui.key_string("theme-customize-dialog"), label="theme-customize-dialog", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt)) {
+			gui.text(ui, "Duplicate and customize", key="theme-customize-heading", text_style=alicorn.Text_Style{font_size=22, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
+			gui.text(ui, "Color declarations are preserved; component styling remains Scratchpad-owned.")
+			if app.theme_compile_error != "" { gui.text(ui, app.theme_compile_error, key="theme-customize-error") }
+			gui.text_field(ui, "Theme name", &app.theme_customize_name, key=gui.key_string("theme-customize-name"), style=gui.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
+			options: [4]alicorn.Select_Option
+			role_labels := SCRATCHPAD_THEME_CUSTOMIZE_ROLE_LABELS
+			for role in Scratchpad_Theme_Customize_Role { options[int(role)] = {key=u64(role)+1, label=role_labels[int(role)]} }
+			choice := gui.select(ui, "Color to customize", options[:], app.theme_customize_role, gui.key_string("theme-customize-role"), style=gui.layout_style(.Row, width=-1, height=control_height))
+			if choice.changed { app.theme_customize_role = choice.selected_key }
+			gui.text_field(ui, "Hex color (#RRGGBB)", &app.theme_customize_hex, key=gui.key_string("theme-customize-hex"), style=gui.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
+			if gui.row(ui, label="theme-customize-actions", height=control_height, gap=10, align=.End) {
+				if gui.button(ui, "Cancel", key="theme-customize-cancel", width=100, height=control_height, variant=.Quiet) { app.theme_customize_open = false }
+				if gui.button(ui, "Duplicate", key="theme-customize-submit", width=130, height=control_height, variant=.Primary) { _ = scratchpad_theme_customize_submit(app, rt) }
+			}
+		}
 	}
-	alicorn.surface_end(ui)
-	alicorn.modal_overlay_end(ui)
 }

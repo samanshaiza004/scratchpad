@@ -75,7 +75,7 @@ semantic_zoom_navigation_leave_fold :: proc(
 	document: bridge.State_Document,
 	view: ^Editor_View_State,
 	line: ^Editor_Display_Line,
-	event: host.Application_Text_Key_Event,
+	event: alicorn.Application_Text_Key_Event,
 ) -> (source: u64, affinity: alicorn.Text_Affinity) {
 	if line == nil { return view.caret_byte, view.caret_affinity }
 	index := semantic_zoom_rows_fold_before_source(&view.zoom.rows, int(line.logical_line))
@@ -151,7 +151,7 @@ semantic_zoom_navigation_key :: proc(
 	owner: alicorn.Node_ID,
 	document: bridge.State_Document,
 	view: ^Editor_View_State,
-	event: host.Application_Text_Key_Event,
+	event: alicorn.Application_Text_Key_Event,
 ) -> bool {
 	#partial switch event.key {
 	case .Left, .Right, .Word_Left, .Word_Right, .Home, .End, .Line_Start, .Line_End,
@@ -282,7 +282,7 @@ semantic_zoom_navigation_vertical :: proc(
 	document: bridge.State_Document,
 	view: ^Editor_View_State,
 	current: Semantic_Zoom_Navigation_Line,
-	event: host.Application_Text_Key_Event,
+	event: alicorn.Application_Text_Key_Event,
 ) -> (source: u64, affinity: alicorn.Text_Affinity) {
 	direction := -1 if event.key == .Up || event.key == .Page_Up else 1
 	text_scale := editor_text_scale_effective(app)

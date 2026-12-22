@@ -8,10 +8,19 @@ as separate entries.
 
 ## [Unreleased]
 
+### Changed
+- Rewrote the Alicorn frontend against `alicorn:ui`: lexical and procedure-owned
+  layout scopes, host-run `gui.run`/`webgpu.run` with typed callbacks, controlled
+  `gui.Text_Buffer` fields, and `testui` screen tests. Updated the Alicorn pin.
+
 ### Added
 - Added Alicorn's optional bundled Twemoji 17.0.3 color-font fallback to the
   primary and floating editor runtimes, preserving source Unicode text.
 
+- Added native drag-out for workspace files and folders: crossing the retained
+  tree drag threshold starts the shared `application_file_drag_start` service
+  with the item's absolute path on both the SDL_GPU reference and hosted WebGPU
+  hosts. Tab drags keep the retained in-app reorder path.
 - Added the vendored AliKit Tree View to Scratchpad's workspace explorer, preserving stable semantic IDs, active-document styling, focus and scroll state, drag/drop, and application-owned context-menu actions.
 
 - Added local Alicorn color-theme import, preview, persistence, and duplicate-
@@ -46,6 +55,17 @@ as separate entries.
   after-frame rebuild loop.
 - Updated the Alicorn pin to include preferred-fallback invalidation, keeping
   emoji face selection consistent when fonts are registered after text runs.
+- Preserved syntax highlighting while typing: the exact presentation-ready
+  source window now retires the matching-revision optimistic snapshot, so
+  published parser tokens stay visible instead of being shadowed by a stale
+  rebased window and dropped by the metadata-refresh gate.
+- Anchored the command palette like VS Code Quick Open: the search field keeps
+  its position and the results area grows or shrinks beneath it instead of
+  re-centering the whole fit-content panel when the result count changes.
+- Replaced the pinned card's text ellipsis with Alicorn's built-in
+  `More_Horizontal` icon button while keeping the `More actions` semantic
+  description and menu behavior.
+
 - Kept open-document synchronization retryable after a workbench view allocation
   or activation failure, so a partial sync cannot be cached as complete.
 

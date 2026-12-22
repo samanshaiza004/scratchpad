@@ -493,14 +493,14 @@ semantic_zoom_toggle_fold :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: 
 	}
 }
 
-semantic_zoom_render_fold :: proc(app: ^App, ui: ^alicorn.UI, document: bridge.State_Document, entry: Semantic_Zoom_Row_Fold, height: f32) {
+semantic_zoom_render_fold :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document, entry: Semantic_Zoom_Row_Fold, height: f32) {
 	fold := entry.fold
 	label := fmt.tprintf("… %d lines hidden (%d–%d) · expand", fold.end_line-fold.start_line, fold.start_line+1, fold.end_line)
 	if entry.expanded {
 		label = fmt.tprintf("Collapse %d lines (%d–%d)", fold.end_line-fold.start_line, fold.start_line+1, fold.end_line)
 	}
 	if gui.button(ui, label, key=fmt.tprintf("semantic-fold-%d-%d-%d-%d", document.instance_id, document.editor_revision, fold.start_byte, fold.end_byte), height=height, variant=.Quiet,
-		content_style=alicorn.button_content_style(.Start, .Center, padding_x=12, padding_y=0)) {
+		content_style=gui.button_content_style(.Start, .Center, padding_x=12, padding_y=0)) {
 		_ = frame_deferred_action_schedule(app, .Toggle_Semantic_Fold, document_id=document.id, editor_revision=document.editor_revision, source_start=fold.start_line)
 	}
 }
@@ -528,8 +528,7 @@ semantic_zoom_wheel_matches :: proc(mode: Semantic_Zoom_Wheel, modifiers: alicor
 	return primary && modifiers.alt && !modifiers.shift
 }
 
-semantic_zoom_scroll_capture :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
-	app := cast(^App)state
+semantic_zoom_scroll_capture :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
 	if app == nil || target == 0 || target != app.editor_scroll_owner { return false }
 	if app.command_palette_open || app.quick_open_open || app.settings_surface_open || app.go_to_line_open || app.workspace_mutation_kind != .None || app.close_document_id != "" || app.shutdown_intent != .None { return false }
 	i := editor_view_find(app.editor_views[:], app.backend.state.active)

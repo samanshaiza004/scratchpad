@@ -40,8 +40,7 @@ shutdown_begin :: proc(app: ^App, rt: ^alicorn.Runtime, intent: Shutdown_Intent)
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad deferred shutdown for unsaved editor work") }
 }
 
-application_close_requested :: proc(state: rawptr, rt: ^alicorn.Runtime) -> host.Application_Close_Result {
-	app := cast(^App)state
+application_close_requested :: proc(app: ^App, rt: ^alicorn.Runtime) -> host.Application_Close_Result {
 	if app == nil || !app.backend.started { return .Allow }
 	if app.shutdown_intent != .None { return .Defer }
 	if !shutdown_has_uncommitted_work(app) { return .Allow }
@@ -62,7 +61,7 @@ shutdown_finish :: proc(app: ^App) {
 	app.shutdown_intent = .None
 	app.shutdown_edit_failed = false
 	if intent == .Quit_Application {
-		host.application_request_quit(app.services.quit)
+		alicorn.hosted_quit_request(app.services.quit)
 	}
 }
 
@@ -115,66 +114,66 @@ shutdown_discard_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	shutdown_finish(app)
 }
 
-build_shutdown_dialog :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) {
+build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil { return }
-	alicorn.modal_overlay_begin(ui, alicorn.key_string("shutdown-overlay"), style=alicorn.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt))
-	scratchpad_modal_surface_begin(ui, app, rt, alicorn.key_string("shutdown-dialog"), "shutdown-dialog", alicorn.layout_style(.Column, width=540, height=320, padding=22, gap=12, align=.Start, clip=true))
-	gui.text(ui, "Save changes before closing Scratchpad?")
-	if len(app.editor_edits) > 0 {
-		gui.text(ui, fmt.tprintf("Waiting for %d pending editor change(s) to finish.", len(app.editor_edits)))
-	} else {
-		dirty_count := shutdown_dirty_document_count(app)
-		if dirty_count > 0 {
-			gui.text(ui, fmt.tprintf("%d modified document(s) have unsaved changes.", dirty_count))
-		}
-		if app.shutdown_edit_failed {
-			gui.text(ui, "An editor change could not be saved. Review the error above or explicitly discard it.")
-		}
-		recoverable_id := shutdown_recoverable_document(app)
-		if recoverable_id != "" {
-			if document, found := find_document(&app.backend.state, recoverable_id); found {
-				gui.text(ui, fmt.tprintf("Committed input in %s is waiting to be copied or discarded.", document_title(document.path)))
-			} else {
-				gui.text(ui, "Committed input is waiting to be copied or discarded.")
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("shutdown-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		defer gui.modal_end(ui, modal)
+		dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("shutdown-dialog"), "shutdown-dialog", gui.layout_style(.Column, width=540, height=320, padding=22, gap=12, align=.Start, clip=true))
+		defer gui.surface_end(ui, dialog)
+		gui.text(ui, "Save changes before closing Scratchpad?")
+		if len(app.editor_edits) > 0 {
+			gui.text(ui, fmt.tprintf("Waiting for %d pending editor change(s) to finish.", len(app.editor_edits)))
+		} else {
+			dirty_count := shutdown_dirty_document_count(app)
+			if dirty_count > 0 {
+				gui.text(ui, fmt.tprintf("%d modified document(s) have unsaved changes.", dirty_count))
 			}
-			if gui.row(ui, label="shutdown-recovery-actions", height=38, gap=8, align=.Center) {
-				if gui.button(ui, "Copy Recovery", key="shutdown-copy-recovery", width=135, height=34) {
-					_ = editor_copy_recoverable_preedit(app, rt, recoverable_id)
-					shutdown_advance(app, rt)
+			if app.shutdown_edit_failed {
+				gui.text(ui, "An editor change could not be saved. Review the error above or explicitly discard it.")
+			}
+			recoverable_id := shutdown_recoverable_document(app)
+			if recoverable_id != "" {
+				if document, found := find_document(&app.backend.state, recoverable_id); found {
+					gui.text(ui, fmt.tprintf("Committed input in %s is waiting to be copied or discarded.", document_title(document.path)))
+				} else {
+					gui.text(ui, "Committed input is waiting to be copied or discarded.")
 				}
-				if gui.button(ui, "Discard Recovery", key="shutdown-discard-recovery", width=145, height=34) {
-					_ = editor_discard_recoverable_preedit(app, rt, recoverable_id)
-					shutdown_advance(app, rt)
+				if gui.row(ui, label="shutdown-recovery-actions", height=38, gap=8, align=.Center) {
+					if gui.button(ui, "Copy Recovery", key="shutdown-copy-recovery", width=135, height=34) {
+						_ = editor_copy_recoverable_preedit(app, rt, recoverable_id)
+						shutdown_advance(app, rt)
+					}
+					if gui.button(ui, "Discard Recovery", key="shutdown-discard-recovery", width=145, height=34) {
+						_ = editor_discard_recoverable_preedit(app, rt, recoverable_id)
+						shutdown_advance(app, rt)
+					}
 				}
 			}
-		}
-		if dirty_count > 0 {
-			if gui.row(ui, label="shutdown-document-actions", height=38, gap=8, align=.Center) {
-				if gui.button(ui, "Save All", key="shutdown-save-all", width=115, height=34, variant=.Primary) {
-					shutdown_save_all(app, rt)
+			if dirty_count > 0 {
+				if gui.row(ui, label="shutdown-document-actions", height=38, gap=8, align=.Center) {
+					if gui.button(ui, "Save All", key="shutdown-save-all", width=115, height=34, variant=.Primary) {
+						shutdown_save_all(app, rt)
+					}
+					if gui.button(ui, "Discard All", key="shutdown-discard-all", width=115, height=34) {
+						shutdown_discard_all(app, rt)
+					}
 				}
-				if gui.button(ui, "Discard All", key="shutdown-discard-all", width=115, height=34) {
+			}
+			if app.shutdown_edit_failed && dirty_count == 0 {
+				if gui.button(ui, "Close Anyway", key="shutdown-edit-failure-discard", width=135, height=34) {
 					shutdown_discard_all(app, rt)
 				}
 			}
 		}
-		if app.shutdown_edit_failed && dirty_count == 0 {
-			if gui.button(ui, "Close Anyway", key="shutdown-edit-failure-discard", width=135, height=34) {
-				shutdown_discard_all(app, rt)
+		if gui.row(ui, label="shutdown-cancel-actions", height=38, gap=8, align=.End) {
+			if gui.button(ui, "Cancel", key="shutdown-cancel", width=90, height=34, variant=.Quiet) {
+				shutdown_cancel(app, rt)
 			}
 		}
 	}
-	if gui.row(ui, label="shutdown-cancel-actions", height=38, gap=8, align=.End) {
-		if gui.button(ui, "Cancel", key="shutdown-cancel", width=90, height=34, variant=.Quiet) {
-			shutdown_cancel(app, rt)
-		}
-	}
-	alicorn.surface_end(ui)
-	alicorn.modal_overlay_end(ui)
 }
 
-application_dialog :: proc(state: rawptr, rt: ^alicorn.Runtime, result: ^host.File_Dialog_Result) {
-	app := cast(^App)state
+application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^host.File_Dialog_Result) {
 	if result == nil { return }
 	if result.status == .Error {
 		was_theme_import := app.dialog_action == ACTION_THEME_IMPORT
@@ -380,7 +379,7 @@ request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: host.File_Dia
 		initial_location=app.backend.state.workspace_root,
 		allow_many=false,
 	}
-	if !host.ShowFileDialog(app.services.dialogs, request) {
+	if !alicorn.hosted_dialog_show_file(app.services.dialogs, request) {
 		app.dialog_action = ""
 		clear_dialog_document(app)
 		set_error(app, "The native file dialog could not be opened.")
@@ -400,7 +399,7 @@ request_theme_import_dialog :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		initial_location=app.theme_directory,
 		allow_many=false,
 	}
-	if !host.ShowFileDialog(app.services.dialogs, request) {
+	if !alicorn.hosted_dialog_show_file(app.services.dialogs, request) {
 		app.dialog_action = ""
 		message := "The native theme import dialog could not be opened."
 		set_error(app, message)

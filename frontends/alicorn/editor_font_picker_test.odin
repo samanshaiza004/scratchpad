@@ -125,10 +125,10 @@ test_editor_font_picker_keyboard_selection_traverses_large_and_filtered_results 
 	for _ in 0..<137 { _ = scratchpad_editor_font_picker_handle_key(&app, &rt, .Down) }
 	testing.expect(t, app.editor_font_picker_selected == 137,
 		"keyboard navigation should reach entries beyond the first 128 catalog entries")
-	app.editor_font_picker_query = "typeface 14"
+	scratchpad_text_set(&app.editor_font_picker_query, "typeface 14")
 	app.editor_font_picker_selected = 0
 	_ = scratchpad_editor_font_picker_handle_key(&app, &rt, .Down)
-	filtered := editor_font_picker_filter(app.editor_font_catalog[:], app.editor_font_picker_query, context.temp_allocator)
+	filtered := editor_font_picker_filter(app.editor_font_catalog[:], app.editor_font_picker_query.text, context.temp_allocator)
 	defer delete(filtered)
 	testing.expect(t, len(filtered) == 12 && app.editor_font_picker_selected == 1,
 		"keyboard navigation should move within the currently filtered result set")
@@ -143,10 +143,10 @@ test_editor_font_picker_declines_native_text_editing_keys :: proc(t: ^testing.T)
 	defer alicorn.destroy_runtime(&rt)
 	app: App
 	app.editor_font_picker_open = true
-	app.editor_font_picker_query = "query text"
-	for key in ([2]host.Application_Key{.Left, .Find}) {
+	scratchpad_text_set(&app.editor_font_picker_query, "query text")
+	for key in ([2]alicorn.Application_Key{.Left, .Find}) {
 		handled := scratchpad_editor_font_picker_handle_key(&app, &rt, key)
-		testing.expect(t, !handled && app.editor_font_picker_query == "query text",
+		testing.expect(t, !handled && app.editor_font_picker_query.text == "query text",
 			"unhandled keys should reach the native font-picker query field without changing its contents")
 	}
 	// Backspace and Select All are delivered as native text-key intents rather
@@ -203,7 +203,7 @@ test_editor_font_picker_keeps_settings_modal_behind_and_restores_family_focus ::
 		"the open picker should expose both the bundled default and a searchable system-family result")
 	background_size_control, background_found := alicorn.node_by_key(&rt, alicorn.key_string("settings-editor-font-size-up"), .Button)
 	if background_found {
-		application_pointer(rawptr(&app), &rt, alicorn.Pointer_Event{kind=.Down, button=alicorn.POINTER_BUTTON_PRIMARY}, background_size_control)
+		application_pointer(&app, &rt, alicorn.Pointer_Event{kind=.Down, button=alicorn.POINTER_BUTTON_PRIMARY}, background_size_control)
 	}
 	testing.expect(t, background_found && app.editor_font_picker_open && !app.editor_font_pending,
 		"a pointer aimed at the obscured Settings size control should not change editor typography while the picker is open")

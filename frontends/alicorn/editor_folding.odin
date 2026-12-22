@@ -584,40 +584,47 @@ manual_folding_reveal_lines :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Edit
 	alicorn.invalidate_root(rt, "Scratchpad revealed a source target through collapsed folds")
 }
 
+// Manual_Folding_Ellipsis is the marker grid with its source cell open. The
+// caller describes the line inside it, then calls manual_folding_ellipsis_end.
+Manual_Folding_Ellipsis :: struct {
+	grid, source: gui.Scope,
+}
+
 // Overlay the marker at the end of the last visual line. Keep the source in
 // its own Row so the marker grid cannot change the text's layout constraints.
 manual_folding_ellipsis_begin :: proc(
-	ui: ^alicorn.UI, rt: ^alicorn.Runtime, line: ^Editor_Display_Line,
+	ui: ^gui.UI, rt: ^alicorn.Runtime, line: ^Editor_Display_Line,
 	width, row_height, scale: f32, wraps: bool, spans: []alicorn.Text_Style_Span,
-) -> alicorn.Node_ID {
+) -> (ellipsis: Manual_Folding_Ellipsis, ok: bool) {
 	overflow := alicorn.Text_Overflow.Wrap if wraps else .Clip
-	run, ok := editor_temporary_text_run(rt, line, width if wraps else 0, overflow, spans, scale)
-	if !ok { return 0 }
+	run, run_ok := editor_temporary_text_run(rt, line, width if wraps else 0, overflow, spans, scale)
+	if !run_ok { return }
 	defer alicorn.text_run_destroy(&run)
-	if len(run.lines) == 0 { return 0 }
+	if len(run.lines) == 0 { return }
 	last := run.lines[len(run.lines)-1]
 	left := last.x+last.width+4*scale
 	marker_width := 12*scale
-	if last.y >= row_height || (wraps && left+marker_width > width) { return 0 }
-	columns := [?]alicorn.Grid_Track{alicorn.grid_fixed(left), alicorn.grid_fixed(max(width-left, marker_width))}
-	rows := [?]alicorn.Grid_Track{alicorn.grid_fixed(last.y), alicorn.grid_fixed(row_height-last.y)}
-	style := alicorn.layout_style(.Row, width=width, height=row_height)
-	if alicorn.grid_begin(ui, "fold-inline", columns[:], rows[:], style=style) == 0 { return 0 }
-	source := alicorn.container_begin(ui, .Container, key="fold-inline-source", style=style)
-	if source == 0 { alicorn.grid_end(ui) }
-	return source
+	if last.y >= row_height || (wraps && left+marker_width > width) { return }
+	columns := [?]alicorn.Grid_Track{gui.grid_fixed(left), gui.grid_fixed(max(width-left, marker_width))}
+	rows := [?]alicorn.Grid_Track{gui.grid_fixed(last.y), gui.grid_fixed(row_height-last.y)}
+	style := gui.layout_style(.Row, width=width, height=row_height)
+	ellipsis.grid, ok = gui.grid_begin(ui, gui.key_string("fold-inline"), columns[:], rows[:], style=style)
+	if !ok { return }
+	ellipsis.source, ok = gui.layout_begin(ui, style, key=gui.key_string("fold-inline-source"))
+	if !ok { gui.grid_end(ui, ellipsis.grid) }
+	return
 }
 
-manual_folding_ellipsis_end :: proc(ui: ^alicorn.UI, source: alicorn.Node_ID) {
-	alicorn.container_end(ui)
-	_ = alicorn.grid_cell(ui, source, 0, 0, row_span=2, column_span=2, align_x=.Start, align_y=.Start)
+manual_folding_ellipsis_end :: proc(ui: ^gui.UI, ellipsis: Manual_Folding_Ellipsis) {
+	gui.layout_end(ui, ellipsis.source)
+	_ = gui.grid_cell(ui, ellipsis.source.node, 0, 0, row_span=2, column_span=2, align_x=.Start, align_y=.Start)
 	marker := gui.text(ui, "…", key="fold-inline-ellipsis", font=.Monospace,
-		color=alicorn.style_color(ui, .Muted_Text), decorative=true)
-	_ = alicorn.grid_cell(ui, marker, 1, 1, align_x=.Start, align_y=.Start)
-	alicorn.grid_end(ui)
+		color=gui.style_color(ui, .Muted_Text), decorative=true)
+	_ = gui.grid_cell(ui, marker, 1, 1, align_x=.Start, align_y=.Start)
+	gui.grid_end(ui, ellipsis.grid)
 }
 
-manual_folding_header_button :: proc(app: ^App, ui: ^alicorn.UI, document: bridge.State_Document, view: ^Editor_View_State, line: u64) -> bool {
+manual_folding_header_button :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document, view: ^Editor_View_State, line: u64) -> bool {
 	index, collapsed, found := manual_folding_header_for_line(view, line)
 	if !found { return false }
 	fold := view.manual_folding.plan.folds[index]
@@ -626,12 +633,12 @@ manual_folding_header_button :: proc(app: ^App, ui: ^alicorn.UI, document: bridg
 	icon: alicorn.Icon_ID = .Chevron_Right if collapsed else .Chevron_Down
 	if gui.icon_button(ui, label, icon,
 		key=fmt.tprintf("manual-fold-gutter-%d-%d-%d", document.instance_id, document.editor_revision, fold.start_byte),
-		style=alicorn.layout_style(width=12, height=22)) {
+		style=gui.layout_style(width=12, height=22)) {
 		_ = frame_deferred_action_schedule(app, .Toggle_Manual_Fold,
 			document_id=document.id, editor_revision=document.editor_revision,
 			source_instance_id=document.instance_id, source_start=fold.start_byte)
 	}
-	if collapsed { _ = alicorn.tooltip(ui, label) }
+	if collapsed { _ = gui.tooltip(ui, label) }
 	return collapsed
 }
 

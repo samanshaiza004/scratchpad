@@ -162,7 +162,7 @@ scratchpad_editor_font_destroy :: proc(app: ^App) {
 	delete(app.editor_font_italic_data, context.allocator)
 	delete(app.editor_font_pending_family, context.allocator)
 	delete(app.editor_font_catalog_error, context.allocator)
-	find_set_message(&app.editor_font_picker_query, "")
+	scratchpad_text_set(&app.editor_font_picker_query, "")
 	system_fonts_destroy(&app.editor_font_catalog, context.allocator)
 	app.editor_font_family = ""
 	app.editor_font_data = nil

@@ -106,11 +106,11 @@ test_pointer_selection_autoscroll_step_is_bounded_and_monotonic :: proc(t: ^test
 Pointer_Autoscroll_Test_Scheduler :: struct {
 	schedule_count: int,
 	cancel_count: int,
-	last_class: host.Scheduled_Wake_Class,
+	last_class: alicorn.Scheduled_Wake_Class,
 	last_delay_ns: u64,
 }
 
-pointer_autoscroll_test_schedule :: proc(data: rawptr, class: host.Scheduled_Wake_Class, delay_ns: u64) -> bool {
+pointer_autoscroll_test_schedule :: proc(data: rawptr, class: alicorn.Scheduled_Wake_Class, delay_ns: u64) -> bool {
 	scheduler := cast(^Pointer_Autoscroll_Test_Scheduler)data
 	if scheduler == nil { return false }
 	scheduler.schedule_count += 1
@@ -119,7 +119,7 @@ pointer_autoscroll_test_schedule :: proc(data: rawptr, class: host.Scheduled_Wak
 	return true
 }
 
-pointer_autoscroll_test_cancel :: proc(data: rawptr, class: host.Scheduled_Wake_Class) -> bool {
+pointer_autoscroll_test_cancel :: proc(data: rawptr, class: alicorn.Scheduled_Wake_Class) -> bool {
 	scheduler := cast(^Pointer_Autoscroll_Test_Scheduler)data
 	if scheduler == nil { return false }
 	scheduler.cancel_count += 1
@@ -259,7 +259,7 @@ test_editor_pointer_autoscrolls_both_axes_and_repeats_for_stationary_drag :: pro
 	first_y, first_x := owner_after_move.scroll_offset_y, owner_after_move.scroll_offset_x
 	// No further pointer motion is dispatched. The one-shot wake must continue
 	// scrolling from the retained pointer coordinates and arm the next step.
-	application_scheduled_wake(rawptr(&app), &rt, .Frequent)
+	application_scheduled_wake(&app, &rt, .Frequent)
 	owner_after_wake_node := rt.nodes[app.editor_scroll_owner]
 	owner_after_wake := owner_after_wake_node^
 	testing.expect(t, owner_after_wake.scroll_offset_y > first_y && owner_after_wake.scroll_offset_x > first_x,

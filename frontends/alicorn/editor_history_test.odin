@@ -7,6 +7,7 @@ import "core:sync"
 import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
@@ -239,7 +240,7 @@ test_undo_waits_for_pending_optimistic_edit_and_restores_selection :: proc(t: ^t
 	_, undo_state_before, undo_action_found := alicorn.action_lookup(&rt, action_id_for(ACTION_EDIT_UNDO))
 	testing.expect(t, undo_action_found && !undo_state_before.enabled && !app.edit_items[0].state.enabled,
 		"Undo should initially follow the backend's empty history state")
-	editor_text_input(rawptr(&app), &rt, app.editor_scroll_owner, host.Application_Text_Input_Event{kind=.Commit, text="X"})
+	editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="X"})
 	testing.expect(t, len(app.editor_edits) == 1 && string(view.optimistic_window.source) == "aXbc\n",
 		"typing should immediately create one optimistic edit while the worker waits at its gate")
 	_, undo_state_pending, undo_action_pending_found := alicorn.action_lookup(&rt, action_id_for(ACTION_EDIT_UNDO))
@@ -252,7 +253,7 @@ test_undo_waits_for_pending_optimistic_edit_and_restores_selection :: proc(t: ^t
 	sync.sema_post(&gate)
 	for _ in 0..<120 {
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 		if len(app.editor_edits) == 0 && len(app.deferred_actions) == 0 { break }
 	}
 	testing.expect(t, len(app.editor_edits) == 0 && len(app.deferred_actions) == 0,
@@ -489,7 +490,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	other_document_id_for_navigation := app.backend.state.documents[1].id
 	testing.expect(t, alicorn.focus(&rt, app.editor_scroll_owner),
 		"the editor owner should accept focus before testing document shortcuts")
-	testing.expect(t, application_key(rawptr(&app), &rt, .Tab_Next),
+	testing.expect(t, application_key(&app, &rt, .Tab_Next),
 		"Tab_Next should activate the next workbench view")
 	_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
 	_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
@@ -497,7 +498,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		"the next document should become active after its workbench frame transition")
 	testing.expect(t, alicorn.focused_node(&rt) == app.editor_scroll_owner,
 		"switching documents with the editor focused should keep focus in the editor")
-	testing.expect(t, application_key(rawptr(&app), &rt, .Tab_Previous),
+	testing.expect(t, application_key(&app, &rt, .Tab_Previous),
 		"Tab_Previous should activate the prior workbench view")
 	_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
 	_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
@@ -509,7 +510,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	testing.expect(t, tree_focus_owner != 0 && alicorn.focus(&rt, tree_focus_owner),
 		"the workspace tree should accept focus before checking non-editor tab cycling")
 	if tree_focus_owner != 0 {
-		testing.expect(t, application_key(rawptr(&app), &rt, .Tab_Next),
+		testing.expect(t, application_key(&app, &rt, .Tab_Next),
 			"Tab_Next should activate the next workbench view from the workspace tree")
 		_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
 		_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
@@ -519,7 +520,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 			fmt.tprintf("tab cycling from the workspace tree should not steal focus into the editor (focused=%d tree=%d editor=%d pending_view=%d editor_pending=%v)",
 				alicorn.focused_node(&rt), app.tree_scroll_owner, app.editor_scroll_owner,
 				u64(app.workbench_pending_view_focus_id), app.editor_focus_pending))
-		testing.expect(t, application_key(rawptr(&app), &rt, .Tab_Previous),
+		testing.expect(t, application_key(&app, &rt, .Tab_Previous),
 			"Tab_Previous should activate the prior workbench view from the workspace tree")
 		_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
 		_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
@@ -538,10 +539,10 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	commits := [7]string{"x", "a", "b", "c", "d", "e", "f"}
 	for text in commits {
 		editor_text_input(
-			rawptr(&app),
+			&app,
 			&rt,
 			app.editor_scroll_owner,
-			host.Application_Text_Input_Event{kind=.Commit, text=text},
+			alicorn.Hosted_Text_Input_Event{kind=.Commit, text=text},
 		)
 	}
 	// Replace a directional selection, then join lines with Backspace and
@@ -550,45 +551,45 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	view.selection_anchor = 9
 	view.caret_byte = 16
 	editor_text_input(
-		rawptr(&app),
+		&app,
 		&rt,
 		app.editor_scroll_owner,
-		host.Application_Text_Input_Event{kind=.Commit, text="X"},
+		alicorn.Hosted_Text_Input_Event{kind=.Commit, text="X"},
 	)
 	second_line, second_found := editor_window_line(&view.optimistic_window, 1)
 	testing.expect(t, second_found, "optimistic multi-line source should retain the second logical line")
 	if second_found {
 		view.selection_anchor = second_line.source_start
 		view.caret_byte = second_line.source_start
-		_ = editor_text_key(rawptr(&app), &rt, app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Backspace})
+		_ = editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Backspace})
 	}
 	joined_line, joined_found := editor_window_line(&view.optimistic_window, 0)
 	testing.expect(t, joined_found, "Backspace at line start should leave the joined line available")
 	if joined_found {
 		view.selection_anchor = joined_line.source_end
 		view.caret_byte = joined_line.source_end
-		_ = editor_text_key(rawptr(&app), &rt, app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Delete})
+		_ = editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Delete})
 	}
 	fourth_line, fourth_found := editor_window_line(&view.optimistic_window, 1)
 	testing.expect(t, fourth_found, "the trailing indented line should remain addressable after cross-line joins")
 	if fourth_found {
 		view.selection_anchor = fourth_line.source_start+2
 		view.caret_byte = fourth_line.source_start+2
-		first_enter_handled := application_key(rawptr(&app), &rt, .Return)
-		second_enter_handled := application_key(rawptr(&app), &rt, .Return)
+		first_enter_handled := application_key(&app, &rt, .Return)
+		second_enter_handled := application_key(&app, &rt, .Return)
 		testing.expect(t, first_enter_handled && second_enter_handled,
 			"the focused editor viewport should consume both Enter keys")
-		tab_handled := editor_text_key(rawptr(&app), &rt, app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Tab})
+		tab_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab})
 		testing.expect(t, tab_handled && strings.has_suffix(string(view.optimistic_window.source), "      fourth"),
 			"Tab should insert one four-space indentation unit immediately without yielding editor focus")
-		shift_tab_handled := editor_text_key(rawptr(&app), &rt, app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Tab, shift=true})
+		shift_tab_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab, shift=true})
 		testing.expect(t, shift_tab_handled && strings.has_suffix(string(view.optimistic_window.source), "  fourth"),
 			"Shift+Tab should remove one indentation unit from the current line through the same replacement lane")
 		editor_text_input(
-			rawptr(&app),
+			&app,
 			&rt,
 			app.editor_scroll_owner,
-			host.Application_Text_Input_Event{kind=.Commit, text="X"},
+			alicorn.Hosted_Text_Input_Event{kind=.Commit, text="X"},
 		)
 	}
 	expected_optimistic := "hello worXldsecondthird\r\n  \r\n  \r\n  Xfourth"
@@ -651,7 +652,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	for _ in 0..<120 {
 		if len(app.editor_edits) == 0 { break }
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 	}
 	testing.expect(t, len(app.editor_edits) == 0 && len(app.deferred_actions) == 0 && view.optimistic_pending_edits == 0,
 		"all delayed edits should be acknowledged serially and then drain the deferred tab selection")
@@ -695,10 +696,10 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	stale_chain_commits := [4]string{"a", "b", "c", "d"}
 	for text in stale_chain_commits {
 		editor_text_input(
-			rawptr(&app),
+			&app,
 			&rt,
 			app.editor_scroll_owner,
-			host.Application_Text_Input_Event{kind=.Commit, text=text},
+			alicorn.Hosted_Text_Input_Event{kind=.Commit, text=text},
 		)
 	}
 	testing.expect(t, len(app.editor_edits) == 4 &&
@@ -708,7 +709,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	for _ in 0..<120 {
 		if len(app.editor_edits) == 3 && view.authoritative_revision == stale_base_revision+1 { break }
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 	}
 	testing.expect(t, len(app.editor_edits) == 3 && view.authoritative_revision == stale_base_revision+1,
 		"the first edit should be accepted and the dependent second edit should be the sole in-flight request")
@@ -754,7 +755,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	for _ in 0..<120 {
 		if len(app.editor_edits) == 0 { break }
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 	}
 	testing.expect(t, len(app.editor_edits) == 0 && view.optimistic_pending_edits == 0 &&
 		!view.optimistic_window_ready && view.position_reconcile_pending,
@@ -775,7 +776,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		   app.editor_window.document_id == typing_document_id &&
 		   app.editor_window.editor_revision == current_document.editor_revision { break }
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 	}
 	recovered_document, recovered_found := find_document(&app.backend.state, typing_document_id)
 	testing.expect(t, recovered_found, "the authoritative source document should survive stale recovery")
@@ -803,10 +804,10 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	// The recovered editor remains usable: a new local edit should be accepted
 	// against the new authoritative revision and converge normally.
 	editor_text_input(
-		rawptr(&app),
+		&app,
 		&rt,
 		app.editor_scroll_owner,
-		host.Application_Text_Input_Event{kind=.Commit, text="z"},
+		alicorn.Hosted_Text_Input_Event{kind=.Commit, text="z"},
 	)
 	testing.expect(t, len(app.editor_edits) == 1 &&
 		string(view.optimistic_window.source) == fmt.tprintf("%sz", recovered_expected),
@@ -815,7 +816,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	for _ in 0..<120 {
 		if len(app.editor_edits) == 0 { break }
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		application_wake(rawptr(&app), &rt)
+		application_wake(&app, gui.Application_Context(&rt))
 	}
 	final_document, final_found := find_document(&app.backend.state, typing_document_id)
 	canonical_final := bridge.backend_command(

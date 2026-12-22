@@ -395,7 +395,7 @@ test_semantic_zoom_distant_source_rows_and_fold_expansion_stay_in_place :: proc(
 	testing.expect(t, view.zoom.depth == 3 && semantic_zoom_test_hidden(view, fold.start_byte) &&
 		view.caret_byte == fold.start_byte && view.selection_anchor == fold.start_byte,
 		"collapsing a region under the caret returns focus to its disclosure boundary without changing global detail")
-	if editor_text_key(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Down}) {
+	if editor_text_key(&f.app, &f.rt, f.app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down}) {
 		semantic_zoom_test_settle(&f)
 		_, line_number, line_found := semantic_zoom_test_line_at_source(view, view.caret_byte)
 		testing.expect(t, line_found && view.zoom.depth == 3 && !semantic_zoom_rows_hidden(&view.zoom.rows, int(line_number)),
@@ -428,14 +428,14 @@ test_semantic_zoom_keyboard_navigation_and_word_selection_stay_at_current_depth 
 	word_end := word+u64(len("Section0"))
 	view.selection_anchor, view.caret_byte = word, word_end
 	view.anchor_affinity, view.caret_affinity = .Leading, .Trailing
-	right_collapse := editor_text_key(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner,
-		host.Application_Text_Key_Event{key=.Right})
+	right_collapse := editor_text_key(&f.app, &f.rt, f.app.editor_scroll_owner,
+		alicorn.Application_Text_Key_Event{key=.Right})
 	testing.expect(t, right_collapse && view.selection_anchor == word_end && view.caret_byte == word_end,
 		"Right collapses a forward selection to its right edge even when the caret is already there")
 	view.selection_anchor, view.caret_byte = word_end, word
 	view.anchor_affinity, view.caret_affinity = .Trailing, .Leading
-	left_collapse := editor_text_key(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner,
-		host.Application_Text_Key_Event{key=.Left})
+	left_collapse := editor_text_key(&f.app, &f.rt, f.app.editor_scroll_owner,
+		alicorn.Application_Text_Key_Event{key=.Left})
 	testing.expect(t, left_collapse && view.selection_anchor == word && view.caret_byte == word,
 		"Left collapses a reverse selection to its left edge even when the caret is already there")
 
@@ -483,7 +483,7 @@ test_semantic_zoom_keyboard_navigation_and_word_selection_stay_at_current_depth 
 			found_next = true
 			break
 		}
-		handled := editor_text_key(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Down})
+		handled := editor_text_key(&f.app, &f.rt, f.app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down})
 		if !handled { break }
 		semantic_zoom_test_settle(&f)
 		text, logical_line, line_found = semantic_zoom_test_line_at_source(view, view.caret_byte)
@@ -495,7 +495,7 @@ test_semantic_zoom_keyboard_navigation_and_word_selection_stay_at_current_depth 
 	document, found := find_document(&f.app.backend.state, f.document_id)
 	testing.expect(t, found && semantic_zoom_plan_matches(view, document) && view.zoom.plan.depth == 3,
 		"caret navigation reuses the same revision-matched semantic plan")
-	if editor_text_key(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner, host.Application_Text_Key_Event{key=.Up}) {
+	if editor_text_key(&f.app, &f.rt, f.app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Up}) {
 		semantic_zoom_test_settle(&f)
 		testing.expect(t, view.zoom.depth == 3, "Up also preserves the semantic detail level")
 	} else {
@@ -559,7 +559,7 @@ test_semantic_zoom_copy_uses_distant_revision_matched_window_and_refuses_hidden_
 	if zoom_window == nil { return }
 
 	clipboard := Editor_Test_Clipboard{write_ok=true}
-	f.app.services.clipboard = host.Clipboard_Service{
+	f.app.services.clipboard_text = host.Clipboard_Service{
 		data=rawptr(&clipboard),
 		set_text=editor_test_clipboard_set_text,
 	}
@@ -612,8 +612,8 @@ test_semantic_zoom_reveals_original_bytes_before_input_and_refuses_unfinished_in
 	start := u64(strings.index(source, "detail 12/3"))
 	end := start+u64(len("detail 12/3"))
 	view.selection_anchor, view.caret_byte = end, start
-	editor_text_input(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner,
-		host.Application_Text_Input_Event{kind=.Preedit, text="日本", selection_end_byte=6})
+	editor_text_input(&f.app, &f.rt, f.app.editor_scroll_owner,
+		alicorn.Hosted_Text_Input_Event{kind=.Preedit, text="日本", selection_end_byte=6})
 	testing.expect(t, view.preedit_active && !semantic_zoom_set_depth(&f.app, &f.rt, 2, start) && view.zoom.depth == 0 &&
 		string(view.preedit_text) == "日本" && view.selection_anchor == end && view.caret_byte == start,
 		"zoom must refuse an active composition without losing its text or original selection")
@@ -638,8 +638,8 @@ test_semantic_zoom_reveals_original_bytes_before_input_and_refuses_unfinished_in
 	}
 	defer { for _ in 0..<4 { sync.sema_post(&gate) }; _ = bridge.editor_edit_lane_stop(&f.app.editor_edit_lane) }
 	replacement := "changed 日本"
-	editor_text_input(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner,
-		host.Application_Text_Input_Event{kind=.Commit, text=replacement})
+	editor_text_input(&f.app, &f.rt, f.app.editor_scroll_owner,
+		alicorn.Hosted_Text_Input_Event{kind=.Commit, text=replacement})
 	testing.expect(t, view.zoom.depth == 0 && len(f.app.editor_edits) == 1 &&
 		view.caret_byte == start+u64(len(replacement)) && view.selection_anchor == view.caret_byte,
 		"typing into a folded selection must reveal source and replace its original byte range")
@@ -663,7 +663,7 @@ test_semantic_zoom_reveals_original_bytes_before_input_and_refuses_unfinished_in
 
 semantic_zoom_test_wheel :: proc(f: ^Semantic_Zoom_Test_Editor, delta: f32, modifiers: alicorn.Input_Modifiers, target: alicorn.Node_ID = 0) -> bool {
 	owner := target if target != 0 else f.app.editor_scroll_owner
-	return semantic_zoom_scroll_capture(rawptr(&f.app), &f.rt,
+	return semantic_zoom_scroll_capture(&f.app, &f.rt,
 		alicorn.Scroll_Event{delta_y=delta, x=-10, y=-10, modifiers=modifiers}, owner)
 }
 
@@ -696,7 +696,7 @@ test_semantic_zoom_wheel_scope_modifiers_fractional_steps_and_inertia :: proc(t:
 		expected, _, hit := editor_source_at_pointer(&f.app, &f.rt, x, y)
 		if !hit { continue }
 		caret := view.caret_byte
-		captured := semantic_zoom_scroll_capture(rawptr(&f.app), &f.rt,
+		captured := semantic_zoom_scroll_capture(&f.app, &f.rt,
 			alicorn.Scroll_Event{delta_y=-1, x=x, y=y, modifiers=primary}, f.app.editor_scroll_owner)
 		testing.expect(t, captured && expected != caret && view.zoom.depth == 1 && view.zoom.anchor_byte == expected && view.caret_byte == caret,
 			"wheel zoom must anchor the byte under the pointer while preserving the separate source caret")
@@ -738,7 +738,7 @@ test_semantic_zoom_wheel_scope_modifiers_fractional_steps_and_inertia :: proc(t:
 		"resuming modifiers in a latched zoom gesture must start a fresh fractional step")
 	testing.expect(t, semantic_zoom_test_wheel(&f, 1, primary) && view.zoom.depth == 1,
 		"the opposite wheel direction must restore more source detail")
-	testing.expect(t, !semantic_zoom_scroll_capture(rawptr(&f.app), &f.rt,
+	testing.expect(t, !semantic_zoom_scroll_capture(&f.app, &f.rt,
 		alicorn.Scroll_Event{delta_x=2, modifiers=primary}, f.app.editor_scroll_owner),
 		"horizontal-only wheel input must remain available to source scrolling")
 	f.app.semantic_zoom_wheel = .Primary_Shift
@@ -825,8 +825,8 @@ test_semantic_zoom_save_preserves_detail_and_undo_redo_restore_source_history ::
 		testing.expect(t, false, "history fixture needs the real frontend edit worker"); return
 	}
 	replacement := "saved change 日本"
-	editor_text_input(rawptr(&f.app), &f.rt, f.app.editor_scroll_owner,
-		host.Application_Text_Input_Event{kind=.Commit, text=replacement})
+	editor_text_input(&f.app, &f.rt, f.app.editor_scroll_owner,
+		alicorn.Hosted_Text_Input_Event{kind=.Commit, text=replacement})
 	if !editor_flush_pending_edits(&f.app) { testing.expect(t, false, "the frontend edit must be acknowledged before saving"); return }
 	expected := fmt.tprintf("%s%s%s", source[:int(start)], replacement, source[int(end):])
 	after_caret := start+u64(len(replacement))
@@ -840,7 +840,7 @@ test_semantic_zoom_save_preserves_detail_and_undo_redo_restore_source_history ::
 	anchor_before := view.zoom.anchor_byte
 	scroll_before := alicorn.scroll_region_state(&f.rt, f.app.editor_scroll_owner)
 	testing.expect(t, action_enabled(&f.app.backend.state, ACTION_FILE_SAVE), "the dirty document must expose its real Save action")
-	application_menu_command(rawptr(&f.app), &f.rt, action_id_for(ACTION_FILE_SAVE))
+	application_menu_command(&f.app, &f.rt, action_id_for(ACTION_FILE_SAVE))
 	semantic_zoom_test_settle(&f)
 	testing.expect(t, f.app.error_message == "" && f.app.backend.state.active == f.document_id &&
 		view.zoom.depth == 2 && semantic_zoom_active(view) && view.zoom.anchor_byte == anchor_before &&
@@ -856,7 +856,7 @@ test_semantic_zoom_save_preserves_detail_and_undo_redo_restore_source_history ::
 	if !semantic_zoom_set_depth(&f.app, &f.rt, 3, start) { testing.expect(t, false); return }
 	semantic_zoom_test_settle(&f)
 	testing.expect(t, action_enabled(&f.app.backend.state, ACTION_EDIT_UNDO), "the real source edit must remain undoable while zoomed")
-	application_menu_command(rawptr(&f.app), &f.rt, action_id_for(ACTION_EDIT_UNDO))
+	application_menu_command(&f.app, &f.rt, action_id_for(ACTION_EDIT_UNDO))
 	testing.expect(t, f.app.backend.state.active == f.document_id && view.zoom.depth == 0 &&
 		view.selection_anchor == end && view.caret_byte == start &&
 		!action_enabled(&f.app.backend.state, ACTION_EDIT_UNDO) && action_enabled(&f.app.backend.state, ACTION_EDIT_REDO),
@@ -868,7 +868,7 @@ test_semantic_zoom_save_preserves_detail_and_undo_redo_restore_source_history ::
 	if !semantic_zoom_set_depth(&f.app, &f.rt, 1, start) { testing.expect(t, false); return }
 	semantic_zoom_test_settle(&f)
 	testing.expect(t, semantic_zoom_active(view), "Redo must also start from a real reduced source view")
-	application_menu_command(rawptr(&f.app), &f.rt, action_id_for(ACTION_EDIT_REDO))
+	application_menu_command(&f.app, &f.rt, action_id_for(ACTION_EDIT_REDO))
 	testing.expect(t, f.app.backend.state.active == f.document_id && view.zoom.depth == 0 &&
 		view.selection_anchor == after_caret && view.caret_byte == after_caret &&
 		action_enabled(&f.app.backend.state, ACTION_EDIT_UNDO) && !action_enabled(&f.app.backend.state, ACTION_EDIT_REDO),

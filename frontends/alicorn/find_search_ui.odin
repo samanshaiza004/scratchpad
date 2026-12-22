@@ -5,7 +5,6 @@ import "core:os"
 import "core:strings"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 FIND_QUERY_KEY :: "scratchpad-find-query"
@@ -76,19 +75,17 @@ find_text_history_destroy :: proc(history: ^Find_Text_Edit_History) {
 
 // The Find query has one application-owned allocator for its lifetime. The
 // retained field borrows the buffer only while describing this control.
-find_query_build :: proc(app: ^App, ui: ^alicorn.UI, rt: ^alicorn.Runtime) -> alicorn.Text_Field_Response {
+find_query_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) -> alicorn.Text_Field_Response {
 	if !app.find_query.initialized {
-		buffer, ok := alicorn.text_field_buffer_init("", context.allocator)
-		if !ok {
+		if !scratchpad_text_set(&app.find_query, "") {
 			find_set_message(&app.find_error, "Could not initialize the Find query.")
 			return {}
 		}
-		app.find_query = buffer
 	}
 	find_text_history_initialize(&app.find_query_edit_history, app.find_query.text)
 	response := gui.text_field(
-		ui, "Find", &app.find_query, key=alicorn.key_string(FIND_QUERY_KEY),
-		style=alicorn.layout_style(.Row, grow=1, height=36),
+		ui, "Find", &app.find_query, key=gui.key_string(FIND_QUERY_KEY),
+		style=gui.layout_style(.Row, grow=1, height=36),
 		text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
 	)
 	app.find_query_node = response.node
@@ -163,7 +160,7 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 				return true
 			}
 		}
-		if app.services.clipboard.set_text == nil || !host.ClipboardSetText(app.services.clipboard, selected) {
+		if app.services.clipboard_text.set_text == nil || !alicorn.ClipboardSetText(app.services.clipboard_text, selected) {
 			set_error(app, "Could not copy selected text to the system clipboard.")
 			alicorn.invalidate_root(rt, "Scratchpad text field clipboard write failed")
 			if action_id == ACTION_EDIT_CUT {
@@ -179,8 +176,8 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 			// The app-owned string is synchronized at the next description.
 		}
 	case ACTION_EDIT_PASTE:
-		if app == nil || app.services.clipboard.get_text == nil { return true }
-		text, clipboard_ok := host.ClipboardGetText(app.services.clipboard, allocator=context.allocator)
+		if app == nil || app.services.clipboard_text.get_text == nil { return true }
+		text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
 		if !clipboard_ok {
 			set_error(app, "Could not read text from the system clipboard.")
 			alicorn.invalidate_root(rt, "Scratchpad text field clipboard read failed")
@@ -211,10 +208,7 @@ find_text_field_replace_value :: proc(app: ^App, rt: ^alicorn.Runtime, node_id: 
 	if is_query {
 		if !alicorn.text_field_buffer_set(&app.find_query, value) { return false }
 	} else {
-		copy, err := strings.clone(value, context.allocator)
-		if err != nil { return false }
-		if len(app.find_replace_text) > 0 { delete(app.find_replace_text, context.allocator) }
-		app.find_replace_text = copy
+		if !scratchpad_text_set(&app.find_replace_text, value) { return false }
 	}
 	_ = alicorn.set_text_selection(rt, node_id, 0, len(current))
 	change := alicorn.process_text_input(rt, node_id, value)
@@ -299,7 +293,7 @@ find_sync_focused_edit_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			// current selection/history and safely consume no-op commands.
 			item.state = alicorn.Action_State{enabled=!interaction.composition_active}
 		case ACTION_EDIT_PASTE:
-			item.state = alicorn.Action_State{enabled=!interaction.composition_active && app.services.clipboard.get_text != nil}
+			item.state = alicorn.Action_State{enabled=!interaction.composition_active && app.services.clipboard_text.get_text != nil}
 		}
 		_ = alicorn.action_update(rt,
 			alicorn.Action_Descriptor{id=item.command, name=string_for_action_id(item.command), label=item.label},
@@ -312,24 +306,41 @@ workspace_search_match_clear_all :: proc(app: ^App) {
 	for &view in app.editor_views { workspace_search_match_clear(&view) }
 }
 
-find_capture_text_field :: proc(rt: ^alicorn.Runtime, node_id: alicorn.Node_ID, value: ^string) -> bool {
-	if rt == nil || value == nil || node_id == 0 { return false }
-	node, found := alicorn.node_info(rt, node_id)
-	text, value_found := alicorn.text_field_value(rt, node_id)
-	if !found || !value_found || !node.active || text == value^ { return false }
-	copy, err := strings.clone(text, context.allocator)
-	if err != nil { return false }
-	if len(value^) > 0 { delete(value^, context.allocator) }
-	value^ = copy
-	return true
-}
-
 find_initial_previous_match :: proc(matches: []bridge.Current_Match, source_cursor: u64) -> int {
 	for index := len(matches)-1; index >= 0; index -= 1 {
 		match := matches[index]
 		if match.start >= 0 && u64(match.start) < source_cursor { return index }
 	}
 	return len(matches)-1 if len(matches) > 0 else -1
+}
+
+// scratchpad_text_set replaces the value of an app-owned field, creating its
+// buffer the first time. gui.text_buffer_destroy releases it.
+scratchpad_text_set :: proc(buffer: ^gui.Text_Buffer, value: string) -> bool {
+	if buffer == nil { return false }
+	if buffer.initialized { return gui.text_buffer_set(buffer, value) }
+	created, ok := gui.text_buffer(value)
+	if ok { buffer^ = created }
+	return ok
+}
+
+// scratchpad_text_field describes one app-owned field whose surroundings
+// already say what it is, so label is only its accessible name. Committed input
+// is adopted here, after anything described earlier in this description read
+// the value, so a change asks for a corrective description.
+scratchpad_text_field :: proc(
+	ui: ^gui.UI,
+	rt: ^alicorn.Runtime,
+	label: string,
+	buffer: ^gui.Text_Buffer,
+	key: gui.UI_Key,
+	style: alicorn.Layout_Style,
+	text_style: alicorn.Text_Style = alicorn.DEFAULT_TEXT_STYLE,
+) -> gui.Text_Field_Response {
+	if !buffer.initialized { _ = scratchpad_text_set(buffer, "") }
+	response := gui.text_field(ui, label, buffer, key=key, style=style, text_style=text_style, label_visible=false)
+	if response.changed { alicorn.invalidate_root(rt, "Scratchpad adopted committed field input") }
+	return response
 }
 
 find_set_message :: proc(value: ^string, message: string) {
@@ -410,7 +421,7 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		alicorn.invalidate_root(rt, "Scratchpad Find replacement refused during IME composition")
 		return true
 	}
-	if len(app.find_replace_text) > int(bridge.MAX_EDIT_BYTES) {
+	if len(app.find_replace_text.text) > int(bridge.MAX_EDIT_BYTES) {
 		find_set_message(&app.find_replace_message, "Replacement exceeds the 128 KiB per-edit limit.")
 		alicorn.invalidate_root(rt, "Scratchpad Find replacement exceeded the edit limit")
 		return true
@@ -438,7 +449,7 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		alicorn.invalidate_root(rt, "Scratchpad refused invalid Find source coordinates")
 		return true
 	}
-	replacement, replacement_ok := string_bytes_to_wire(app.find_replace_text)
+	replacement, replacement_ok := string_bytes_to_wire(app.find_replace_text.text)
 	if !replacement_ok {
 		find_set_message(&app.find_replace_message, "Could not prepare replacement text.")
 		return true
@@ -501,7 +512,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		find_set_message(&app.find_replace_message, "Enter a Find query first.")
 		return true
 	}
-	if len(app.find_replace_text) > int(bridge.MAX_EDIT_BYTES) {
+	if len(app.find_replace_text.text) > int(bridge.MAX_EDIT_BYTES) {
 		find_set_message(&app.find_replace_message, "Replacement exceeds the 128 KiB per-edit limit.")
 		alicorn.invalidate_root(rt, "Scratchpad Replace All replacement exceeded the edit limit")
 		return true
@@ -519,7 +530,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		alicorn.invalidate_root(rt, "Scratchpad Replace All waited for current authoritative Find results")
 		return true
 	}
-	replacement, replacement_ok := string_bytes_to_wire(app.find_replace_text)
+	replacement, replacement_ok := string_bytes_to_wire(app.find_replace_text.text)
 	if !replacement_ok {
 		find_set_message(&app.find_replace_message, "Could not prepare replacement text.")
 		return true
@@ -833,7 +844,7 @@ workspace_search_close_tab :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	app.workspace_search_query_node = 0
 	app.workspace_search_focus_pending = false
 	app.workspace_search_selected = -1
-	find_set_message(&app.workspace_search_query, "")
+	scratchpad_text_set(&app.workspace_search_query, "")
 	find_set_message(&app.workspace_search_started_query, "")
 	find_set_message(&app.workspace_search_started_root, "")
 	find_set_message(&app.workspace_search_error, "")
@@ -1622,12 +1633,12 @@ workspace_search_start_query :: proc(app: ^App, rt: ^alicorn.Runtime, force := f
 	if app == nil || !app.backend.started { return }
 	root := app.backend.state.workspace_root
 	if !app.backend.state.has_workspace { return }
-	query_changed := app.workspace_search_started_query != app.workspace_search_query || app.workspace_search_started_root != root
+	query_changed := app.workspace_search_started_query != app.workspace_search_query.text || app.workspace_search_started_root != root
 	if app.workspace_search_edit_active && (force || query_changed) {
 		if !workspace_search_edit_finish(app, rt, refresh=false, preserve_selection=!query_changed) { return }
 	}
 	if query_changed { workspace_search_restore_selection_clear(app) }
-	if !force && app.workspace_search_started_query == app.workspace_search_query &&
+	if !force && app.workspace_search_started_query == app.workspace_search_query.text &&
 	   app.workspace_search_started_root == root { return }
 	workspace_search_match_clear_all(app)
 	old_generation := app.workspace_search_view.generation
@@ -1638,9 +1649,9 @@ workspace_search_start_query :: proc(app: ^App, rt: ^alicorn.Runtime, force := f
 	workspace_search_view_begin(&app.workspace_search_view, next_generation)
 	app.workspace_search_selected = -1
 	find_set_message(&app.workspace_search_error, "")
-	find_set_message(&app.workspace_search_started_query, app.workspace_search_query)
+	find_set_message(&app.workspace_search_started_query, app.workspace_search_query.text)
 	find_set_message(&app.workspace_search_started_root, root)
-	if len(app.workspace_search_query) > bridge.MAX_WORKSPACE_SEARCH_QUERY_BYTES {
+	if len(app.workspace_search_query.text) > bridge.MAX_WORKSPACE_SEARCH_QUERY_BYTES {
 		if old_generation > 0 {
 			cancel := bridge.backend_command(&app.backend, "workspace_search_cancel", search_generation=old_generation)
 			bridge.backend_command_result_destroy(&cancel, context.allocator)
@@ -1652,7 +1663,7 @@ workspace_search_start_query :: proc(app: ^App, rt: ^alicorn.Runtime, force := f
 	response := bridge.backend_command(
 		&app.backend,
 		"workspace_search_start",
-		query=app.workspace_search_query,
+		query=app.workspace_search_query.text,
 		search_generation=next_generation,
 	)
 	if !response.ok {

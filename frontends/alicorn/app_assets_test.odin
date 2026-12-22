@@ -24,7 +24,7 @@ test_scratchpad_assets_use_public_font_and_image_apis_in_empty_editor :: proc(t:
     init_menus(&app)
     testing.expect(t, scratchpad_workbench_test_initialize(&app), "the empty editor fixture should initialize its workbench pane")
 
-    scratchpad_application_initialize(rawptr(&app), &rt)
+    scratchpad_application_initialize(&app, &rt)
     testing.expect(t, rt.text_engine.application_primary_font[.UI] &&
         rt.text_engine.application_italic_font[.UI] &&
         rt.text_engine.application_primary_font[.Monospace] &&

@@ -4,6 +4,7 @@ import "core:encoding/json"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 @(test)
@@ -59,9 +60,12 @@ test_workspace_mutation_autofocus_stem_selection_and_modal_traversal :: proc(t: 
 	alicorn.container_end(&ui)
 	alicorn.modal_overlay_end(&ui)
 	alicorn.end_frame(&ui)
+	name, named := gui.text_buffer("archive.tar.gz")
+	testing.expect(t, named)
+	defer gui.text_buffer_destroy(&name)
 	app := App{
 		workspace_mutation_kind=.Rename,
-		workspace_mutation_name="archive.tar.gz",
+		workspace_mutation_name=name,
 		workspace_mutation_name_node=field,
 		workspace_mutation_focus_pending=true,
 	}
