@@ -36,7 +36,7 @@ Tree_Row :: struct {
 build_workspace_tree :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if !app.backend.state.has_workspace {
 		app.tree_scroll_owner = 0
-		if gui.surface(ui, gui.layout_style(grow=1, padding=12), role=.Subtle_Surface, label="workspace-tree-empty") {
+		if gui.layout(ui, gui.layout_style(grow=1, padding=12), label="workspace-tree-empty", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, "Open a folder to browse files.")
 		}
 		return
@@ -44,7 +44,7 @@ build_workspace_tree :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	root_index := tree_directory_index(app, "")
 	if root_index < 0 {
 		app.tree_scroll_owner = 0
-		if gui.surface(ui, gui.layout_style(grow=1, padding=12), role=.Subtle_Surface, label="workspace-tree-loading") {
+		if gui.layout(ui, gui.layout_style(grow=1, padding=12), label="workspace-tree-loading", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, "Loading workspace…")
 		}
 		return

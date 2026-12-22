@@ -15,7 +15,7 @@ build_start_screen :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	card_max_height := min(640, max(viewport.h-40, 180))
 	recent_height := max(min(RECENT_WORKSPACE_START_LIST_HEIGHT, card_max_height-220), RECENT_WORKSPACE_ROW_HEIGHT)
 	if gui.column(ui, label="scratchpad-start-screen", grow=1, align=.Center, justify=.Center, padding=20, height=-1) {
-		if gui.surface(ui, gui.layout_style(.Column, width=card_width, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=card_max_height, padding=28, gap=14, clip=true), role=.Surface, label="scratchpad-start-content") {
+		if gui.layout(ui, gui.layout_style(.Column, width=card_width, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=card_max_height, padding=28, gap=14, clip=true), label="scratchpad-start-content", color=gui.style_color(ui, .Surface)) {
 			gui.text(ui, "Scratchpad")
 			gui.text(ui, "Files first. Your workspace, your way.")
 			if gui.row(ui, label="scratchpad-start-actions", height=42, gap=8, align=.Center) {

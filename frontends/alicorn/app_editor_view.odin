@@ -428,7 +428,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	if window_error == "" && view.source_request_generation == 0 { window_error = app.editor_window_error }
 	if window_error != "" { gui.text(ui, fmt.tprintf("Window: %s", window_error)) }
 	if document.status == "conflict" {
-		if gui.surface(ui, gui.layout_style(.Column, height=68, padding=7, gap=4), role=.Subtle_Surface, key=gui.key_string("document-conflict-actions"), label="document-conflict-actions") {
+		if gui.layout(ui, gui.layout_style(.Column, height=68, padding=7, gap=4), key=gui.key_string("document-conflict-actions"), label="document-conflict-actions", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, "This file changed on disk. Your edits are preserved. Reload discards them; Keep Mine overwrites the disk version.")
 			if gui.row(ui, label="document-conflict-buttons", height=30, gap=8, align=.Center) {
 				if gui.button(ui, "Reload from Disk", key="conflict-reload", width=140, height=28) {
@@ -808,7 +808,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 			markdown_row := editor_markdown_row_presentation(window, line, row_presentation_current)
 			row_background := editor_markdown_row_background(markdown_row)
 			editor_row_node: alicorn.Node_ID
-			if gui.surface(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true), fill=row_background, key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line") {
+			if gui.layout(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true), key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line", color=row_background) {
 				editor_row_node = gui.current_container(ui)
 				// The parent virtual list shifts the whole row for horizontal scroll.
 				// Counter-shift fixed chrome and wrapped prose; no-wrap text stays in
@@ -1101,7 +1101,7 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 		if document.view_kind == "image" && document.image_width > 0 && document.image_height > 0 {
 			label = fmt.tprintf("%d x %d pixels  |  %s  |  Read-only", document.image_width, document.image_height, document.image_format)
 		} else if document.view_kind == "image" { label = "Image preview unavailable | Read-only" }
-		if gui.surface(ui, gui.layout_style(.Row, height=32, padding=8, align=.Center), role=.Subtle_Surface, label="image-document-status-bar") {
+		if gui.layout(ui, gui.layout_style(.Row, height=32, padding=8, align=.Center), label="image-document-status-bar", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 		}
 		return

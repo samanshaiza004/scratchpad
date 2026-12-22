@@ -1054,7 +1054,7 @@ pinned_card_row_begin :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pinned_Range, 
 	card.paper, _ = gui.surface_begin(ui, gui.layout_style(.Row,height=height,clip=true),
 		role=gui.surface_role(scratchpad_editor_paper_surface_role()), label="Pinned source paper")
 	rail := gui.style_color(ui, .Accent) if pin.id==app.pinned.selected else gui.style_color(ui, .Border)
-	if gui.surface(ui, gui.layout_style(width=3,height=height), fill=rail, label="Pinned selection edge") {
+	if gui.layout(ui, gui.layout_style(width=3,height=height), label="Pinned selection edge", color=rail) {
 	}
 	card.content, _ = gui.layout_begin(ui, gui.layout_style(.Column,grow=1,height=height,clip=true), label="Pinned card content")
 	return
@@ -1062,7 +1062,7 @@ pinned_card_row_begin :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pinned_Range, 
 
 pinned_card_row_end :: proc(ui: ^gui.UI, card: Pinned_Card_Row, height: f32, last: bool) {
 	gui.layout_end(ui, card.content)
-	if gui.surface(ui, gui.layout_style(width=1,height=height), role=.Border, label="Pinned card edge") {
+	if gui.layout(ui, gui.layout_style(width=1,height=height), label="Pinned card edge", color=gui.style_color(ui, .Border)) {
 	}
 	gui.surface_end(ui, card.paper)
 	if last {
@@ -1078,7 +1078,7 @@ pinned_card_space :: proc(ui: ^gui.UI, height: f32, key: string="space", loc:=#c
 }
 
 pinned_card_rule :: proc(ui: ^gui.UI, loc:=#caller_location) {
-	if gui.surface(ui, gui.layout_style(height=1), role=.Border, label="Pinned card rule", loc=loc) {
+	if gui.layout(ui, gui.layout_style(height=1), label="Pinned card rule", loc=loc, color=gui.style_color(ui, .Border)) {
 	}
 }
 

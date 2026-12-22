@@ -228,7 +228,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 			style.gap, style.align = 8, .Center
 			if gui.layout(ui, label="settings-editor-font-size-controls", style=style) {
 				if gui.button(ui, "−", key="settings-editor-font-size-down", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, max(EDITOR_FONT_SIZE_MIN, size-1)) }
-				if gui.surface(ui, gui.layout_style(.Row, grow=1, height=size_control_height, padding=10*form.scale, align=.Center), role=.Subtle_Surface, label="settings-editor-font-size-display") {
+				if gui.layout(ui, gui.layout_style(.Row, grow=1, height=size_control_height, padding=10*form.scale, align=.Center), label="settings-editor-font-size-display", color=gui.style_color(ui, .Subtle_Surface)) {
 					gui.text(ui, fmt.tprintf("%.1f px", size), key="settings-editor-font-size-value", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 				}
 				if gui.button(ui, "+", key="settings-editor-font-size-up", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, min(EDITOR_FONT_SIZE_MAX, size+1)) }

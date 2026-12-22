@@ -95,7 +95,7 @@ workspace_search_editor_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runti
 		row_color := alicorn.NO_BACKGROUND_COLOR
 		if selected { row_color = editor_markdown_tint(gui.style_color(ui, .Selection), 0.14) }
 		else if diverged { row_color = editor_markdown_tint(gui.style_color(ui, .Accent_Hover), 0.10) }
-		if gui.surface(ui, gui.layout_style(.Row, height=WORKSPACE_SEARCH_ROW_HEIGHT, gap=10, align=.Center, clip=true), fill=row_color, key=gui.key_pair(app.workspace_search_view.generation, result.projection_key), label="workspace-search-result") {
+		if gui.layout(ui, gui.layout_style(.Row, height=WORKSPACE_SEARCH_ROW_HEIGHT, gap=10, align=.Center, clip=true), key=gui.key_pair(app.workspace_search_view.generation, result.projection_key), label="workspace-search-result", color=row_color) {
 			heading_node := gui.text(ui, fmt.tprintf("%d", result.line+1),
 				style=gui.layout_style(.Row, width=54, height=WORKSPACE_SEARCH_TEXT_HEIGHT, justify=.End),
 				font=.Monospace,

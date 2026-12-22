@@ -781,7 +781,7 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			text_color = gui.style_color(ui, .Danger)
 			marker = "−"
 		}
-		if gui.surface(ui, gui.layout_style(.Row, width=app.git_diff_content_width, height=21, align=.Center, clip=true), fill=background, key=gui.key_u64(u64(index+1)), label="git-diff-readable-line") {
+		if gui.layout(ui, gui.layout_style(.Row, width=app.git_diff_content_width, height=21, align=.Center, clip=true), key=gui.key_u64(u64(index+1)), label="git-diff-readable-line", color=background) {
 			old_text, new_text := "", ""
 			if line.old_line > 0 { old_text = fmt.tprintf("%d", line.old_line) }
 			if line.new_line > 0 { new_text = fmt.tprintf("%d", line.new_line) }

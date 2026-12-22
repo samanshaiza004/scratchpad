@@ -596,7 +596,7 @@ floating_window_render :: proc(
 		window.caption_actions[0].state.enabled = floating_window_document_dirty(app, document) && document.status != "conflict"
 		window.caption_actions[1].state.checked = window.always_on_top
 		when ODIN_OS != .Windows {
-			if gui.surface(ui, gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height=38, max_height=72, padding=6, gap=6, align=.Center, clip=true), role=.Surface, label="floating-document-toolbar") {
+			if gui.layout(ui, gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height=38, max_height=72, padding=6, gap=6, align=.Center, clip=true), label="floating-document-toolbar", color=gui.style_color(ui, .Surface)) {
 				gui.text(ui, title, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Wrap})
 				if gui.button(ui, "Save", key="floating-save", width=54, height=26, variant=.Toolbar) { floating_window_save(app, rt, window.document_id) }
 				if gui.button(ui, "On top", key="floating-topmost", width=68, height=26, state=alicorn.Button_State{selected=window.always_on_top}, variant=.Toolbar) { floating_window_toggle_topmost(window) }

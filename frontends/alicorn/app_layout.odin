@@ -211,7 +211,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 				scratchpad_document_titlebar_build(app, ui, rt, logical_width)
 			}
 
-			if gui.surface(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), role=.Surface, label="document-workbench") {
+			if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), label="document-workbench", color=gui.style_color(ui, .Surface)) {
 				if !workbench_group_split_has_multiple(app) {
 					when ODIN_OS != .Darwin && ODIN_OS != .Windows {
 					if gui.surface(ui, gui.layout_style(.Row, height=42, gap=2, padding=5, clip=true), role=.Subtle_Surface, key=gui.key_string("document-tabs"), label="document-tabs", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.65)) {
@@ -328,7 +328,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 		}
 		gui.split_end(ui, workspace_split)
 	} else {
-		if gui.surface(ui, gui.layout_style(.Column, grow=1, padding=24, gap=12), role=.Surface, label="backend-starting-card") {
+		if gui.layout(ui, gui.layout_style(.Column, grow=1, padding=24, gap=12), label="backend-starting-card", color=gui.style_color(ui, .Surface)) {
 			gui.text(ui, "Starting Scratchpad…")
 		}
 	}
@@ -542,7 +542,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 
 build_startup_notice :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || app.recovery_notice_dismissed || app.backend.state.startup_notice == "" { return }
-	if gui.surface(ui, gui.layout_style(.Column, height=72, padding=6, gap=4), role=.Subtle_Surface, label="scratchpad-startup-notice") {
+	if gui.layout(ui, gui.layout_style(.Column, height=72, padding=6, gap=4), label="scratchpad-startup-notice", color=gui.style_color(ui, .Subtle_Surface)) {
 		gui.text(ui, app.backend.state.startup_notice, style=gui.layout_style(.Row, height=42), text_style=alicorn.Text_Style{overflow=.Wrap})
 		if gui.button(ui, "Dismiss", key="scratchpad-startup-notice-dismiss", width=82, height=24) {
 			app.recovery_notice_dismissed = true
@@ -703,7 +703,7 @@ scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 	// This is in the first Split pane. Let cross-axis stretch use the
 	// resolved pane width so retained splitter drags resize the switcher
 	// without an application description or stale sidebar-width snapshot.
-	if gui.surface(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), fill=gui.style_color(ui, .Subtle_Surface), label="scratchpad-titlebar-sidebar-band") {
+	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-titlebar-sidebar-band", color=gui.style_color(ui, .Subtle_Surface)) {
 		header = gui.current_container(ui)
 		if header == 0 { return }
 		leading_width := f32(8)
@@ -745,7 +745,7 @@ scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.
 	if app == nil || ui == nil || rt == nil || app.window_chrome_metrics.header.h <= 0 { return }
 	metrics := app.window_chrome_metrics
 	header: alicorn.Node_ID
-	if gui.surface(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), role=.Subtle_Surface, label="scratchpad-content-titlebar") {
+	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar", color=gui.style_color(ui, .Subtle_Surface)) {
 		header = gui.current_container(ui)
 		visible_tabs := 0
 		if window := app_workbench_window(app); window != nil && len(window.groups) == 1 {
@@ -783,7 +783,7 @@ scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 	content_end_x = clamp(content_end_x, leading_width, window_width)
 	available_width := max(content_end_x-leading_width, 0)
 	header: alicorn.Node_ID
-	if gui.surface(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), role=.Subtle_Surface, label="scratchpad-content-titlebar") {
+	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar", color=gui.style_color(ui, .Subtle_Surface)) {
 		header = gui.current_container(ui)
 		app.window_chrome_header_node = header
 

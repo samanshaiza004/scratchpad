@@ -303,7 +303,7 @@ build_unsupported_file_view :: proc(app: ^App, ui: ^gui.UI, document: bridge.Sta
 	if app == nil || ui == nil { return }
 	reason := document.view_error if document.view_error != "" else "This file format isn't supported for preview."
 	if gui.column(ui, label="unsupported-file-view", height=-1, grow=1, align=.Center, justify=.Center) {
-		if gui.surface(ui, gui.layout_style(.Column, max_width=560, padding=18, gap=8), role=.Subtle_Surface, label="unsupported-file-message") {
+		if gui.layout(ui, gui.layout_style(.Column, max_width=560, padding=18, gap=8), label="unsupported-file-message", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, "Preview unavailable")
 			gui.text(ui, reason, text_style=alicorn.Text_Style{overflow=.Wrap})
 		}
