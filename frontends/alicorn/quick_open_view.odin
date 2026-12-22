@@ -52,6 +52,7 @@ quick_open_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	app.quick_open.query_node = scratchpad_text_field(ui, rt, "Find a file", &app.quick_open.query,
 		gui.key_string("scratchpad-quick-open-query"), gui.layout_style(.Row, height=scaled(rt, 40)),
 		SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+	_ = gui.initial_focus(ui, app.quick_open.query_node)
 	quick_open_results_view(app, ui, rt, results)
 	quick_open_footer(app, ui, rt, len(results))
 }

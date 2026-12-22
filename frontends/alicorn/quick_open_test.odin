@@ -134,7 +134,6 @@ quick_open_test_render :: proc(t: ^testing.T, app: ^App, rt: ^alicorn.Runtime) -
 	alicorn.container_end(&ui)
 	quick_open_build(app, &ui, rt)
 	alicorn.end_frame(&ui)
-	quick_open_restore_focus_after_frame(app, rt)
 	return true
 }
 
@@ -155,7 +154,6 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	defer quick_open_results_cache_clear(&app)
 	app.quick_open.open = true
 	app.quick_open.ready = true
-	app.quick_open.focus_pending = true
 	if !quick_open_test_render(t, &app, &rt) { return }
 	empty_panel, empty_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
 	testing.expect(t, empty_panel_ok && empty_panel.bounds.h == quick_open_panel_height(&rt),
@@ -243,7 +241,6 @@ test_quick_open_fixed_panel_fits_narrow_windows :: proc(t: ^testing.T) {
 	defer quick_open_results_cache_clear(&app)
 	app.quick_open.open = true
 	app.quick_open.ready = true
-	app.quick_open.focus_pending = true
 	paths := [?]string{"README.md", "src/a-very-long-file-name.odin", "docs/guide.md"}
 	app.quick_open.paths = paths[:]
 	if !quick_open_test_render(t, &app, &rt) { return }
@@ -267,7 +264,6 @@ test_quick_open_scoped_input_owns_navigation_and_query_changes :: proc(t: ^testi
 	defer scratchpad_text_set(&app.quick_open.query, "")
 	app.quick_open.open = true
 	app.quick_open.ready = true
-	app.quick_open.focus_pending = true
 	paths := [?]string{"README.md", "src/main.odin", "docs/guide.md"}
 	app.quick_open.paths = paths[:]
 	app.quick_open.index_generation = 1

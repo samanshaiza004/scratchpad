@@ -28,12 +28,6 @@ Quick_Open_State :: struct {
 	overlay_node:          alicorn.Node_ID,
 	panel_node:            alicorn.Node_ID,
 	results_node:          alicorn.Node_ID,
-	// Focus can only move once a node is retained, so these wait for the end of
-	// the frame.
-	focus_pending:         bool,
-	refocus_query_pending: bool,
-	restore_pending:       bool,
-	previous_focus:        alicorn.Node_ID,
 
 	// Index. The paths and the root are owned by context.allocator.
 	lane:                  bridge.Workspace_Files_Lane,
@@ -63,14 +57,11 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		return
 	}
 	if app.quick_open.open {
-		quick_open_close_surface(app, rt, true)
+		quick_open_close_surface(app, rt)
 		return
 	}
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
-	app.quick_open.previous_focus = alicorn.focused_node(rt)
 	app.quick_open.open = true
-	app.quick_open.focus_pending = true
-	app.quick_open.restore_pending = false
 	app.quick_open.query_node = 0
 	app.quick_open.results_node = 0
 	app.quick_open.selected = 0
@@ -81,36 +72,15 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	alicorn.invalidate_root(rt, "Scratchpad Quick Open opened")
 }
 
-quick_open_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
+quick_open_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil { return }
 	app.quick_open.open = false
-	app.quick_open.focus_pending = false
-	app.quick_open.restore_pending = restore_focus
 	app.quick_open.query_node = 0
 	app.quick_open.results_node = 0
 	scratchpad_text_set(&app.quick_open.query, "")
 	// Keep the result array alive through the current description: a row can
 	// activate Quick Open while the view is still iterating that array.
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Quick Open closed") }
-}
-
-quick_open_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil { return }
-	state := &app.quick_open
-	if state.open && state.focus_pending && state.query_node != 0 {
-		if alicorn.focus(rt, state.query_node) {
-			state.focus_pending = false
-			if text, found := alicorn.text_field_value(rt, state.query_node); found {
-				_ = alicorn.set_text_selection(rt, state.query_node, 0, len(text))
-			}
-		}
-	}
-	if state.open && state.refocus_query_pending && state.query_node != 0 {
-		if alicorn.focus(rt, state.query_node) { state.refocus_query_pending = false }
-	}
-	if !state.restore_pending || !focus_return(rt, state.overlay_node, state.previous_focus) { return }
-	state.restore_pending = false
-	state.previous_focus = 0
 }
 
 quick_open_workspace_path :: proc(workspace_root, relative_path: string, allocator := context.temp_allocator) -> (string, bool) {
@@ -154,7 +124,7 @@ quick_open_execute :: proc(app: ^App, rt: ^alicorn.Runtime, path: string, from_b
 		if !workspace_search_deactivate(app, rt) { return false }
 		app.editor_focus_pending = true
 	}
-	quick_open_close_surface(app, rt, false)
+	quick_open_close_surface(app, rt)
 	if from_build {
 		if !frame_deferred_action_schedule(app, .Open_Path, resolved_path) {
 			set_error(app, "Could not queue the selected Quick Open file until this frame completes.")
@@ -232,7 +202,7 @@ quick_open_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Point
 	if event.kind == .Down && event.button == alicorn.POINTER_BUTTON_PRIMARY && target == app.quick_open.overlay_node {
 		panel, found := alicorn.node_info(rt, app.quick_open.panel_node)
 		inside := found && event.x >= panel.bounds.x && event.x < panel.bounds.x+panel.bounds.w && event.y >= panel.bounds.y && event.y < panel.bounds.y+panel.bounds.h
-		if !inside { quick_open_close_surface(app, rt, true) }
+		if !inside { quick_open_close_surface(app, rt) }
 		return true
 	}
 	return true
@@ -242,7 +212,7 @@ quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Appl
 	if app == nil || rt == nil || !app.quick_open.open { return false }
 	#partial switch key {
 	case .Escape:
-		quick_open_close_surface(app, rt, true)
+		quick_open_close_surface(app, rt)
 		return true
 	case .Return:
 		if !app.quick_open.loading || app.quick_open.ready { return quick_open_execute_selected(app, rt, from_build) }
