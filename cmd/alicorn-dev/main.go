@@ -234,6 +234,7 @@ func run(args []string) error {
 		}
 		checkArgs := []string{"check", filepath.Join(root, "frontends", "alicorn"), collectionArg, alikitCollectionArg}
 		checkArgs = append(checkArgs, accessKitCompilerArgs...)
+		checkArgs = append(checkArgs, frontendWebGPUCompilerArguments()...)
 		if err := runCommand(root, nil, "odin", odinExe, checkArgs...); err != nil {
 			return fmt.Errorf("Alicorn frontend type check: %w", err)
 		}
@@ -776,24 +777,46 @@ func frontendWebGPUCompilerArguments() []string {
 // stageWebGPURuntime copies the shared wgpu-native library next to the hosted
 // executable; the WebGPU host loads it at process start.
 func stageWebGPURuntime(odinExe, out string) error {
-	odinRoot := filepath.Dir(odinExe)
-	var source string
-	switch runtime.GOOS {
-	case "windows":
-		if runtime.GOARCH != "amd64" {
-			return fmt.Errorf("Alicorn's shared wgpu-native library is configured for windows/amd64, not %s", runtime.GOARCH)
-		}
-		source = filepath.Join(odinRoot, "vendor", "wgpu", "lib", "wgpu-windows-x86_64-msvc-release", "lib", "wgpu_native.dll")
-	default:
-		return fmt.Errorf("the hosted WebGPU renderer is staged for Windows only; %s/`%s` has no wgpu-native staging recipe yet", runtime.GOOS, runtime.GOARCH)
+	library, err := sharedWebGPULibrary(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return err
 	}
+	odinRoot, err := odinInstallRoot(odinExe)
+	if err != nil {
+		return err
+	}
+	source := filepath.Join(odinRoot, "vendor", "wgpu", "lib", library)
 	if info, err := os.Stat(source); err != nil || info.Size() < 100_000 {
-		return fmt.Errorf("shared wgpu-native DLL is missing or invalid: %s", source)
+		return fmt.Errorf("shared wgpu-native library is missing or invalid: %s (Alicorn's tools/setup_linux_wgpu_native.sh and tools/setup_macos_wgpu_native.sh install it)", source)
 	}
 	if err := copyFile(source, filepath.Join(out, filepath.Base(source))); err != nil {
 		return fmt.Errorf("stage wgpu_native for the hosted renderer: %w", err)
 	}
 	return nil
+}
+
+// sharedWebGPULibrary is where Odin's vendor:wgpu looks for the shared library,
+// below vendor/wgpu/lib.
+func sharedWebGPULibrary(goos, goarch string) (string, error) {
+	switch goos + "/" + goarch {
+	case "windows/amd64":
+		return filepath.Join("wgpu-windows-x86_64-msvc-release", "lib", "wgpu_native.dll"), nil
+	case "darwin/arm64":
+		return filepath.Join("wgpu-macos-aarch64-release", "lib", "libwgpu_native.dylib"), nil
+	case "linux/amd64":
+		return filepath.Join("wgpu-linux-x86_64-release", "lib", "libwgpu_native.so"), nil
+	}
+	return "", fmt.Errorf("the hosted WebGPU renderer has no shared wgpu-native library for %s/%s", goos, goarch)
+}
+
+// odinInstallRoot asks the compiler, because odin on PATH can be a link into
+// another directory.
+func odinInstallRoot(odinExe string) (string, error) {
+	output, err := exec.Command(odinExe, "root").Output()
+	if err != nil {
+		return "", fmt.Errorf("ask %s for its root: %w", odinExe, err)
+	}
+	return filepath.Clean(strings.TrimSpace(string(output))), nil
 }
 
 func appendDarwinMinimumOSVersion(args []string, goos string) []string {

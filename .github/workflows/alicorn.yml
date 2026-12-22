@@ -34,6 +34,7 @@ jobs:
           odin_root="$RUNNER_TEMP/scratchpad-odin"
           sh .deps/alicorn/tools/setup_macos_odin.sh "$odin_root"
           echo "$odin_root" >> "$GITHUB_PATH"
+          sh .deps/alicorn/tools/setup_macos_wgpu_native.sh "$odin_root"
           echo "ODIN_ROOT=$odin_root" >> "$GITHUB_ENV"
           echo "ALICORN_ODIN=$odin_root/odin" >> "$GITHUB_ENV"
       - name: Set up MSVC linker and Windows SDK
@@ -120,6 +121,10 @@ jobs:
           version: 3-latest
           install-linux-dependencies: true
           add-to-environment: true
+      - name: Install the wgpu-native library Odin's bindings expect
+        run: |
+          ./tools/caliber.sh sync --project-root "$GITHUB_WORKSPACE"
+          sh .deps/alicorn/tools/setup_linux_wgpu_native.sh "$(odin root)"
       - name: Go, Caliber ABI, Odin type, and lifecycle checks
         env:
           LIBRARY_PATH: ${{ steps.sdl.outputs.prefix }}/lib

@@ -136,6 +136,22 @@ func TestNativeFrontendLinkerFlagsLeaveOtherPlatformsUnchanged(t *testing.T) {
 	}
 }
 
+func TestSharedWebGPULibraryCoversEachSupportedPlatform(t *testing.T) {
+	for platform, want := range map[[2]string]string{
+		{"windows", "amd64"}: "wgpu_native.dll",
+		{"darwin", "arm64"}:  "libwgpu_native.dylib",
+		{"linux", "amd64"}:   "libwgpu_native.so",
+	} {
+		library, err := sharedWebGPULibrary(platform[0], platform[1])
+		if err != nil || filepath.Base(library) != want {
+			t.Errorf("%v: library %q, error %v; want %s", platform, library, err, want)
+		}
+	}
+	if _, err := sharedWebGPULibrary("linux", "riscv64"); err == nil {
+		t.Error("an unsupported platform must be reported")
+	}
+}
+
 func TestValidateLockedRevision(t *testing.T) {
 	tests := []struct {
 		name    string
