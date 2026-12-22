@@ -65,7 +65,7 @@ contrast_findings :: proc(
 		ink := painted.color
 		ink.a *= command.opacity
 		foreground := color_over(ink, background)
-		ratio := alicorn.style_color_contrast_ratio(foreground, background)
+		ratio := alicorn.color_contrast_ratio(foreground, background)
 		if ratio < minimum {
 			append(&findings, Contrast_Finding{text=fmt.aprintf("%s", content, allocator=allocator), ratio=ratio, foreground=foreground, background=background})
 		}
@@ -73,19 +73,11 @@ contrast_findings :: proc(
 	return findings[:]
 }
 
-// Charcoal & Ink and Cool Light theme files hold sRGB values that Alicorn
-// decodes to linear and then draws without encoding them again, so their painted
-// colours are darker than authored. Charcoal is held to the large-text ratio
-// until that is settled; see docs/frontends/alicorn/DESIGN.md.
-contrast_minimum_for :: proc(choice: Scratchpad_Theme_Choice) -> f32 {
-	return 3.0 if choice == .Charcoal_Ink else CONTRAST_TEXT_MINIMUM
-}
-
 contrast_expect_scene :: proc(t: ^testing.T, handle: ^testui.Test_Handle(App), choice: Scratchpad_Theme_Choice, scene: string) {
 	app := handle.state
 	testing.expect_value(t, testui.refresh(handle, scene), testui.Status.Ok)
 	window := alicorn.style_theme_color(handle.runtime, app.workbench_theme, .Window_Background)
-	for finding in contrast_findings(handle, window, contrast_minimum_for(choice)) {
+	for finding in contrast_findings(handle, window, CONTRAST_TEXT_MINIMUM) {
 		log.errorf("%v %s: %q has contrast %.2f (text %.2f,%.2f,%.2f on %.2f,%.2f,%.2f)", choice, scene, finding.text, finding.ratio,
 			finding.foreground.r, finding.foreground.g, finding.foreground.b, finding.background.r, finding.background.g, finding.background.b)
 	}

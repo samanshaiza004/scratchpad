@@ -7,24 +7,24 @@ import alicorn "alicorn:runtime"
 scratchpad_charcoal_ink_theme :: proc(allocator := context.allocator) -> alicorn.Style_Theme {
     result := alicorn.DEFAULT_STYLE_THEME
     result.colors = {
-        alicorn.Color{0.00750519987, 0.00856868085, 0.00971523952, 1},
-        alicorn.Color{0.0122820344, 0.0144457268, 0.0168168396, 1},
-        alicorn.Color{0.0202789232, 0.0241505168, 0.0273230765, 1},
-        alicorn.Color{0.022177754, 0.0251738392, 0.0284221265, 1},
-        alicorn.Color{0.79913795, 0.760573924, 0.686760545, 1},
-        alicorn.Color{0.467746556, 0.43415913, 0.376315087, 1},
-        alicorn.Color{0.545715034, 0.291803271, 0.104639195, 1},
-        alicorn.Color{0.665397823, 0.381351441, 0.149937674, 1},
-        alicorn.Color{0.396695405, 0.187830865, 0.0595164001, 1},
-        alicorn.Color{0.00750519987, 0.00560907787, 0.00439125393, 1},
-        alicorn.Color{0.0761943236, 0.181126371, 0.304947138, 0.819999993},
-        alicorn.Color{0.545715034, 0.291803271, 0.104639195, 1},
-        alicorn.Color{0.533335149, 0.262230217, 0.371190131, 1},
-        alicorn.Color{0.0595164001, 0.0703515634, 0.0802065134, 1},
-        alicorn.Color{0.693907797, 0.262230217, 0.262230217, 1},
-        alicorn.Color{0.341904879, 0.47936666, 0.274694115, 1},
-        alicorn.Color{0.00750519987, 0.00856868085, 0.00971523952, 1},
-        alicorn.Color{0.0802065134, 0.0908229947, 0.102216966, 1},
+        alicorn.Color{0.0824000016, 0.0901999995, 0.0979999974, 1},
+        alicorn.Color{0.113700002, 0.125499994, 0.1373, 1},
+        alicorn.Color{0.152899995, 0.168599993, 0.180399999, 1},
+        alicorn.Color{0.160799995, 0.172499999, 0.184300005, 1},
+        alicorn.Color{0.905900002, 0.886300027, 0.847100019, 1},
+        alicorn.Color{0.713699996, 0.690199971, 0.647099972, 1},
+        alicorn.Color{0.764699996, 0.576499999, 0.356900007, 1},
+        alicorn.Color{0.835300028, 0.651000023, 0.423500001, 1},
+        alicorn.Color{0.662699997, 0.470600009, 0.270599991, 1},
+        alicorn.Color{0.0824000016, 0.0666999966, 0.0549000017, 1},
+        alicorn.Color{0.305900007, 0.462700009, 0.588199973, 0.819999993},
+        alicorn.Color{0.764699996, 0.576499999, 0.356900007, 1},
+        alicorn.Color{0.756900012, 0.549000025, 0.643100023, 1},
+        alicorn.Color{0.270599991, 0.294099987, 0.313699991, 1},
+        alicorn.Color{0.851000011, 0.549000025, 0.549000025, 1},
+        alicorn.Color{0.619599998, 0.721599996, 0.560800016, 1},
+        alicorn.Color{0.0824000016, 0.0901999995, 0.0979999974, 1},
+        alicorn.Color{0.313699991, 0.333299994, 0.352899998, 1},
     }
     result.color_tokens = make([]alicorn.Color, 54, allocator)
     result.color_tokens[0] = alicorn.Color{0.270000011, 0.479999989, 0.699999988, 1}
@@ -45,42 +45,42 @@ scratchpad_charcoal_ink_theme :: proc(allocator := context.allocator) -> alicorn
     result.color_tokens[15] = alicorn.Color{0.0799999982, 0.0949999988, 0.129999995, 1}
     result.color_tokens[16] = alicorn.Color{0.879999995, 0.910000026, 0.959999979, 1}
     result.color_tokens[17] = alicorn.Color{0.0549999997, 0.0649999976, 0.0900000036, 1}
-    result.color_tokens[18] = alicorn.Color{0.545715034, 0.291803271, 0.104639195, 1}
-    result.color_tokens[19] = alicorn.Color{0.665397823, 0.381351441, 0.149937674, 1}
-    result.color_tokens[20] = alicorn.Color{0.396695405, 0.187830865, 0.0595164001, 1}
-    result.color_tokens[21] = alicorn.Color{0.00750519987, 0.00560907787, 0.00439125393, 1}
-    result.color_tokens[22] = alicorn.Color{0.0355872922, 0.0409048274, 0.0466591157, 0.920000017}
-    result.color_tokens[23] = alicorn.Color{0.0684800372, 0.0802065134, 0.0930846408, 0.879999995}
-    result.color_tokens[24] = alicorn.Color{0.0595164001, 0.0703515634, 0.0802065134, 1}
-    result.color_tokens[25] = alicorn.Color{0.693907797, 0.262230217, 0.262230217, 1}
-    result.color_tokens[26] = alicorn.Color{0.022177754, 0.0251738392, 0.0284221265, 1}
-    result.color_tokens[27] = alicorn.Color{0.545715034, 0.291803271, 0.104639195, 1}
-    result.color_tokens[28] = alicorn.Color{0.00273219822, 0.0030340557, 0.00334348762, 0.920000017}
-    result.color_tokens[29] = alicorn.Color{0.467746556, 0.43415913, 0.376315087, 1}
-    result.color_tokens[30] = alicorn.Color{0.0802065134, 0.0908229947, 0.102216966, 1}
-    result.color_tokens[31] = alicorn.Color{0.00750519987, 0.00856868085, 0.00971523952, 1}
-    result.color_tokens[32] = alicorn.Color{0.0761943236, 0.181126371, 0.304947138, 0.819999993}
-    result.color_tokens[33] = alicorn.Color{0.533335149, 0.262230217, 0.371190131, 1}
-    result.color_tokens[34] = alicorn.Color{0.0202789232, 0.0241505168, 0.0273230765, 1}
-    result.color_tokens[35] = alicorn.Color{0.341904879, 0.47936666, 0.274694115, 1}
-    result.color_tokens[36] = alicorn.Color{0.0122820344, 0.0144457268, 0.0168168396, 1}
-    result.color_tokens[37] = alicorn.Color{0.658423781, 0.47936666, 0.19459036, 1}
-    result.color_tokens[38] = alicorn.Color{0.270537317, 0.467746556, 0.391541511, 1}
-    result.color_tokens[39] = alicorn.Color{0.242269412, 0.296147048, 0.238407239, 1}
-    result.color_tokens[40] = alicorn.Color{0.651492476, 0.439632326, 0.181126371, 1}
-    result.color_tokens[41] = alicorn.Color{0.208620772, 0.386426866, 0.508917391, 1}
-    result.color_tokens[42] = alicorn.Color{0.533335149, 0.262230217, 0.371190131, 1}
-    result.color_tokens[43] = alicorn.Color{0.327726901, 0.31401369, 0.564759433, 1}
-    result.color_tokens[44] = alicorn.Color{0.456436425, 0.491003186, 0.508917391, 1}
-    result.color_tokens[45] = alicorn.Color{0.571137726, 0.351593196, 0.456436425, 1}
-    result.color_tokens[46] = alicorn.Color{0.291803271, 0.47936666, 0.533335149, 1}
-    result.color_tokens[47] = alicorn.Color{0.386426866, 0.371190131, 0.327726901, 1}
-    result.color_tokens[48] = alicorn.Color{0.396695405, 0.450841844, 0.19459036, 1}
-    result.color_tokens[49] = alicorn.Color{0.753032923, 0.323117822, 0.323117822, 1}
-    result.color_tokens[50] = alicorn.Color{0.181126371, 0.402022332, 0.391541511, 1}
-    result.color_tokens[51] = alicorn.Color{0.79913795, 0.760573924, 0.686760545, 1}
-    result.color_tokens[52] = alicorn.Color{0.79913795, 0.760573924, 0.686760545, 1}
-    result.color_tokens[53] = alicorn.Color{0.00750519987, 0.00856868085, 0.00971523952, 1}
+    result.color_tokens[18] = alicorn.Color{0.764699996, 0.576499999, 0.356900007, 1}
+    result.color_tokens[19] = alicorn.Color{0.835300028, 0.651000023, 0.423500001, 1}
+    result.color_tokens[20] = alicorn.Color{0.662699997, 0.470600009, 0.270599991, 1}
+    result.color_tokens[21] = alicorn.Color{0.0824000016, 0.0666999966, 0.0549000017, 1}
+    result.color_tokens[22] = alicorn.Color{0.207800001, 0.223499998, 0.239199996, 0.920000017}
+    result.color_tokens[23] = alicorn.Color{0.290199995, 0.313699991, 0.337300003, 0.879999995}
+    result.color_tokens[24] = alicorn.Color{0.270599991, 0.294099987, 0.313699991, 1}
+    result.color_tokens[25] = alicorn.Color{0.851000011, 0.549000025, 0.549000025, 1}
+    result.color_tokens[26] = alicorn.Color{0.160799995, 0.172499999, 0.184300005, 1}
+    result.color_tokens[27] = alicorn.Color{0.764699996, 0.576499999, 0.356900007, 1}
+    result.color_tokens[28] = alicorn.Color{0.0353000015, 0.0392000005, 0.0430999994, 0.920000017}
+    result.color_tokens[29] = alicorn.Color{0.713699996, 0.690199971, 0.647099972, 1}
+    result.color_tokens[30] = alicorn.Color{0.313699991, 0.333299994, 0.352899998, 1}
+    result.color_tokens[31] = alicorn.Color{0.0824000016, 0.0901999995, 0.0979999974, 1}
+    result.color_tokens[32] = alicorn.Color{0.305900007, 0.462700009, 0.588199973, 0.819999993}
+    result.color_tokens[33] = alicorn.Color{0.756900012, 0.549000025, 0.643100023, 1}
+    result.color_tokens[34] = alicorn.Color{0.152899995, 0.168599993, 0.180399999, 1}
+    result.color_tokens[35] = alicorn.Color{0.619599998, 0.721599996, 0.560800016, 1}
+    result.color_tokens[36] = alicorn.Color{0.113700002, 0.125499994, 0.1373, 1}
+    result.color_tokens[37] = alicorn.Color{0.831399977, 0.721599996, 0.478399992, 1}
+    result.color_tokens[38] = alicorn.Color{0.556900024, 0.713699996, 0.658800006, 1}
+    result.color_tokens[39] = alicorn.Color{0.537299991, 0.588199973, 0.533299983, 1}
+    result.color_tokens[40] = alicorn.Color{0.827499986, 0.694100022, 0.462700009, 1}
+    result.color_tokens[41] = alicorn.Color{0.494100004, 0.654900014, 0.74119997, 1}
+    result.color_tokens[42] = alicorn.Color{0.756900012, 0.549000025, 0.643100023, 1}
+    result.color_tokens[43] = alicorn.Color{0.607800007, 0.596099973, 0.776499987, 1}
+    result.color_tokens[44] = alicorn.Color{0.705900013, 0.729399979, 0.74119997, 1}
+    result.color_tokens[45] = alicorn.Color{0.780399978, 0.627499998, 0.705900013, 1}
+    result.color_tokens[46] = alicorn.Color{0.576499999, 0.721599996, 0.756900012, 1}
+    result.color_tokens[47] = alicorn.Color{0.654900014, 0.643100023, 0.607800007, 1}
+    result.color_tokens[48] = alicorn.Color{0.662699997, 0.702000022, 0.478399992, 1}
+    result.color_tokens[49] = alicorn.Color{0.882399976, 0.603900015, 0.603900015, 1}
+    result.color_tokens[50] = alicorn.Color{0.462700009, 0.666700006, 0.658800006, 1}
+    result.color_tokens[51] = alicorn.Color{0.905900002, 0.886300027, 0.847100019, 1}
+    result.color_tokens[52] = alicorn.Color{0.905900002, 0.886300027, 0.847100019, 1}
+    result.color_tokens[53] = alicorn.Color{0.0824000016, 0.0901999995, 0.0979999974, 1}
     result.core_color_tokens = {
         alicorn.Style_Color_Token_ID(54),
         alicorn.Style_Color_Token_ID(37),

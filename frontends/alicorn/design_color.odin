@@ -40,7 +40,7 @@ readable_ink :: proc(hue, text, backdrop: alicorn.Color, minimum := TEXT_CONTRAS
 	ink.a = 1
 	STEPS :: 10
 	for step in 1..=STEPS {
-		if alicorn.style_color_contrast_ratio(ink, backdrop) >= minimum { return ink }
+		if alicorn.color_contrast_ratio(ink, backdrop) >= minimum { return ink }
 		amount := f32(step)/f32(STEPS)
 		ink = color_composite(alicorn.Color{text.r, text.g, text.b, amount}, hue)
 	}
@@ -51,7 +51,7 @@ readable_ink :: proc(hue, text, backdrop: alicorn.Color, minimum := TEXT_CONTRAS
 // and otherwise moves it away from the ink.
 readable_fill :: proc(fill, ink, under, away: alicorn.Color, minimum: f32) -> alicorn.Color {
 	shown := color_composite(fill, under)
-	if alicorn.style_color_contrast_ratio(ink, shown) >= minimum { return fill }
+	if alicorn.color_contrast_ratio(ink, shown) >= minimum { return fill }
 	return readable_ink(shown, away, ink, minimum)
 }
 

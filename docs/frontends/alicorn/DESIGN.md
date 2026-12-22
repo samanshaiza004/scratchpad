@@ -44,22 +44,10 @@ towards the theme's text colour until it can be read. A named `added_text` or
 
 `contrast_test.odin` compares every painted text run with the fills beneath it,
 in each built-in theme, with and without increased contrast. The minimum is
-4.5:1, except Charcoal & Ink, held to 3:1 for the reason below.
+4.5:1 in all of them.
 
-### Known: themes display darker than authored
-
-Theme files hold sRGB values. Alicorn decodes them to linear values, and its
-renderers present those without encoding them again, so a colour is shown darker
-than the file says. The Warm and Paper themes were written by encoding the
-colours they should show, so they look as designed. Charcoal & Ink, Cool Light
-and Catppuccin Mocha hold ordinary sRGB values and are shown much darker: for
-example Charcoal's accent `#C3935B` appears as `#8B4A1B`. The fix belongs in
-Alicorn and changes how every Alicorn application looks, so the test's lower
-minimum for Charcoal stays until that is decided.
-
-The ratio the test uses is Alicorn's `style_color_contrast_ratio`, which treats
-colours as the displayed values. That matches the screen today and will need
-revisiting with the fix.
+Theme files show the colours written in them: a `srgb` value there, a hex code
+in a design tool and `ui.rgb` in code all give the same pixel.
 
 ## Focus
 

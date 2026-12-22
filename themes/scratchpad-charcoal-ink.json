@@ -24,7 +24,7 @@
     "scratchpad.charcoal.modal_backdrop": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.0353,0.0392,0.0431],"alpha":0.92}},
     "scratchpad.charcoal.scrollbar_track": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.0824,0.0902,0.0980],"alpha":1}},
     "scratchpad.charcoal.scrollbar_thumb": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.3137,0.3333,0.3529],"alpha":1}},
-    "scratchpad.charcoal.syntax.comment": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.5294,0.5804,0.5255],"alpha":1}},
+    "scratchpad.charcoal.syntax.comment": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.5373,0.5882,0.5333],"alpha":1}},
     "scratchpad.charcoal.syntax.keyword": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.7569,0.5490,0.6431],"alpha":1}},
     "scratchpad.charcoal.syntax.string": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.6627,0.7020,0.4784],"alpha":1}},
     "scratchpad.charcoal.syntax.number": {"$type":"color","$value":{"colorSpace":"srgb","components":[0.6078,0.5961,0.7765],"alpha":1}},
