@@ -16,6 +16,9 @@
 
 - [Alicorn setup and usage](../frontends/alicorn/README.md).
 - [WebGPU renderer entry](frontends/alicorn/WEBGPU-RENDERER.md) — dual renderer architecture, host callback mapping, and build recipes.
+- [Building a desktop application with Alicorn](frontends/alicorn/GUIDE.md) — a guided tour of this frontend as a reference application.
+- [Validation](frontends/alicorn/VALIDATION.md) — what each test layer covers, GPU captures and checking a newer Alicorn.
+- [Design decisions](frontends/alicorn/DESIGN.md) — type, text size and colour.
 - [Editing ownership](frontends/alicorn/EDITING.md) — source edits, interaction state, and Caliber boundaries.
 - [Markdown presentation](frontends/alicorn/MARKDOWN.md) — source-preserving Markdown styles, wrapping, and tasks.
 - [Semantic zoom and folding](SEMANTIC_VIEWS.md) — reduced source views, local folds, navigation, and cost model.
