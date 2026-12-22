@@ -2,6 +2,9 @@ package main
 
 import "core:strings"
 import "core:testing"
+import "alicorn:testui"
+import alicorn "alicorn:runtime"
+import bridge "./bridge"
 
 @(test)
 test_git_diff_deferred_action_owns_snapshot_and_rejects_repository_switch :: proc(t: ^testing.T) {
@@ -72,4 +75,82 @@ test_workbench_open_beside_is_deferred_until_after_description :: proc(t: ^testi
 		len(window.groups) == initial_groups && len(window.views) == initial_views &&
 		workbench_model_state_valid(&app.workbench_model),
 		"the pane tree must remain unchanged while its current description is being built")
+}
+
+git_test_buttons_containing :: proc(rt: ^alicorn.Runtime, text: string) -> (count: int) {
+	order, ok := alicorn.retained_node_order(rt)
+	if !ok { return }
+	for id in order {
+		node, found := alicorn.node_presentation(rt, id)
+		if found && node.kind == .Button && strings.contains(node.label, text) { count += 1 }
+	}
+	return
+}
+
+// The git views build one row per file, commit, ref and diff line. Each needs
+// its own identity, which only a description with several of them can show.
+@(test)
+test_git_views_describe_every_row_of_their_lists :: proc(t: ^testing.T) {
+	app: App
+	app.backend.started = true
+	if !testing.expect(t, scratchpad_workbench_test_initialize(&app), "workbench initializes") { return }
+	defer scratchpad_workbench_test_destroy(&app)
+	defer delete(app.git_repository_root, context.allocator)
+	defer delete(app.error_message, context.allocator)
+	files := [?]bridge.Git_File{
+		{path="one.odin", staged=true},
+		{path="two.odin", staged=true},
+		{path="three.odin", unstaged=true},
+		{path="four.odin", unstaged=true, untracked=true},
+	}
+	app.backend.state.has_workspace = true
+	app.backend.state.workspace_root = "C:/git-rows"
+	app.backend.state.git.available = true
+	app.backend.state.git.root = "C:/git-rows"
+	app.backend.state.git.branch = "main"
+	app.backend.state.git.files = files[:]
+	app.workspace_git_sidebar = true
+
+	handle, ok := screens_test_open(t, &app)
+	if !ok { return }
+	defer testui.close(&handle)
+	for file in files { screens_expect_text(t, &handle, file.path) }
+
+	parents := [?]string{"bbbbbbbbbbbb"}
+	commits := [?]bridge.Git_Commit{
+		{hash="aaaaaaaaaaaa", parents=parents[:], author="A", subject="third commit"},
+		{hash="bbbbbbbbbbbb", author="B", subject="second commit"},
+		{hash="cccccccccccc", author="C", subject="first commit"},
+	}
+	refs := [?]bridge.Git_Ref{
+		{full_name="refs/heads/main", name="main", kind="branch", target="aaaaaaaaaaaa", head=true},
+		{full_name="refs/heads/next", name="next", kind="branch", target="bbbbbbbbbbbb"},
+		{full_name="refs/tags/v1", name="v1", kind="tag", target="cccccccccccc"},
+	}
+	changed := [?]bridge.Git_Changed_File{
+		{status="M", path="alpha.odin", additions=1, deletions=1},
+		{status="M", path="beta.odin", additions=2},
+		{status="A", path="gamma.odin", additions=3},
+	}
+	app.backend.state.git.commits = commits[:]
+	app.backend.state.git.refs = refs[:]
+	app.backend.state.git.detail_ready = true
+	app.backend.state.git.detail = {hash="aaaaaaaaaaaa", subject="third commit", files=changed[:]}
+	app.git_selected_commit = "aaaaaaaaaaaa"
+	if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }
+	if !testing.expect_value(t, testui.refresh(&handle, "history"), testui.Status.Ok) { return }
+	for text in ([]string{"third commit", "second commit", "first commit", "branch  main", "branch  next", "tag  v1", "alpha.odin", "beta.odin", "gamma.odin"}) {
+		testing.expectf(t, git_test_buttons_containing(handle.runtime, text) == 1, "one history row for %q", text)
+	}
+
+	app.git_diff_text = "diff --git a/x b/x\nindex 1..2\n@@ -1,3 +1,3 @@\n same\n-gone one\n-gone two\n+new one\n+new two\n@@ -9 +9 @@\n tail\n"
+	git_diff_reindex(&app)
+	defer delete(app.git_diff_lines)
+	defer delete(app.git_diff_hunks)
+	if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_Diff), "the diff opens") { return }
+	if !testing.expect_value(t, testui.refresh(&handle, "diff"), testui.Status.Ok) { return }
+	for text in ([]string{"same", "gone one", "gone two", "new one", "new two", "tail"}) {
+		screens_expect_text(t, &handle, text)
+	}
+	app.git_diff_text = ""
 }

@@ -427,7 +427,7 @@ git_file_row_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: b
 	key := fmt.tprintf("git-file-%s-%s", "staged" if staged else "working", file.path)
 	display_path := file.path
 	if file.original_path != "" { display_path = fmt.tprintf("%s → %s", file.original_path, file.path) }
-	if gui.row(ui, label=key, height=36, gap=3, align=.Center) {
+	if gui.row(ui, key=key, label=key, height=36, gap=3, align=.Center) {
 		gui.text(ui, display_path, key=fmt.tprintf("%s-path", key), style=gui.layout_style(.Row, grow=1),
 			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
 		if gui.button(ui, "Diff", key=fmt.tprintf("%s-diff", key), width=42, height=28, variant=.Toolbar) {
