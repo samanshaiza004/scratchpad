@@ -80,6 +80,8 @@ scratchpad_workbench_group_tabs_build :: proc(
 	defer delete(items)
 	group_index := workbench_group_find(window, group_id)
 	if group_index < 0 { return }
+	// Search takes the place of the focused group's view without closing it.
+	search_in_front := app.workspace_search_mode && window.focused_group_id == group_id
 	for view_id in ordered {
 		view_index := workbench_view_find(window, view_id)
 		if view_index < 0 { continue }
@@ -116,7 +118,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 			// Alicorn draws the selected tab's label at full strength regardless.
 			label_muted=true,
 			tooltip=tooltip,
-			selected=window.groups[group_index].active_view_id == view.id,
+			selected=window.groups[group_index].active_view_id == view.id && !search_in_front,
 			closable=true,
 			dirty=dirty,
 			semantic_id=semantic_id,

@@ -77,6 +77,7 @@ as separate entries.
   copy of the line for every key.
 - Updated the Alicorn pin so redrawing highlighted text no longer leaves a little
   memory behind each time.
+- The document tabs no longer disappear while Workspace Search is in front.
 - Go to Symbol, Tasks and Links read the document once for each change, not every
   time the window is described. They also no longer stay on "Updating source
   structure…" after you switch to another document.
