@@ -18,7 +18,8 @@ projection_sidebar_window_clear :: proc(app: ^App) {
 	app.structural_view_window = {}
 	app.structural_view_revision = 0
 	app.structural_view_first = 0
-	app.structural_view_waiting_presentation = 0
+	app.structural_view_requested = false
+	app.structural_view_requested_ready = false
 }
 
 projection_sidebar_destroy :: proc(app: ^App) {
@@ -45,6 +46,9 @@ projection_sidebar_set_identity :: proc(app: ^App, document_id, kind: string) {
 	}
 }
 
+// Runs on every description, and the backend wakes the application after every
+// command. A read is therefore remembered whatever its outcome, and repeated only
+// when the document, kind, revision, page or parser readiness has changed.
 projection_sidebar_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, requested_first: int = -1) {
 	if app == nil || rt == nil || !app.backend.started { return }
 	document, found := find_document(&app.backend.state, app.backend.state.active)
@@ -75,22 +79,18 @@ projection_sidebar_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, requested_fi
 		}
 	}
 	page_first := first_visible/bridge.MAX_PROJECTION_WINDOW*bridge.MAX_PROJECTION_WINDOW
-	window_matches := app.structural_view_owned &&
-		app.structural_view_window.document_id == document.id &&
-		app.structural_view_window.mode == kind &&
-		app.structural_view_window.revision == document.editor_revision
-	if window_matches && !app.structural_view_window.ready &&
-		document.presentation_ready &&
-		document.presentation_revision != app.structural_view_waiting_presentation {
-		window_matches = false
+	if app.structural_view_requested && app.structural_view_first == page_first {
+		loaded := app.structural_view_owned && app.structural_view_window.ready
+		// The parser finishing does not change any revision, only readiness.
+		became_ready := document.presentation_ready && !app.structural_view_requested_ready
+		if loaded || !became_ready { return }
 	}
-	if window_matches && (first_visible < app.structural_view_window.first ||
-		first_visible >= app.structural_view_window.first+max(len(app.structural_view_window.segments), 1)) {
-		window_matches = false
-	}
-	if window_matches { return }
 
 	projection_sidebar_window_clear(app)
+	app.structural_view_revision = document.editor_revision
+	app.structural_view_first = page_first
+	app.structural_view_requested = true
+	app.structural_view_requested_ready = document.presentation_ready
 	result := bridge.backend_command(
 		&app.backend,
 		"read_view_window",
@@ -114,8 +114,6 @@ projection_sidebar_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, requested_fi
 	}
 	app.structural_view_window = window
 	app.structural_view_owned = true
-	app.structural_view_first = page_first
-	app.structural_view_waiting_presentation = document.presentation_revision
 	result.semantic_view_window = {}
 	result.semantic_view_window_owned = false
 	find_set_message(&app.structural_view_error, "")

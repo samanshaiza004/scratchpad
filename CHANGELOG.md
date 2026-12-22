@@ -77,6 +77,9 @@ as separate entries.
   copy of the line for every key.
 - Updated the Alicorn pin so redrawing highlighted text no longer leaves a little
   memory behind each time.
+- Go to Symbol, Tasks and Links read the document once for each change, not every
+  time the window is described. They also no longer stay on "Updating source
+  structure…" after you switch to another document.
 - Page Up, Page Down and held arrow keys keep every press in a large file. Presses
   that came before the next lines had loaded used to scroll without moving the
   caret or extending the selection.

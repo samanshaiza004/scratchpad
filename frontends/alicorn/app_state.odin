@@ -257,7 +257,9 @@ App :: struct {
 	structural_view_kind: string,
 	structural_view_revision: u64,
 	structural_view_first: int,
-	structural_view_waiting_presentation: u64,
+	// What the last read asked for, so a description never asks twice.
+	structural_view_requested: bool,
+	structural_view_requested_ready: bool,
 	structural_view_scroll_owner: alicorn.Node_ID,
 	structural_view_error: string,
 	workspace_search_query: gui.Text_Buffer,
