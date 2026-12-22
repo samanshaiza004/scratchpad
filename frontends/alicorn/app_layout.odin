@@ -236,13 +236,13 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					if gui.surface(ui, gui.layout_style(.Column, height=scaled(rt, 94), gap=4, padding=5), role=.Subtle_Surface, label="scratchpad-find-panel", shape=find_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
 						if gui.row(ui, label="scratchpad-find-bar", height=scaled(rt, 38), gap=8, align=.Center) {
 							_ = find_query_build(app, ui, rt)
-							if gui.button(ui, "Aa", key="find-match-case", width=scaled(rt, 38), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar) {
+							if button_named(ui, gui.button(ui, "Aa", key="find-match-case", width=scaled(rt, 38), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar), "Match case", alicorn.Button_State{selected=app.find_match_case}) {
 								app.find_match_case = !app.find_match_case
 								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app, rt)
 							}
 							_ = gui.tooltip(ui, "Match case")
-							if gui.button(ui, "W", key="find-whole-word", width=scaled(rt, 34), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar) {
+							if button_named(ui, gui.button(ui, "W", key="find-whole-word", width=scaled(rt, 34), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar), "Match whole word", alicorn.Button_State{selected=app.find_whole_word}) {
 								app.find_whole_word = !app.find_whole_word
 								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app, rt)
@@ -257,9 +257,9 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 								if app.find_presentation.truncated { find_status = fmt.tprintf("%s+", find_status) }
 							}
 							gui.text(ui, find_status)
-							if gui.button(ui, "↑", key="find-previous", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar) { _ = find_move_match(app, rt, -1) }
-							if gui.button(ui, "↓", key="find-next", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar) { _ = find_move_match(app, rt, 1) }
-							if gui.button(ui, "×", key="find-close", width=scaled(rt, 30), height=scaled(rt, 28), variant=.Toolbar) { find_close_surface(app) }
+							if button_named(ui, gui.button(ui, "↑", key="find-previous", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar), "Previous match") { _ = find_move_match(app, rt, -1) }
+							if button_named(ui, gui.button(ui, "↓", key="find-next", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar), "Next match") { _ = find_move_match(app, rt, 1) }
+							if button_named(ui, gui.button(ui, "×", key="find-close", width=scaled(rt, 30), height=scaled(rt, 28), variant=.Toolbar), "Close Find") { find_close_surface(app) }
 						}
 						if gui.row(ui, label="scratchpad-replace-bar", height=scaled(rt, 38), gap=8, align=.Center) {
 							gui.text(ui, "Replace")
@@ -268,10 +268,10 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 							app.find_replace_node = replacement.node
 							if replacement.changed { find_text_history_observe(&app.find_replace_edit_history, app.find_replace_text.text) }
 							can_replace := app.find_query.text != "" && len(app.find_presentation.matches) > 0 && len(app.editor_edits) == 0 && !editor_active_preedit(app)
-							if gui.button(ui, "Replace", key="find-replace-current", width=scaled(rt, 82), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar) {
+							if button_named(ui, gui.button(ui, "Replace", key="find-replace-current", width=scaled(rt, 82), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace this match", alicorn.Button_State{disabled=!can_replace}) {
 								_ = find_replace_current(app, rt)
 							}
-							if gui.button(ui, "All", key="find-replace-all", width=scaled(rt, 58), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar) {
+							if button_named(ui, gui.button(ui, "All", key="find-replace-all", width=scaled(rt, 58), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace all matches", alicorn.Button_State{disabled=!can_replace}) {
 								_ = find_replace_all(app, rt)
 							}
 							if app.find_replace_message != "" { gui.text(ui, app.find_replace_message) }
@@ -492,6 +492,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	frame_deferred_action_run(app, rt)
 	command_palette_restore_focus_after_frame(app, rt)
 	quick_open_restore_focus_after_frame(app, rt)
+	settings_restore_focus_after_frame(app, rt)
 	workspace_address_restore_focus_after_frame(app, rt)
 	symbol_picker_restore_focus_after_frame(app, rt)
 	scratchpad_editor_font_picker_restore_focus_after_frame(app, rt)

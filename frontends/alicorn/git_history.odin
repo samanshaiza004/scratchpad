@@ -115,10 +115,10 @@ git_history_toolbar :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 
 git_history_toolbar_contents :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, title, beside: string, beside_width: f32) {
 	gui.text(ui, title, style=gui.layout_style(.Row, grow=1), text_style=TEXT_HEADING)
-	if gui.button(ui, "Refresh", key="git-history-refresh", width=scaled(rt, 76), height=scaled(rt, 30), variant=.Toolbar) {
+	if button_named(ui, gui.button(ui, "Refresh", key="git-history-refresh", width=scaled(rt, 76), height=scaled(rt, 30), variant=.Toolbar), "Refresh history") {
 		git_defer_refresh(app, rt)
 	}
-	if gui.button(ui, beside, key="git-history-open-beside", width=beside_width, height=scaled(rt, 30), variant=.Toolbar) {
+	if button_named(ui, gui.button(ui, beside, key="git-history-open-beside", width=beside_width, height=scaled(rt, 30), variant=.Toolbar), "Open history in another pane") {
 		git_defer_workbench_open_beside(app, rt, .Git_History)
 	}
 }
@@ -205,6 +205,14 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 					style=gui.layout_style(grow=1, padding=4, gap=2, clip=true),
 					label="Repository commits", focusable=true)
 				app.git.history.list_node = commits.scroll.id
+				selected_commit_id: alicorn.Semantic_ID
+				if app.git.history.selected_commit != "" {
+					selected_commit_id = list_semantic_id(GIT_HISTORY_SEMANTIC_NAMESPACE, app.git.history.selected_commit)
+				}
+				commit_collection := alicorn.semantic_collection_begin(ui, commits.scroll.id,
+					list_semantic_id(GIT_HISTORY_SEMANTIC_NAMESPACE), .List_Box, "Repository commits", u64(len(visible)),
+					selected_id=selected_commit_id, current_id=selected_commit_id,
+					realized_first=u64(commits.first), realized_last=u64(commits.last))
 				app.git.history.graph.first = commits.first
 				app.git.history.graph.last = commits.last
 				if len(visible) > 0 {
@@ -223,10 +231,20 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 								if len(commit.parents) > 1 { marker = "⑂" }
 								label := fmt.tprintf("%s  %s  %s", marker, commit.hash[:min(7, len(commit.hash))], commit.subject)
 								if commit.refs != "" { label = fmt.tprintf("%s  ·  %s", label, commit.refs) }
-								if gui.button(ui, label, key=fmt.tprintf("git-commit-%s", commit.hash), width=-1, height=scaled(rt, 48),
-									state=alicorn.Button_State{selected=app.git.history.selected_commit == commit.hash},
+								// The graph marker is a picture; the name says what it shows.
+								kind := "Commit"
+								if len(commit.parents) == 0 { kind = "First commit" }
+								if len(commit.parents) > 1 { kind = "Merge commit" }
+								accessible := fmt.tprintf("%s %s by %s: %s", kind, commit.hash[:min(7, len(commit.hash))], commit.author, commit.subject)
+								if commit.refs != "" { accessible = fmt.tprintf("%s. Refs: %s", accessible, commit.refs) }
+								selected := app.git.history.selected_commit == commit.hash
+								clicked := gui.button(ui, label, key=fmt.tprintf("git-commit-%s", commit.hash), width=-1, height=scaled(rt, 48),
+									state=alicorn.Button_State{selected=selected},
 									content_style=gui.button_content_style(.Start, padding_x=8), variant=.Quiet,
-									text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis}) {
+									text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
+								list_option(ui, commit_collection, position, list_semantic_id(GIT_HISTORY_SEMANTIC_NAMESPACE, commit.hash),
+									accessible, selected)
+								if clicked {
 									git_defer_select_commit(app, rt, commit.hash)
 									_ = alicorn.virtual_list_ensure_visible(rt, commits.scroll.id, position, "selected Git commit")
 								}

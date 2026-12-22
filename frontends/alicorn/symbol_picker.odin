@@ -42,7 +42,6 @@ symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_foc
 	app.symbol_picker_open = false
 	app.symbol_picker_focus_pending = false
 	app.symbol_picker_query_node = 0
-	app.symbol_picker_overlay_node = 0
 	app.symbol_picker_panel_node = 0
 	app.symbol_picker_results_owner = 0
 	scratchpad_text_set(&app.symbol_picker_query, "")
@@ -51,14 +50,11 @@ symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_foc
 	}
 	app.structural_view_scroll_owner = 0
 	projection_sidebar_window_clear(app)
-	if restore_focus && rt != nil && app.symbol_picker_previous_focus != 0 {
-		if _, found := alicorn.node_info(rt, app.symbol_picker_previous_focus); found {
-			_ = alicorn.focus(rt, app.symbol_picker_previous_focus)
-		}
-	} else if restore_focus && app.symbol_picker_previous_search_mode {
+	app.symbol_picker_restore_pending = restore_focus && app.symbol_picker_previous_focus != 0
+	if restore_focus && app.symbol_picker_previous_focus == 0 && app.symbol_picker_previous_search_mode {
 		app.workspace_search_focus_pending = true
 	}
-	app.symbol_picker_previous_focus = 0
+	if !app.symbol_picker_restore_pending { app.symbol_picker_previous_focus = 0 }
 	app.symbol_picker_previous_search_mode = false
 	app.symbol_picker_previous_projection_kind = ""
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Go to Symbol closed") }
@@ -82,7 +78,13 @@ symbol_picker_filter_indices :: proc(app: ^App, allocator := context.temp_alloca
 }
 
 symbol_picker_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || !app.symbol_picker_open || !app.symbol_picker_focus_pending ||
+	if app == nil || rt == nil { return }
+	if app.symbol_picker_restore_pending &&
+	   focus_return(rt, app.symbol_picker_overlay_node, app.symbol_picker_previous_focus) {
+		app.symbol_picker_restore_pending = false
+		app.symbol_picker_previous_focus = 0
+	}
+	if !app.symbol_picker_open || !app.symbol_picker_focus_pending ||
 	   app.symbol_picker_query_node == 0 { return }
 	if alicorn.focus(rt, app.symbol_picker_query_node) {
 		app.symbol_picker_focus_pending = false
@@ -218,16 +220,16 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 					style=gui.layout_style(.Row, grow=1),
 					color=gui.style_color(ui, .Muted_Text),
 					text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
-				if window.total > page_count && gui.button(ui, "‹", key="symbol-picker-previous-page", width=28, height=24,
-					state=alicorn.Button_State{disabled=!previous_enabled}, variant=.Toolbar) {
+				if window.total > page_count && button_named(ui, gui.button(ui, "‹", key="symbol-picker-previous-page", width=28, height=24,
+					state=alicorn.Button_State{disabled=!previous_enabled}, variant=.Toolbar), "Previous page of symbols", alicorn.Button_State{disabled=!previous_enabled}) {
 					app.symbol_picker_page_first = max(window.first-page_count, 0)
 					app.symbol_picker_selected_index = 0
 					app.structural_view_scroll_owner = 0
 					projection_sidebar_window_clear(app)
 					alicorn.invalidate_root(rt, "Scratchpad Go to Symbol previous page")
 				}
-				if window.total > page_count && gui.button(ui, "›", key="symbol-picker-next-page", width=28, height=24,
-					state=alicorn.Button_State{disabled=!next_enabled}, variant=.Toolbar) {
+				if window.total > page_count && button_named(ui, gui.button(ui, "›", key="symbol-picker-next-page", width=28, height=24,
+					state=alicorn.Button_State{disabled=!next_enabled}, variant=.Toolbar), "Next page of symbols", alicorn.Button_State{disabled=!next_enabled}) {
 					app.symbol_picker_page_first = window.first+page_count
 					app.symbol_picker_selected_index = 0
 					app.structural_view_scroll_owner = 0

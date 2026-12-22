@@ -110,13 +110,10 @@ scratchpad_editor_font_picker_restore_focus_after_frame :: proc(app: ^App, rt: ^
 			}
 		}
 	}
-	if !app.editor_font_picker_restore_pending { return }
+	if !app.editor_font_picker_restore_pending ||
+	   !focus_return(rt, app.editor_font_picker_overlay_node, app.editor_font_picker_previous_focus) { return }
 	app.editor_font_picker_restore_pending = false
-	focus := app.editor_font_picker_previous_focus
 	app.editor_font_picker_previous_focus = 0
-	if focus != 0 {
-		if _, found := alicorn.node_info(rt, focus); found { _ = alicorn.focus(rt, focus) }
-	}
 }
 
 scratchpad_editor_font_picker_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change, invalidate := true) {

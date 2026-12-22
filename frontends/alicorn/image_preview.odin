@@ -235,19 +235,19 @@ build_image_preview :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docume
 	if gui.row(ui, label="image-preview-toolbar", height=IMAGE_PREVIEW_TOOLBAR_HEIGHT, gap=8, align=.Center) {
 		gui.text(ui, fmt.tprintf("%s · %d × %d · %s · Read-only", document_title(document.path), app.image_preview_width, app.image_preview_height, document.image_format), style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 		if gui.row(ui, label="image-preview-zoom-controls", width=244, height=28, gap=4, align=.Center) {
-			if gui.button(ui, "−", key="image-preview-zoom-out", width=32, height=28, variant=.Toolbar) {
+			if button_named(ui, gui.button(ui, "−", key="image-preview-zoom-out", width=32, height=28, variant=.Toolbar), "Zoom out") {
 				_ = image_preview_zoom_step(view, rt, -1)
 			}
 			_ = gui.tooltip(ui, "Zoom out")
 			gui.text(ui, fmt.tprintf("%d%%", int(zoom*100+0.5)), style=gui.layout_style(.Row, width=48), text_style=alicorn.Text_Style{overflow=.Clip})
-			if gui.button(ui, "+", key="image-preview-zoom-in", width=32, height=28, variant=.Toolbar) {
+			if button_named(ui, gui.button(ui, "+", key="image-preview-zoom-in", width=32, height=28, variant=.Toolbar), "Zoom in") {
 				_ = image_preview_zoom_step(view, rt, 1)
 			}
 			_ = gui.tooltip(ui, "Zoom in")
 			if gui.button(ui, "Fit", key="image-preview-fit", width=48, height=28, state=alicorn.Button_State{selected=view.fit}, variant=.Toolbar) {
 				_ = image_preview_set_mode(view, rt, true)
 			}
-			if gui.button(ui, "100%", key="image-preview-zoom-100", width=58, height=28, state=alicorn.Button_State{selected=!view.fit && view.zoom == 1}, variant=.Toolbar) {
+			if button_named(ui, gui.button(ui, "100%", key="image-preview-zoom-100", width=58, height=28, state=alicorn.Button_State{selected=!view.fit && view.zoom == 1}, variant=.Toolbar), "Zoom to actual size", alicorn.Button_State{selected=!view.fit && view.zoom == 1}) {
 				_ = image_preview_set_mode(view, rt, false)
 			}
 		}

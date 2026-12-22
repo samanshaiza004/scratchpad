@@ -49,22 +49,22 @@ git_sidebar_header :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	stacked := git_sidebar_is_compact(app, rt, GIT_SIDEBAR_INLINE_WIDTH)
 	direction := alicorn.Layout_Direction.Column if stacked else .Row
 	if gui.layout(ui, gui.layout_style(direction, height=FIT, gap=6), label="git-sidebar-actions") {
-		if git_sidebar_action(ui, "Refresh", key="git-refresh", stacked=stacked) {
+		if git_sidebar_action(ui, "Refresh", "Refresh Git status", key="git-refresh", stacked=stacked) {
 			git_defer_refresh(app, rt)
 		}
-		if git_sidebar_action(ui, "History", key="git-open-history", stacked=stacked) {
+		if git_sidebar_action(ui, "History", "Show repository history", key="git-open-history", stacked=stacked) {
 			git_workbench_select(app, rt, .Git_History)
 		}
-		if git_sidebar_action(ui, "Beside", key="git-open-history-beside", stacked=stacked) {
+		if git_sidebar_action(ui, "Beside", "Open history beside this pane", key="git-open-history-beside", stacked=stacked) {
 			git_defer_workbench_open_beside(app, rt, .Git_History)
 		}
 		_ = gui.tooltip(ui, "Open history beside the current pane")
 	}
 }
 
-git_sidebar_action :: proc(ui: ^gui.UI, label: string, key: gui.UI_Key, stacked: bool) -> bool {
-	return gui.button(ui, label, key=key, grow=0 if stacked else 1, variant=.Toolbar,
-		text_style=GIT_SIDEBAR_ACTION_TEXT, content_style=GIT_SIDEBAR_ACTION_CONTENT)
+git_sidebar_action :: proc(ui: ^gui.UI, label, name: string, key: gui.UI_Key, stacked: bool) -> bool {
+	return button_named(ui, gui.button(ui, label, key=key, grow=0 if stacked else 1, variant=.Toolbar,
+		text_style=GIT_SIDEBAR_ACTION_TEXT, content_style=GIT_SIDEBAR_ACTION_CONTENT), name)
 }
 
 git_sidebar_branch :: proc(ui: ^gui.UI, state: ^bridge.Git_State) {
@@ -133,16 +133,16 @@ git_file_actions :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: bri
 	stacked := git_sidebar_is_compact(app, rt, 140)
 	direction := alicorn.Layout_Direction.Column if stacked else .Row
 	if gui.layout(ui, gui.layout_style(direction, width=FIT, height=FIT, gap=6), label="git-file-actions") {
-		if gui.button(ui, "Diff", key=fmt.tprintf("%s-diff", key), variant=.Toolbar) {
+		if button_named(ui, gui.button(ui, "Diff", key=fmt.tprintf("%s-diff", key), variant=.Toolbar), fmt.tprintf("Show changes in %s", file.path)) {
 			kind := "staged" if staged else "working"
 			git_defer_open_diff(app, rt, kind, file.path, "", untracked=!staged && file.untracked)
 		}
 		// Words, not + and −: a button's label is also its accessible name.
 		if staged {
-			if gui.button(ui, "Unstage", key=fmt.tprintf("%s-unstage", key), state=busy, variant=.Toolbar) {
+			if button_named(ui, gui.button(ui, "Unstage", key=fmt.tprintf("%s-unstage", key), state=busy, variant=.Toolbar), fmt.tprintf("Unstage %s", file.path), busy) {
 				git_defer_path_mutation(app, rt, "git_unstage", file.path, file.original_path)
 			}
-		} else if gui.button(ui, "Stage", key=fmt.tprintf("%s-stage", key), state=busy, variant=.Toolbar) {
+		} else if button_named(ui, gui.button(ui, "Stage", key=fmt.tprintf("%s-stage", key), state=busy, variant=.Toolbar), fmt.tprintf("Stage %s", file.path), busy) {
 			git_defer_path_mutation(app, rt, "git_stage", file.path, file.original_path)
 		}
 	}

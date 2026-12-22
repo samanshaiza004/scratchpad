@@ -184,8 +184,7 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 			set_error(app, "Could not open Settings because the current theme could not be retained for Cancel.")
 			return
 		}
-		app.settings_surface_open = true
-		alicorn.invalidate_root(rt, "Scratchpad Settings opened")
+		settings_surface_show(app, rt)
 		return
 	}
 	if editor_active_preedit(app) && (action_id == ACTION_EDIT_UNDO || action_id == ACTION_EDIT_REDO || action_id == ACTION_SELECTION_EXPAND) {

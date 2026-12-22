@@ -108,13 +108,9 @@ quick_open_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if state.open && state.refocus_query_pending && state.query_node != 0 {
 		if alicorn.focus(rt, state.query_node) { state.refocus_query_pending = false }
 	}
-	if !state.restore_pending { return }
+	if !state.restore_pending || !focus_return(rt, state.overlay_node, state.previous_focus) { return }
 	state.restore_pending = false
-	focus := state.previous_focus
 	state.previous_focus = 0
-	if focus != 0 {
-		if _, found := alicorn.node_info(rt, focus); found { _ = alicorn.focus(rt, focus) }
-	}
 }
 
 quick_open_workspace_path :: proc(workspace_root, relative_path: string, allocator := context.temp_allocator) -> (string, bool) {

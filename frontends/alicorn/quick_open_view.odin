@@ -102,13 +102,23 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, re
 	)
 	defer gui.virtual_list_end(ui, list)
 	state.results_node = list.scroll.id
+	selected_id: alicorn.Semantic_ID
+	if state.selected >= 0 && state.selected < len(results) {
+		selected_id = list_semantic_id(QUICK_OPEN_SEMANTIC_NAMESPACE, results[state.selected].path)
+	}
+	collection := alicorn.semantic_collection_begin(ui, list.scroll.id, list_semantic_id(QUICK_OPEN_SEMANTIC_NAMESPACE),
+		.List_Box, "Quick Open results", u64(len(results)), selected_id=selected_id, current_id=selected_id,
+		realized_first=u64(list.first), realized_last=u64(list.last))
 	for index := list.first; index < list.last; index += 1 {
 		result := results[index]
 		// Keyed by path, so a row keeps its identity as ranking moves it.
-		if gui.button(ui, result.path, key=result.path, height=scaled(rt, QUICK_OPEN_ROW_HEIGHT),
+		clicked := gui.button(ui, result.path, key=result.path, height=scaled(rt, QUICK_OPEN_ROW_HEIGHT),
 			state=alicorn.Button_State{selected=index == state.selected}, variant=.Quiet,
 			text_style=alicorn.Text_Style{overflow=.Ellipsis},
-			content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4)) {
+			content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4))
+		list_option(ui, collection, index, list_semantic_id(QUICK_OPEN_SEMANTIC_NAMESPACE, result.path),
+			result.path, index == state.selected)
+		if clicked {
 			state.selected = index
 			_ = quick_open_execute(app, rt, result.path, true)
 		}

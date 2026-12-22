@@ -26,6 +26,7 @@ semantic set helpers, which are plain `bit_set` literals.
 |---|---|
 | `visual_part_attach`, `visual_part_core`, `visual_part_extension_id`, `position_child`, `positioned` | `alicorn:ui` cannot author the parts of a custom control or place a child at a point. |
 | `surface_shape_rounded_corners` | `alicorn:ui` has no way to build a surface shape. |
+| `semantic_collection_begin`, `semantic_collection_item` | `alicorn:ui` cannot publish a virtualized list as a collection. |
 
 ## Advanced
 

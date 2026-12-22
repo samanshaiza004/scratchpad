@@ -14,8 +14,8 @@ workspace_search_editor_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runti
 			gui.key_string(WORKSPACE_SEARCH_QUERY_KEY),
 			gui.layout_style(.Row, grow=1, height=36), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		app.workspace_search_query_node = query_node
-		if gui.button(ui, "×", key="workspace-search-close", width=34, height=32,
-			variant=.Toolbar) {
+		if button_named(ui, gui.button(ui, "×", key="workspace-search-close", width=34, height=32,
+			variant=.Toolbar), "Close workspace search") {
 			_ = workspace_search_close_tab(app, rt)
 		}
 		_ = gui.tooltip(ui, "Close Search tab")

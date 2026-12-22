@@ -149,7 +149,9 @@ test_git_views_describe_every_row_of_their_lists :: proc(t: ^testing.T) {
 	defer delete(app.git.diff.hunks)
 	if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_Diff), "the diff opens") { return }
 	if !testing.expect_value(t, testui.refresh(&handle, "diff"), testui.Status.Ok) { return }
-	for text in ([]string{"same", "gone one", "gone two", "new one", "new two", "tail"}) {
+	// Each line is read with its change and number, which colour alone would hide.
+	for text in ([]string{"Line 1: same", "Removed line 2: gone one", "Removed line 3: gone two",
+		"Added line 2: new one", "Added line 3: new two", "Line 9: tail"}) {
 		screens_expect_text(t, &handle, text)
 	}
 	app.git.diff.text = ""
@@ -224,9 +226,16 @@ test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
 		defer testui.close(&handle)
 		if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }
 		if !testing.expect_value(t, testui.refresh(&handle, "history"), testui.Status.Ok) { return }
-		full := testui.find(&handle, testui.Query{role=.Button, name="Open Beside", match_role=true, match_name=true})
-		defer testui.destroy_find_result(&full)
+		// Both alternatives have the same spoken name, so look for the words on
+		// the one that is exposed.
+		full := false
+		order, _ := alicorn.retained_node_order(handle.runtime)
+		for id in order {
+			view, found := alicorn.node_presentation(handle.runtime, id)
+			if !found || view.kind != .Button || view.label != "Open Beside" { continue }
+			if _, exposed := alicorn.semantic_node_lookup(handle.runtime, handle.runtime.nodes[id].semantic_id); exposed { full = true }
+		}
 		offered := window_width == 1200
-		testing.expectf(t, (full.match == .Unique) == offered, "full label in a %d pixel window: %v", window_width, full.match)
+		testing.expectf(t, full == offered, "full label in a %d pixel window: %v", window_width, full)
 	}
 }

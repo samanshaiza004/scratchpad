@@ -229,7 +229,7 @@ workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn
 			if gui.row(ui, label="workspace-address-heading", height=26, justify=.Space_Between, align=.Center) {
 				gui.text(ui, fmt.tprintf("Folders in %s", app.workspace_address_browse.directory_path),
 					style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
-				if gui.button(ui, "×", key="workspace-address-close", width=28, height=26, variant=.Quiet) {
+				if button_named(ui, gui.button(ui, "×", key="workspace-address-close", width=28, height=26, variant=.Quiet), "Close the address bar") {
 					workspace_address_close_surface(app, rt, true)
 				}
 			}
