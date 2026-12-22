@@ -30,26 +30,26 @@ scratchpad_styles_ensure :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	}
 	if app.warm_workbench_theme == 0 {
 		theme := scratchpad_workbench_theme()
-		app.warm_workbench_theme = alicorn.style_theme_register(rt, theme)
+		app.warm_workbench_theme = gui.style_theme_register(rt, theme)
 		scratchpad_workbench_theme_destroy(&theme)
 	}
 	if app.warm_editor_theme == 0 {
 		theme := scratchpad_editor_theme()
-		app.warm_editor_theme = alicorn.style_theme_register(rt, theme)
+		app.warm_editor_theme = gui.style_theme_register(rt, theme)
 		scratchpad_editor_theme_destroy(&theme)
 	}
 	if app.cool_light_theme == 0 {
 		theme := scratchpad_cool_light_theme()
-		app.cool_light_theme = alicorn.style_theme_register(rt, theme)
+		app.cool_light_theme = gui.style_theme_register(rt, theme)
 		scratchpad_cool_light_theme_destroy(&theme)
 	}
 	if app.charcoal_ink_theme == 0 {
 		theme := scratchpad_charcoal_ink_theme()
-		app.charcoal_ink_theme = alicorn.style_theme_register(rt, theme)
+		app.charcoal_ink_theme = gui.style_theme_register(rt, theme)
 		scratchpad_charcoal_ink_theme_destroy(&theme)
 	}
 	if app.custom_theme_ready && app.custom_theme_id == 0 {
-		app.custom_theme_id = alicorn.style_theme_register(rt, app.custom_theme_style)
+		app.custom_theme_id = gui.style_theme_register(rt, app.custom_theme_style)
 	}
 	if app.paper_surface_material == alicorn.MATERIAL_FLAT {
 		for definition in scratchpad_editor_theme_materials {

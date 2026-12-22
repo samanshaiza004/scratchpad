@@ -632,7 +632,7 @@ scratchpad_theme_candidate_apply :: proc(app: ^App, rt: ^alicorn.Runtime, candid
 	if !scratchpad_styles_ensure(app, rt) { return false }
 	primary_id := app.custom_theme_id
 	if primary_id == 0 {
-		primary_id = alicorn.style_theme_register(rt, candidate.style)
+		primary_id = gui.style_theme_register(rt, candidate.style)
 		if primary_id == 0 { return false }
 		// Reserve the Runtime-local slot immediately. If preparing another
 		// Runtime fails, the next attempt replaces this hidden slot instead of
@@ -666,7 +666,7 @@ scratchpad_theme_candidate_apply :: proc(app: ^App, rt: ^alicorn.Runtime, candid
 			return false
 		}
 		if floating_app.custom_theme_id == 0 {
-			floating_id = alicorn.style_theme_register(floating.runtime, candidate.style)
+			floating_id = gui.style_theme_register(floating.runtime, candidate.style)
 			if floating_id == 0 {
 				floating_editor_scope_leave(floating, floating_app, &scope)
 				if primary_prepared_valid { alicorn.style_theme_replace_abort(&primary_prepared) }

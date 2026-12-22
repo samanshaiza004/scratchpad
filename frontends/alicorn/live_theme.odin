@@ -299,7 +299,7 @@ scratchpad_live_theme_apply :: proc(
 	if target == 0 || (applied_theme_id^ == target && applied_signature^ == app.live_theme.active_signature) {
 		return false
 	}
-	replacement := alicorn.style_theme_replace(rt, target, app.live_theme.active_style)
+	replacement := gui.style_theme_replace(rt, target, app.live_theme.active_style)
 	switch replacement {
 	case .Replaced:
 		applied_theme_id^ = target

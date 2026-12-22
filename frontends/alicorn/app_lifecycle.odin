@@ -161,7 +161,7 @@ application_start :: proc(app: ^App, waker: gui.Application_Waker) {
 	if app.appearance_fixture_workbench {
 		// One fixture-only deadline lets document loading settle before the host
 		// captures at one second. It adds no periodic wake to ordinary operation.
-		_ = alicorn.application_schedule_after(app.services.scheduler, .Opportunistic, 1_200_000_000)
+		_ = gui.ui_schedule_after(app.services.scheduler, .Opportunistic, 1_200_000_000)
 	}
 }
 
@@ -314,7 +314,7 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 	workspace_address_take_completion(app, rt)
 	if floating := app.floating_window; floating != nil && !document_is_open(&app.backend.state, floating.document_id) {
 		floating.return_to_tabs = false
-		alicorn.hosted_window_close(app.services.windows)
+		gui.ui_window_close(app.services.windows)
 	}
 	application_visible_window_wake(app, rt, &app.visible_window_lane)
 	if floating := app.floating_window; floating != nil && floating.visible_window_lane.thread != nil {

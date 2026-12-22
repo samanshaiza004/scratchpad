@@ -167,15 +167,15 @@ editor_accessibility_build_semantics :: proc(
 	pending_edit := editor_accessibility_document_has_pending_edit(app, document.id)
 	view_revision_matches := view.authoritative_revision == document.editor_revision
 	projection_usable := projection_matches && projection.supported && !pending_edit && view_revision_matches && view.optimistic_pending_edits == 0
-	area_actions := alicorn.semantic_actions_add({}, .Focus)
+	area_actions := alicorn.Semantic_Actions{.Focus}
 	if projection_usable {
-		area_actions = alicorn.semantic_actions_add(area_actions, .Set_Text_Selection)
-		area_actions = alicorn.semantic_actions_add(area_actions, .Replace_Selected_Text)
+		area_actions += {.Set_Text_Selection}
+		area_actions += {.Replace_Selected_Text}
 	}
 	area_states: alicorn.Semantic_States
 	description := ""
 	if pending_edit || !view_revision_matches {
-		area_states = alicorn.semantic_states_add(area_states, .Busy)
+		area_states += {.Busy}
 		description = "Document text is synchronizing with the authoritative source."
 	} else if projection_matches && !projection.supported {
 		description = editor_accessibility_unsupported_reason_string(projection.unsupported_reason)
@@ -184,7 +184,7 @@ editor_accessibility_build_semantics :: proc(
 	} else if !lane_available && !projection_matches {
 		description = "Accessible source-text worker is unavailable."
 	} else if !projection_matches {
-		area_states = alicorn.semantic_states_add(area_states, .Busy)
+		area_states += {.Busy}
 		description = "Accessible source text is loading."
 	}
 	area_label := document_title(document.path)

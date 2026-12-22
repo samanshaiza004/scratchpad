@@ -275,7 +275,7 @@ workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn
 						if row.kind == .Recent { row_description = "Recent workspace folder" }
 						row_states := alicorn.Semantic_States{}
 						if index == app.workspace_address_selected_index {
-							row_states = alicorn.semantic_states_add(row_states, .Selected)
+							row_states += {.Selected}
 						}
 						_ = gui.semantic_describe(
 							ui,
@@ -283,7 +283,7 @@ workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn
 							row.label,
 							description=row_description,
 							states=row_states,
-							actions=alicorn.semantic_actions_add({}, .Press),
+							actions=alicorn.Semantic_Actions{.Press},
 						)
 						_ = gui.icon(ui, .Folder_Closed, key=gui.key_string("workspace-address-folder-icon"), size=16)
 						_ = gui.text(

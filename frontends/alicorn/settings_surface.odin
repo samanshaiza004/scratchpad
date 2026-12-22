@@ -213,7 +213,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 			style.padding, style.gap, style.align = 10*form.scale, 10*form.scale, .Center
 			button, button_open := gui.button_begin(ui, "", key=gui.key_string("settings-editor-font-family"), style=style, variant=.Default)
 			if button_open {
-				_ = gui.semantic_describe(ui, .Button, fmt.tprintf("Choose editor font family: %s", family), actions=alicorn.semantic_actions_add({}, .Press))
+				_ = gui.semantic_describe(ui, .Button, fmt.tprintf("Choose editor font family: %s", family), actions=alicorn.Semantic_Actions{.Press})
 				gui.text(ui, family, key="settings-editor-font-family-value", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=18, overflow=.Ellipsis})
 				_ = gui.icon(ui, .Chevron_Down, key=gui.key_string("settings-editor-font-family-chevron"), size=18*form.scale)
 				gui.button_end(ui, button)

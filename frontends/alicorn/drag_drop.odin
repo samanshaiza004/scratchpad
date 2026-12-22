@@ -4,6 +4,7 @@ import "core:os"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
@@ -134,7 +135,7 @@ workspace_drag_export_source :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if root == "" { return false }
 	absolute_path, path_error := os.join_path({root, app.workspace_drag_source_path}, context.temp_allocator)
 	if path_error != nil || absolute_path == "" { return false }
-	if !alicorn.application_file_drag_start(app.services.file_drag, absolute_path) { return false }
+	if !gui.ui_file_drag_start(app.services.file_drag, absolute_path) { return false }
 	_ = alicorn.drag_cancel(rt)
 	return true
 }

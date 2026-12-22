@@ -1,6 +1,7 @@
 package main
 
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 // Hit testing source positions and pointer selection.
@@ -138,9 +139,9 @@ editor_pointer_outside_viewport :: proc(rt: ^alicorn.Runtime, owner_id: alicorn.
 editor_schedule_selection_autoscroll :: proc(app: ^App, outside: bool) {
 	if app == nil { return }
 	if outside {
-		_ = alicorn.application_schedule_after(app.services.scheduler, .Frequent, EDITOR_SELECTION_AUTOSCROLL_INTERVAL_NS)
+		_ = gui.ui_schedule_after(app.services.scheduler, .Frequent, EDITOR_SELECTION_AUTOSCROLL_INTERVAL_NS)
 	} else {
-		_ = alicorn.application_cancel_scheduled_wake(app.services.scheduler, .Frequent)
+		_ = gui.ui_cancel_scheduled_wake(app.services.scheduler, .Frequent)
 	}
 }
 

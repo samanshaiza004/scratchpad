@@ -1198,9 +1198,9 @@ pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_s
 								content_style=gui.button_content_style(.Start,padding_x=0,padding_y=0)) { s.selected=pin.id; pinned_command(app,rt,"go_to_source",pin.id) }
 							heading_states:=alicorn.Semantic_States{}
 							heading_actions:=alicorn.Semantic_Actions{}
-							if heading_disabled {heading_states=alicorn.semantic_states_add(heading_states,.Disabled)} else {
-								heading_actions=alicorn.semantic_actions_add(heading_actions,.Press)
-								heading_actions=alicorn.semantic_actions_add(heading_actions,.Focus)
+							if heading_disabled {heading_states+={.Disabled}} else {
+								heading_actions+={.Press}
+								heading_actions+={.Focus}
 							}
 							_ = gui.semantic_describe(ui,.Button,display_name,description=accessible_description,states=heading_states,actions=heading_actions)
 							gui.tooltip(ui,pin.path)
