@@ -14,6 +14,27 @@ Editor tabs in one pane group, does not persist pane placement, and does not
 yet host terminal sessions. See the [Git client guide](../../docs/GIT-CLIENT.md)
 for the full scope and boundaries.
 
+## Source map
+
+The frontend is one Odin package. File names say what each part is
+responsible for; start at the top and follow only the feature you need.
+
+| Files | Responsibility |
+|---|---|
+| `main.odin` | Entry point: command line, application setup and the `gui.run` call. |
+| `app_state.odin` | `App`, the application state. |
+| `app_lifecycle.odin` | Backend start and stop, host callbacks, wakes and error notices. |
+| `app_keys.odin`, `app_actions.odin`, `app_action_ids.odin` | Key routing, command actions and their identifiers. |
+| `app_documents.odin` | Open-document lookup and command results. |
+| `app_layout.odin`, `workbench*.odin`, `tabs.odin` | What the window shows: the workbench, panes and tabs. |
+| `editor_model.odin`, `editor_publication.odin` | Editor view state and the source windows the backend publishes. |
+| `editor_pointer.odin`, `editor_keys.odin`, `editor_text_input.odin`, `editor_clipboard.odin`, `editor_selection.odin` | Editor interaction. |
+| `editor_edits.odin` | Optimistic edits and their ordered delivery to the backend. |
+| `editor_rendering.odin`, `app_editor_view.odin`, `editor_accessibility*.odin` | Editor presentation and semantics. |
+| `quick_open*.odin`, `command_palette.odin`, `find_search*.odin`, `git*.odin`, `settings*.odin` | One feature each. |
+| `floating_window.odin` | Detached document windows. |
+| `bridge/` | The boundary with the Go application, which owns documents. |
+
 ## Run
 
 From the repository root:
