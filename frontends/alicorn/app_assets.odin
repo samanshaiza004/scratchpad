@@ -20,6 +20,7 @@ Scratchpad_Image_Retirement :: struct {
 scratchpad_application_initialize :: proc(app: ^App, rt: ^alicorn.Runtime) {
     if app == nil || rt == nil { return }
     if app.primary_runtime == nil { app.primary_runtime = rt }
+    mem_track_bind_runtime(rt)
     _ = alicorn.font_load_bytes(rt, .UI, SCRATCHPAD_UI_FONT_DATA)
     _ = alicorn.font_load_italic_bytes(rt, .UI, SCRATCHPAD_UI_ITALIC_FONT_DATA)
     _ = alicorn.font_load_bytes(rt, .Monospace, SCRATCHPAD_MONO_FONT_DATA)

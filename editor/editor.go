@@ -2,8 +2,13 @@ package editor
 
 import (
 	"errors"
+	"os"
 	"unicode"
 )
+
+// diagnosticsDisableUndo is an opt-in research switch for issue #292 memory
+// attribution. It is off unless the environment explicitly sets it.
+var diagnosticsDisableUndo = os.Getenv("SCRATCHPAD_DISABLE_UNDO") == "1"
 
 // ScratchEditor is the intentionally boring Gate B behavior shell around
 // Buffer. It supports one byte-oriented caret, one selection, local grapheme
@@ -91,6 +96,21 @@ func NewScratchEditor(source []byte) *ScratchEditor {
 // make a document dirty.
 func (e *ScratchEditor) Revision() uint64 {
 	return e.revision
+}
+
+// HistoryStats reports the retained undo/redo record count and the retained
+// inserted/deleted byte totals. It exists for opt-in memory diagnostics.
+func (e *ScratchEditor) HistoryStats() (undoCount, undoBytes, redoCount, redoBytes int) {
+	if e == nil {
+		return 0, 0, 0, 0
+	}
+	for _, record := range e.undo {
+		undoBytes += len(record.deleted) + len(record.inserted)
+	}
+	for _, record := range e.redo {
+		redoBytes += len(record.deleted) + len(record.inserted)
+	}
+	return len(e.undo), undoBytes, len(e.redo), redoBytes
 }
 
 // CanUndo reports whether the editor has a source edit that can be undone.
@@ -843,6 +863,13 @@ func (e *ScratchEditor) replaceWithSelectionIntent(start, end int, text []byte, 
 			previous.afterCursor, previous.afterAnchor = e.Cursor, e.Anchor
 			previous.afterRevision = afterRevision
 		}
+	}
+	if diagnosticsDisableUndo {
+		// Keep no undo record when explicitly disabled for diagnostics.
+		e.undo = nil
+		e.redo = nil
+		e.BreakUndoGroup()
+		return edit, nil
 	}
 	if !canCoalesce {
 		e.undo = append(e.undo, record)
