@@ -52,10 +52,8 @@ editor_text_key :: proc(
 		if event.key == .Tab { return true }
 		return false
 	}
-	if view.pending_document_edge != .None && event.key != .Document_Start && event.key != .Document_End {
-		view.pending_document_edge = .None
-		view.pending_document_edge_shift = false
-	}
+	if !pinned_owner && editor_pending_move_step(app, rt, view, owner, document, event) { return true }
+	view.pending_move = {}
 	if event.key == .Tab {
 		if event.control || event.alt || event.super { return false }
 		table_action := ACTION_MARKDOWN_TABLE_NEXT
@@ -284,20 +282,18 @@ editor_text_key :: proc(
 				next_caret = target_byte
 				next_affinity = .Leading if event.key == .Document_Start else .Trailing
 			} else {
-				line_count := document.line_count
-				if view.optimistic_pending_edits > 0 {
-					if view.optimistic_line_delta < 0 {
-						removed := u64(-view.optimistic_line_delta)
-						line_count = line_count-removed if removed < line_count else 1
-					} else {
-						line_count += u64(view.optimistic_line_delta)
-					}
-				}
+				line_count := editor_view_line_count(view, document.line_count)
 				target_line := u64(0) if event.key == .Document_Start else (line_count-1 if line_count > 0 else 0)
 				target, target_found := editor_window_line(window, target_line)
 				if !target_found {
-					view.pending_document_edge = .Start if event.key == .Document_Start else .End
-					view.pending_document_edge_shift = shift
+					caret, _, _, _ := editor_line_visual_caret_metrics(
+						rt, window, line, document.language, 0, false, 0, old_caret, old_affinity,
+						text_scale=editor_text_scale_effective(app),
+					)
+					view.pending_move = {
+						kind=.Document_Start if event.key == .Document_Start else .Document_End,
+						shift=shift, caret_height=caret.rect.h,
+					}
 					_ = editor_ensure_line_visible(rt, view, owner, int(target_line), "Scratchpad editor moved to document edge")
 					view.preferred_x_set = false
 					alicorn.invalidate_root(rt, "Scratchpad editor requested a bounded document-edge window")
@@ -345,133 +341,46 @@ editor_text_key :: proc(
 				if current_target_found && current_target.is_cell { view.preferred_x += current_target.cell_origin_x }
 				view.preferred_x_set = true
 			}
-			target_line := current_line
-			target_visual_row := -1
-			target_visual_y: f32 = 0
+			vertical := Editor_Vertical_Target{line=current_line, visual_row=EDITOR_VISUAL_ROW_AT_Y}
+			line_count := editor_view_line_count(view, document.line_count)
+			direction := -1 if event.key == .Up || event.key == .Page_Up else 1
 			if event.key == .Up || event.key == .Down {
-				direction := -1 if event.key == .Up else 1
 				next_visual_row := current_geometry.line_index+direction
 				if next_visual_row >= 0 && next_visual_row < current_visual_rows {
-					target_visual_row = next_visual_row
-				} else if direction < 0 {
-					target_line = current_line-1 if current_line > 0 else 0
+					vertical.visual_row = next_visual_row
 				} else {
-					line_count := document.line_count
-					if view.optimistic_pending_edits > 0 {
-						if view.optimistic_line_delta < 0 {
-							removed := u64(-view.optimistic_line_delta)
-						line_count = line_count-removed if removed < line_count else 1
-						} else {
-							line_count += u64(view.optimistic_line_delta)
-						}
-					}
-					last_line := line_count-1 if line_count > 0 else 0
-					target_line = min(current_line+1, last_line)
+					next_line, next_found := editor_next_line(view, current_line, direction, line_count, !pinned_owner)
+					if !next_found { return true }
+					vertical.line = next_line
+					if next_line != current_line { vertical.visual_row = 0 if direction > 0 else EDITOR_VISUAL_ROW_LAST }
 				}
 			} else {
-					geometry_index := editor_geometry_index(view)
-					if !pinned_owner && geometry_index != nil && geometry_index.item_count > 0 && owner_found {
-					page := max(owner_node.scroll_viewport_height-current_geometry.rect.h, current_geometry.rect.h)
-						current_row := editor_geometry_row(view, int(current_line))
-						current_content_y := alicorn.virtual_list_height_index_item_top(geometry_index, current_row) +
-					                     current_geometry.rect.y + current_geometry.rect.h*0.5
-					target_content_y := current_content_y-page if event.key == .Page_Up else current_content_y+page
-						target_row := clamp(alicorn.virtual_list_height_index_item_at(geometry_index, target_content_y), 0, geometry_index.item_count-1)
-						target_line = u64(editor_geometry_source_line(view, target_row))
-						target_visual_y = target_content_y-alicorn.virtual_list_height_index_item_top(geometry_index, target_row)
-						target_visual_y = min(max(target_visual_y, 0),
-							max(alicorn.virtual_list_height_index_item_height(geometry_index, target_row)-0.5, 0))
-				} else {
-					step := u64(1)
-					if owner_found {
-					step = u64(max(int(owner_node.scroll_viewport_height/(EDITOR_ROW_HEIGHT*text_scale))-1, 1))
-					}
-					if event.key == .Page_Up {
-						target_line = current_line-step if current_line > step else 0
-					} else {
-						line_count := document.line_count
-						last_line := line_count-1 if line_count > 0 else 0
-						target_line = min(current_line+step, last_line)
-					}
-				}
+				viewport_height := owner_node.scroll_viewport_height if owner_found else 0
+				vertical = editor_page_target(
+					view, current_line, current_geometry.rect.y+current_geometry.rect.h*0.5, current_geometry.rect.h,
+					viewport_height, line_count, text_scale, direction, !pinned_owner,
+				)
 			}
-			if !pinned_owner && manual_folding_projection_active(view) && target_visual_row < 0 &&
-			   (event.key == .Up || event.key == .Down) {
-				direction := -1 if event.key == .Up else 1
-				visible_line, visible_found := manual_folding_adjacent_visible_line(view, current_line, direction)
-				if !visible_found { return true }
-				target_line = visible_line
-			}
-			target, target_found := editor_window_line(window, target_line)
+			target, target_found := editor_window_line(window, vertical.line)
 			if !pinned_owner && !target_found && manual_folding_projection_active(view) {
-				if cached := manual_folding_cached_window(view, target_line); cached != nil {
+				if cached := manual_folding_cached_window(view, vertical.line); cached != nil {
 					window = cached
-					target, target_found = editor_window_line(window, target_line)
+					target, target_found = editor_window_line(window, vertical.line)
 				}
 			}
 			if !target_found {
 				if pinned_owner {
-					_ = pinned_edit_window_load(app, target_line, view.caret_byte)
-					_ = pinned_edit_ensure_line_visible(app, rt, target_line)
+					_ = pinned_edit_window_load(app, vertical.line, view.caret_byte)
+					_ = pinned_edit_ensure_line_visible(app, rt, vertical.line)
+					alicorn.invalidate_root(rt, "Pinned vertical navigation reached the bounded source window edge")
 				} else {
-					_ = editor_ensure_line_visible(rt, view, owner, int(target_line), "Scratchpad requested the bounded window for vertical editor navigation")
+					editor_pending_move_set(rt, view, owner, vertical, current_geometry.rect.h, shift)
 				}
-				alicorn.invalidate_root(rt, "Scratchpad vertical editor navigation reached the bounded source window edge")
 				return true
 			}
-			target_node := alicorn.Node_ID(0)
-			target_width := wrap_width
-			target_display_line := target^
-			target_target: Editor_Row_Target
-			target_target_found := false
-			target_origin_x: f32 = 0
-			if !pinned_owner && editor_table_line_is_projected(window, target) && editor_table_line_fit(window, target, wrap_width, text_scale) {
-				target_layout := editor_table_row_layout(window, target, wrap_width, text_scale=text_scale)
-				target_cell_index := editor_table_cell_for_x(target_layout, view.preferred_x)
-				if current_target_found && current_target.is_cell { target_cell_index = current_target.cell_index }
-				if target_cell_index >= 0 && target_cell_index < len(target_layout.cells) {
-					target_display_line = target_layout.cells[target_cell_index]
-					target_width = target_layout.widths[target_cell_index]
-					target_origin_x = target_layout.origins[target_cell_index]
-					for candidate in app.editor_row_targets {
-						if candidate.logical_line == target_line && candidate.is_cell && candidate.cell_index == target_cell_index {
-							target_target, target_target_found = candidate, true
-							break
-						}
-					}
-				}
-			}
-			if !target_target_found && (pinned_owner || !current_target_found || !current_target.is_cell || !editor_table_line_is_projected(window, target)) {
-				target_target, target_target_found = editor_row_target_for_source(rows, target_line, target.source_start)
-				if target_target_found { target_display_line, _ = editor_display_line_for_target(window, target, target_target) }
-			}
-			if target_target_found {
-				target_node = target_target.node
-				if target_target.is_cell {
-					target_width = target_target.cell_width
-					target_origin_x = target_target.cell_origin_x
-				}
-			}
-			mapped_visual_row := -1
-			if event.key == .Up || event.key == .Down {
-				if target_line != current_line {
-					_, target_visual_rows, _, target_measured := editor_line_visual_caret_metrics(
-						rt, window, &target_display_line, document.language, target_width, presentation_current,
-						target_node, 0, .Leading, false, view.wrap_mode, text_scale,
-					)
-					if !target_measured { return true }
-					mapped_visual_row = 0 if event.key == .Down else target_visual_rows-1
-				} else {
-					mapped_visual_row = target_visual_row
-				}
-			}
-			target_visual_x := view.preferred_x
-			if target_target_found && target_target.is_cell || target_origin_x > 0 {
-				target_visual_x -= target_origin_x
-			}
-			mapped_caret, mapped_affinity, moved := editor_source_at_visual_point(
-				rt, window, &target_display_line, document.language, target_width, presentation_current,
-				target_node, target_visual_x, target_visual_y, mapped_visual_row, view.wrap_mode, text_scale,
+			mapped_caret, mapped_affinity, moved := editor_vertical_caret(
+				app, rt, view, window, target, vertical, rows, current_target, current_target_found,
+				document.language, wrap_width, presentation_current, text_scale, pinned_owner,
 			)
 			if !moved { return true }
 			next_caret, next_affinity = mapped_caret, mapped_affinity

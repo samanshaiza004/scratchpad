@@ -181,8 +181,7 @@ Editor_View_State :: struct {
 	preedit_replace_end: u64,
 	preedit_selection_start: int,
 	preedit_selection_end: int,
-	pending_document_edge: Editor_Document_Edge,
-	pending_document_edge_shift: bool,
+	pending_move: Editor_Pending_Move,
 	dragging_selection: bool,
 	drag_selection_granularity: Editor_Selection_Granularity,
 	drag_selection_start: u64,
@@ -238,7 +237,23 @@ Editor_View_State :: struct {
 	source_window_error: string,
 }
 
-Editor_Document_Edge :: enum { None, Start, End }
+Editor_Pending_Move_Kind :: enum { None, Document_Start, Document_End, Line }
+
+// A key can send the caret to a line outside the bounded source window. The
+// destination waits here until that line loads, and further keys go on from it.
+Editor_Pending_Move :: struct {
+	kind:       Editor_Pending_Move_Kind,
+	shift:      bool,
+	// How tall the caret was, for paging on from here.
+	caret_height: f32,
+	// The rest describes a .Line move, which keeps the view's preferred_x.
+	line:       u64,
+	content_y:  f32, // from the top of the line
+	visual_row: int, // or EDITOR_VISUAL_ROW_AT_Y to use content_y
+}
+
+EDITOR_VISUAL_ROW_AT_Y :: -1
+EDITOR_VISUAL_ROW_LAST :: max(int)
 
 // Pointer selection keeps its original granularity for the duration of a
 // captured drag, as native text views do for character/word/line selection.
@@ -688,34 +703,46 @@ editor_view_reconcile_positions :: proc(view: ^Editor_View_State, window: ^Edito
 	return true
 }
 
-// A document-edge key may target a line outside the bounded source window.
-// Keep the intent frontend-local until the corresponding window is installed.
 editor_view_resolve_document_edge :: proc(
 	view: ^Editor_View_State,
 	window: ^Editor_Window,
 	line_count: u64,
 ) -> bool {
-	if view == nil || window == nil || view.pending_document_edge == .None || line_count == 0 { return false }
-	target_line := u64(0) if view.pending_document_edge == .Start else line_count-1
+	if view == nil || window == nil || line_count == 0 { return false }
+	move := view.pending_move
+	if move.kind != .Document_Start && move.kind != .Document_End { return false }
+	target_line := u64(0) if move.kind == .Document_Start else line_count-1
 	line, found := editor_window_line(window, target_line)
 	if !found { return false }
 	position := line.source_start
 	affinity: alicorn.Text_Affinity = .Leading
-	if view.pending_document_edge == .End {
+	if move.kind == .Document_End {
 		position = line.source_end
 		affinity = .Trailing
 	}
-	position = editor_normalize_source_position(line, position)
+	editor_view_finish_pending_move(view, editor_normalize_source_position(line, position), affinity)
+	view.preferred_x_set = false
+	return true
+}
+
+editor_view_finish_pending_move :: proc(view: ^Editor_View_State, position: u64, affinity: alicorn.Text_Affinity) {
 	view.caret_byte = position
 	view.caret_affinity = affinity
-	if !view.pending_document_edge_shift {
+	if !view.pending_move.shift {
 		view.selection_anchor = position
 		view.anchor_affinity = affinity
 	}
-	view.pending_document_edge = .None
-	view.pending_document_edge_shift = false
-	view.preferred_x_set = false
-	return true
+	view.pending_move = {}
+}
+
+// The document's line count with the edits that are still on their way.
+editor_view_line_count :: proc(view: ^Editor_View_State, document_line_count: u64) -> u64 {
+	if view.optimistic_pending_edits == 0 { return document_line_count }
+	if view.optimistic_line_delta < 0 {
+		removed := u64(-view.optimistic_line_delta)
+		return document_line_count-removed if removed < document_line_count else 1
+	}
+	return document_line_count+u64(view.optimistic_line_delta)
 }
 
 // Go-to-line remains a byte-based view intent until its logical row is in the
@@ -752,8 +779,7 @@ editor_view_resolve_goto_line :: proc(
 	view.pending_goto_line = false
 	view.pending_goto_column = 0
 	view.pending_goto_target_line = 0
-	view.pending_document_edge = .None
-	view.pending_document_edge_shift = false
+	view.pending_move = {}
 	view.preferred_x_set = false
 	return true
 }

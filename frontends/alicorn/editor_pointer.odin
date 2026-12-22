@@ -425,8 +425,7 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 		)
 		if !hit { return }
 		editor_undo_group_break(view)
-		view.pending_document_edge = .None
-		view.pending_document_edge_shift = false
+		view.pending_move = {}
 		if !editor_apply_pointer_selection(view, window, source_byte, affinity, event.click_count, event.modifiers.shift) { return }
 		pinned_edit_selection_sync(app)
 		view.dragging_selection = true
@@ -451,7 +450,7 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 			old_anchor, old_caret := view.selection_anchor, view.caret_byte
 			old_anchor_affinity, old_caret_affinity := view.anchor_affinity, view.caret_affinity
 			editor_undo_group_break(view)
-			view.pending_document_edge, view.pending_document_edge_shift = .None, false
+			view.pending_move = {}
 			selection_scope: alicorn.Application_Mutation_Scope
 			when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 				selection_scope = alicorn.application_mutation_begin(
@@ -488,8 +487,7 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 	}
 	if source_byte, affinity, ok := editor_source_at_pointer(app, rt, event.x, event.y); ok {
 		editor_undo_group_break(view)
-		view.pending_document_edge = .None
-		view.pending_document_edge_shift = false
+		view.pending_move = {}
 		window, authoritative := editor_view_window(view, &app.editor_window, app.editor_window_ready, document.id, document.editor_revision)
 		if !authoritative { return }
 		selection_scope: alicorn.Application_Mutation_Scope

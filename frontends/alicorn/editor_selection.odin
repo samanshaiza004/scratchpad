@@ -65,8 +65,7 @@ editor_apply_backend_selection :: proc(
 		}
 	}
 	view.preferred_x_set = false
-	view.pending_document_edge = .None
-	view.pending_document_edge_shift = false
+	view.pending_move = {}
 	line_needs_reveal := !selection_only || !editor_line_fully_visible(
 		rt, app.editor_scroll_owner, app.editor_row_targets[:], selection.cursor_line,
 	)

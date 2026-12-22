@@ -587,6 +587,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 		view.restore_y_pending = true
 		view.restore_token = alicorn.RESTORE_TOKEN_NONE
 	}
+	editor_view_resolve_pending_line(app, rt, view, document, window, window_matches, wrap_width, presentation_visual, text_scale)
 	// Source-relative destinations override a tab's saved offset long enough
 	// to realize their row; exact shaped geometry resolves after this build.
 	request := view.reveal_request

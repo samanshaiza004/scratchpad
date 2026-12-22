@@ -414,8 +414,7 @@ pinned_edit_history :: proc(app: ^App, rt: ^alicorn.Runtime, redo: bool) {
 				view.selection_anchor=result.editor_selection.anchor_byte
 				view.caret_byte=result.editor_selection.cursor_byte
 				view.preferred_x_set=false
-				view.pending_document_edge=.None
-				view.pending_document_edge_shift=false
+				view.pending_move = {}
 				if app.editor_window_ready && app.editor_window.document_id==app.pinned.edit_document_id {
 					editor_window_destroy(&app.editor_window)
 					app.editor_window_ready=false
@@ -526,8 +525,7 @@ pinned_edit_begin :: proc(
 		view.caret_affinity = initial_affinity
 	}
 	view.authoritative_revision = document.editor_revision
-	view.pending_document_edge = .None
-	view.pending_document_edge_shift = false
+	view.pending_move = {}
 	view.dragging_selection = false
 	view.preferred_x_set = false
 	editor_undo_group_break(view)

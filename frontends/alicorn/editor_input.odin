@@ -345,8 +345,7 @@ editor_source_bytes_valid_utf8 :: proc(bytes: []u8) -> bool {
 editor_select_all :: proc(view: ^Editor_View_State, document_byte_length: u64) {
 	if view == nil { return }
 	editor_preedit_clear(view)
-	view.pending_document_edge = .None
-	view.pending_document_edge_shift = false
+	view.pending_move = {}
 	view.selection_anchor = 0
 	view.caret_byte = document_byte_length
 	view.anchor_affinity = .Leading

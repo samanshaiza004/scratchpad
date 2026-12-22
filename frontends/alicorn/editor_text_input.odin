@@ -98,8 +98,7 @@ editor_text_input :: proc(
 		return
 	}
 	if event.kind != .Commit { return }
-	view.pending_document_edge = .None
-	view.pending_document_edge_shift = false
+	view.pending_move = {}
 	if len(event.text) == 0 {
 		if view.preedit_active && !view.preedit_recoverable {
 			editor_preedit_clear(view)

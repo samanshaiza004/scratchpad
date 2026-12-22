@@ -67,6 +67,9 @@ as separate entries.
 
 ### Fixed
 
+- Page Up, Page Down and held arrow keys keep every press in a large file. Presses
+  that came before the next lines had loaded used to scroll without moving the
+  caret or extending the selection.
 - The line and column in the status bar are no longer cut to "Ln ..." beside
   empty space.
 - Where tabs have a row of their own (Linux, and split panes everywhere), they

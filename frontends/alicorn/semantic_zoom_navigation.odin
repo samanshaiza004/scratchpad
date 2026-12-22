@@ -168,7 +168,7 @@ semantic_zoom_navigation_key :: proc(
 	old_caret, old_affinity := view.caret_byte, view.caret_affinity
 	next_caret, next_affinity := old_caret, old_affinity
 	selection_exists := view.selection_anchor != old_caret
-	view.pending_document_edge, view.pending_document_edge_shift = .None, false
+	view.pending_move = {}
 	direction := 0
 	if event.key == .Left || event.key == .Word_Left || event.key == .Up || event.key == .Page_Up { direction = -1 }
 	if event.key == .Right || event.key == .Word_Right || event.key == .Down || event.key == .Page_Down { direction = 1 }
