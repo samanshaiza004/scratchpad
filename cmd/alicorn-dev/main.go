@@ -276,6 +276,13 @@ func run(args []string) error {
 		if err := runCommand(root, testEnv, "odin", odinExe, testArgs...); err != nil {
 			return fmt.Errorf("Alicorn workbench integration tests: %w", err)
 		}
+		if runtime.GOOS != "linux" {
+			// Linux has no custom title bar, so its tabs and workspace tools are
+			// laid out differently. Test that layout here as well.
+			if err := runCommand(root, testEnv, "odin", odinExe, append(testArgs, "-define:SCRATCHPAD_CUSTOM_TITLEBAR=false")...); err != nil {
+				return fmt.Errorf("Alicorn workbench integration tests without a custom title bar: %w", err)
+			}
+		}
 		return nil
 	case "run", "smoke":
 		frontendEnv, err := prepareNativeFrontendEnv(root, env)

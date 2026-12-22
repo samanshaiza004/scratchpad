@@ -145,6 +145,8 @@ scratchpad_workbench_group_tabs_build :: proc(
 	}
 	options := alicorn.DEFAULT_TAB_BAR_OPTIONS
 	options.height = height
+	options.min_tab_width = scaled(rt, SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH)
+	options.max_tab_width = scaled(rt, options.max_tab_width)
 	options.close_policy = .Selected_Or_Hover
 	options.drag_type = SCRATCHPAD_DRAG_TABS
 	options.animate_drag_reorder = true
@@ -152,7 +154,6 @@ scratchpad_workbench_group_tabs_build :: proc(
 		options.drag_tracking = alicorn.DRAG_TRACKING_HORIZONTAL_MAGNETIC
 	}
 	if compact {
-		options.min_tab_width = scaled(rt, SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH)
 		options.max_tab_width = scaled(rt, SCRATCHPAD_TAB_MAX_WIDTH)
 		options.gap = 0
 		options.presentation = .Compact
@@ -300,8 +301,8 @@ workbench_group_render :: proc(
 		_ = gui.semantic_bind(ui, workbench_group_semantic_id(group_id))
 		_ = gui.drop_target(ui, SCRATCHPAD_DRAG_TABS, workbench_group_semantic_id(group_id), .On)
 		if app_workbench_group_count(app) > 1 {
-			if gui.surface(ui, gui.layout_style(.Row, height=34, gap=1, padding=2, clip=true), role=.Subtle_Surface, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.55)) {
-				scratchpad_workbench_group_tabs_build(app, ui, rt, group_id, width, 30, false, true)
+			if gui.surface(ui, gui.layout_style(.Row, height=scaled(rt, 34), gap=1, padding=2, clip=true), role=.Subtle_Surface, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.55)) {
+				scratchpad_workbench_group_tabs_build(app, ui, rt, group_id, width, scaled(rt, 30), false, true)
 			}
 		}
 		if app.workspace_search_mode && window.focused_group_id == group_id {

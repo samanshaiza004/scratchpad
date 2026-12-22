@@ -5,6 +5,11 @@ import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import bridge "./bridge"
 
+// Tabs and workspace tools sit in the window's own title bar where the platform
+// supports it. Elsewhere they have rows of their own. Set it to false to build
+// or test the Linux layout on another platform.
+CUSTOM_TITLEBAR :: #config(SCRATCHPAD_CUSTOM_TITLEBAR, ODIN_OS == .Darwin || ODIN_OS == .Windows)
+
 SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT :: f32(42)
 SCRATCHPAD_CONTENT_TITLEBAR_TAB_HEIGHT :: SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT
 SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH :: f32(136)
@@ -113,7 +118,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 	logical_width, logical_height := int(viewport.w), int(viewport.h)
 	dpi_scale := max(gui.display_scale(ctx), 1)
 	root_gap := f32(8)
-	when ODIN_OS == .Darwin || ODIN_OS == .Windows { root_gap = 0 }
+	when CUSTOM_TITLEBAR { root_gap = 0 }
 	environment := gui.style_begin(ctx, scratchpad_workbench_style_environment(app))
 	defer gui.style_end(ctx, environment)
 	app.window_chrome_header_node = 0
@@ -125,7 +130,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 	defer gui.surface_end(ctx, workbench)
 	root := workbench.node
 	ui := ctx
-	when ODIN_OS == .Darwin || ODIN_OS == .Windows {
+	when CUSTOM_TITLEBAR {
 		// The workspace split owns both header and body columns. Its second pane
 		// therefore places tabs and paper at the same X during retained drags.
 		app.window_chrome_header_node = root
@@ -144,13 +149,11 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 		state := &app.backend.state
 		sidebar_min_width := f32(180)
 		editor_min_width := f32(480)
-		when ODIN_OS == .Darwin || ODIN_OS == .Windows {
-			// Native controls may reserve more than the ordinary sidebar minimum.
-			// Keep the editor header inside the physical window even below the
-			// usual combined pane minima; the tab scroller handles that width.
-			sidebar_min_width = max(sidebar_min_width, app.window_chrome_metrics.content_start_x)
-			editor_min_width = min(editor_min_width, max(f32(logical_width)-sidebar_min_width-2, 0))
-		}
+		// Native controls may reserve more than the ordinary sidebar minimum.
+		when CUSTOM_TITLEBAR { sidebar_min_width = max(sidebar_min_width, app.window_chrome_metrics.content_start_x) }
+		// Keep the editor inside the window even below the usual combined pane
+		// minima; the tab scroller handles that width.
+		editor_min_width = min(editor_min_width, max(f32(logical_width)-sidebar_min_width-2, 0))
 		split_initial := state.sidebar_width
 		if split_initial < 180 || split_initial > 2048 { split_initial = 250 }
 		if app.workspace_split_restore_runtime != rt {
@@ -176,12 +179,12 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 		app.workspace_editor_split_node = workspace_split.id
 		app.workspace_sidebar_width = workspace_split.position
 		if gui.split_first(ui, workspace_split) {
-			when ODIN_OS == .Darwin || ODIN_OS == .Windows {
+			when CUSTOM_TITLEBAR {
 				scratchpad_sidebar_titlebar_build(app, ui, rt)
 				app.workspace_search_edit_node = 0
 			}
 			if gui.surface(ui, gui.layout_style(.Column, grow=1, padding=8, gap=6, clip=true), role=.Surface, label="files-sidebar", material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Recessed)) {
-				when ODIN_OS != .Darwin && ODIN_OS != .Windows {
+				when !CUSTOM_TITLEBAR {
 					_ = scratchpad_workspace_panel_tabs_build(app, ui,
 						style=gui.layout_style(.Row, height=30, gap=4),
 						button_height=28,
@@ -204,21 +207,21 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 			}
 		}
 		divider := gui.split_divider(ui, workspace_split)
-		when ODIN_OS == .Darwin || ODIN_OS == .Windows {
+		when CUSTOM_TITLEBAR {
 			// Native titlebar routing must leave the divider's full grab target
 			// available to its ordinary retained Split interaction.
 			scratchpad_content_titlebar_region_add(app, divider, .Interactive)
 		}
 		if gui.split_second(ui, workspace_split) {
-			when ODIN_OS == .Darwin || ODIN_OS == .Windows {
+			when CUSTOM_TITLEBAR {
 				scratchpad_document_titlebar_build(app, ui, rt, logical_width)
 			}
 
 			if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), label="document-workbench", color=gui.style_color(ui, .Surface)) {
 				if !workbench_group_split_has_multiple(app) {
-					when ODIN_OS != .Darwin && ODIN_OS != .Windows {
-					if gui.surface(ui, gui.layout_style(.Row, height=42, gap=2, padding=5, clip=true), role=.Subtle_Surface, key=gui.key_string("document-tabs"), label="document-tabs", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.65)) {
-						scratchpad_document_tabs_build(app, ui, rt, width=0, height=32, compact=false, show_empty=true)
+					when !CUSTOM_TITLEBAR {
+					if gui.surface(ui, gui.layout_style(.Row, height=scaled(rt, 42), gap=2, padding=5, clip=true), role=.Subtle_Surface, key=gui.key_string("document-tabs"), label="document-tabs", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.65)) {
+						scratchpad_document_tabs_build(app, ui, rt, width=0, height=scaled(rt, 32), compact=false, show_empty=true)
 					}
 					}
 				}

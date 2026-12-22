@@ -62,6 +62,8 @@ as separate entries.
 
 ### Fixed
 
+- Where tabs have a row of their own (Linux, and split panes everywhere), they
+  grow with the text size, and the editor stays inside a narrow window.
 - Fixed Odin license discovery for package manifests when the compiler is
   installed through a Homebrew symlink into its Cellar.
 - Fixed Settings scroll sizing on compact windows and at enlarged text scales by

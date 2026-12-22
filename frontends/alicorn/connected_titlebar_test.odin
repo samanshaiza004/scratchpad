@@ -166,7 +166,7 @@ test_find_panel_attaches_to_editor_with_only_outer_corners_rounded :: proc(t: ^t
 
 @(test)
 test_connected_titlebar_tracks_shared_split_in_retained_layout :: proc(t: ^testing.T) {
-	when ODIN_OS != .Windows && ODIN_OS != .Darwin { return }
+	when !CUSTOM_TITLEBAR { return }
 	for scale in ([4]f32{1, 1.25, 1.5, 2}) {
 		rt := alicorn.new_runtime({0, 0, 1200, 760})
 		app: App
@@ -209,7 +209,7 @@ test_connected_titlebar_tracks_shared_split_in_retained_layout :: proc(t: ^testi
 
 @(test)
 test_connected_titlebar_resolves_editor_theme_and_disconnects_for_find :: proc(t: ^testing.T) {
-	when ODIN_OS != .Windows && ODIN_OS != .Darwin { return }
+	when !CUSTOM_TITLEBAR { return }
 	rt := alicorn.new_runtime({0, 0, 1000, 680})
 	defer alicorn.destroy_runtime(&rt)
 	app: App
@@ -340,7 +340,7 @@ connected_titlebar_test_tab_node :: proc(rt: ^alicorn.Runtime, semantic_id: alic
 }
 
 connected_titlebar_test_selection_decoration_case :: proc(t: ^testing.T, reduce_motion: bool) {
-	when ODIN_OS != .Windows && ODIN_OS != .Darwin { return }
+	when !CUSTOM_TITLEBAR { return }
 	rt := alicorn.new_runtime({0, 0, 1200, 760})
 	defer alicorn.destroy_runtime(&rt)
 	app: App
@@ -502,7 +502,7 @@ connected_titlebar_test_selection_decoration_case :: proc(t: ^testing.T, reduce_
 }
 
 connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion: bool) {
-	when ODIN_OS != .Windows && ODIN_OS != .Darwin { return }
+	when !CUSTOM_TITLEBAR { return }
 	rt := alicorn.new_runtime({0, 0, 1200, 760})
 	defer alicorn.destroy_runtime(&rt)
 	app: App
@@ -749,7 +749,7 @@ test_connected_tab_selection_has_no_underline_motion :: proc(t: ^testing.T) {
 
 @(test)
 test_connected_titlebar_narrow_overflow_reserves_native_caption_band :: proc(t: ^testing.T) {
-	when ODIN_OS != .Windows && ODIN_OS != .Darwin { return }
+	when !CUSTOM_TITLEBAR { return }
 	for width in ([3]f32{600, 700, 1000}) {
 		rt := alicorn.new_runtime({0, 0, width, 680})
 		app: App

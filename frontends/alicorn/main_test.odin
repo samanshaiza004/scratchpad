@@ -977,7 +977,7 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 		fmt.tprintf("drag should capture the src directory (kind=%v path=%s)", app.workspace_drag_kind, app.workspace_drag_source_path))
 	expected_export := fmt.tprintf("%s%csrc", strings.trim_right(workspace, "/\\"), os.Path_Separator)
 	testing.expect(t, file_drag_record.calls == 1 && os.is_absolute_path(file_drag_record.path) &&
-		strings.has_suffix(file_drag_record.path, "src") && !strings.has_suffix(file_drag_record.path, "/src"),
+		strings.has_suffix(file_drag_record.path, "src"),
 		fmt.tprintf("a file/folder row drag should hand the native service its absolute path (calls=%d path=%s absolute=%t)",
 			file_drag_record.calls, file_drag_record.path, os.is_absolute_path(file_drag_record.path)))
 	testing.expect(t, len(file_drag_record.path) >= len(expected_export) &&
@@ -1403,7 +1403,7 @@ test_scratchpad_buttons_use_explicit_recipe_intents :: proc(t: ^testing.T) {
 		path_style := rt.nodes[workspace_path_id].style
 		testing.expect(t, sidebar_style.padding == 8 && sidebar_style.gap == 6,
 			"the workspace sidebar should use compact outer padding and section spacing")
-			when ODIN_OS == .Darwin || ODIN_OS == .Windows {
+			when CUSTOM_TITLEBAR {
 				testing.expect(t, tabs_style.height == 32 && tabs_style.gap == 2 && path_style.height == 30,
 					"the titlebar path and workspace actions should share the compact titlebar row")
 			} else {
@@ -1411,7 +1411,7 @@ test_scratchpad_buttons_use_explicit_recipe_intents :: proc(t: ^testing.T) {
 					"Linux should keep the workspace path in its compact top utility row")
 			}
 	}
-	when ODIN_OS == .Darwin || ODIN_OS == .Windows {
+	when CUSTOM_TITLEBAR {
 		titlebar, titlebar_found := rt.nodes[sidebar_titlebar_id]
 		tabs, tabs_found := rt.nodes[panel_tabs_id]
 		pane, pane_found := rt.nodes[titlebar.parent]

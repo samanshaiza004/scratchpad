@@ -33,6 +33,9 @@ application states, so:
 default text size and at twice it, and fails on any cut-off label. Names that
 come from the person (branches, commit subjects, paths) may be ellipsized.
 
+Linux has no custom title bar, so tabs and workspace tools get rows of their own
+(`CUSTOM_TITLEBAR`). `alicorn-dev test` runs the suite with both layouts.
+
 ## Colour
 
 Views ask for a meaning (`.Danger`, `.Muted_Text`, `diff_colors`), never a
