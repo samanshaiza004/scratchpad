@@ -49,6 +49,31 @@ in each built-in theme, with and without increased contrast. The minimum is
 Theme files show the colours written in them: a `srgb` value there, a hex code
 in a design tool and `ui.rgb` in code all give the same pixel.
 
+## Emphasis
+
+One thing in a group is at full strength and the rest is `.Muted_Text`: the tab in
+front, the caret's line number, the title of an empty view. Muted text must still
+reach 4.5:1 on every surface it is used on, including the status bar.
+
+An empty view is one centred column: picture, title, one muted sentence, the
+action, then its shortcut. Use `centered_text`; plain text fills the column and
+starts at its left edge.
+
+## Rows
+
+AliKit's tree rows paint nothing, so `workspace_tree_row_hook` draws them. An
+accent tint is the selection, a faint tint is the pointer, and an outline is the
+keyboard's row while the tree has focus. The open document's name is in the accent
+colour whether or not its row is selected.
+
+## Motion
+
+`scratchpad_theme_register` gives every theme the same easing for filled
+buttons: 90 ms on hover, none on press. Alicorn eases only opaque fills whose text
+colour stays the same, so quiet buttons, tabs and tree rows still change at once. Panels and menus appear at once. Alicorn's reveal motion is
+only for content without controls, and a panel you are about to type in should not
+make you wait.
+
 ## Focus
 
 Keyboard focus uses Alicorn's focus indicator, including the outline around the

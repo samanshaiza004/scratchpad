@@ -815,17 +815,20 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 				// the parent's scrolling lane.
 				editor_gutter_node: alicorn.Node_ID
 			fold_collapsed := false
-				if gui.scroll_content(ui, gui.layout_style(.Row, width=gutter_width, height=row_height, align=.Center, clip=true), key=gui.key_string("gutter"), label="scratchpad-editor-line-number-gutter", color=gui.style_color(ui, .Subtle_Surface)) {
+				if gui.scroll_content(ui, gui.layout_style(.Row, width=gutter_width, height=row_height, align=.Center, clip=true), key=gui.key_string("gutter"), label="scratchpad-editor-line-number-gutter") {
 					editor_gutter_node = gui.current_container(ui)
 					fold_collapsed = manual_folding_header_button(app, ui, document, view, line.logical_line)
 					if gui.row(ui, label="scratchpad-editor-line-number-spacer", height=-1, grow=1) {
 					}
 					line_number_text := editor_line_number_text(line.logical_line+1)
+					// Line numbers stay behind the text; the caret's line stands out.
+					caret_line := view.caret_byte >= line.source_start && view.caret_byte <= line.source_end
 					line_number_node := gui.text(
 						ui,
 						line_number_text,
 						key=gui.key_u64(line.logical_line),
 						font=.Monospace,
+						color=gui.style_color(ui, .Text if caret_line else .Muted_Text),
 					)
 					if editor_table_line_is_projected(window, line) && row_window_matches && alicorn.focused_node(rt) == list.scroll.id &&
 					   view.caret_byte >= line.source_start && view.caret_byte <= line.source_end &&
@@ -1127,7 +1130,7 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	}
 	language_separator := " · " if document.language != "" else ""
 	modified := " · Modified" if document.dirty || view.optimistic_pending_edits > 0 else ""
-	document_info := fmt.tprintf("%s%s%d %s%s", document.language, language_separator, line_count,
+	document_info := fmt.tprintf("%s%s%d %s%s", language_name(document.language), language_separator, line_count,
 		"line" if line_count == 1 else "lines", modified)
 	detail := fmt.tprintf("Detail: %s", semantic_zoom_title(view.zoom.depth))
 	detail_label := "Preparing detail…" if view.zoom.waiting else detail

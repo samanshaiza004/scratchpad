@@ -83,7 +83,7 @@ scratchpad_relief_theme :: proc(app: ^App, rt: ^alicorn.Runtime, editor: bool) -
 		recipe.rest_surface = {defined=true, material=app.relief_materials.mounted, physical_height=scratchpad_optical_height(.Mounted)}
 		recipe.pressed_surface = {defined=true, material=app.relief_materials.recessed, physical_height=scratchpad_optical_height(.Groove)}
 	}
-	return gui.style_theme_register(rt, theme)
+	return scratchpad_theme_register(rt, theme)
 }
 
 // New structural surfaces are flush in existing themes. Only the experimental

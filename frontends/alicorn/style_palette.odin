@@ -4,11 +4,30 @@ import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import host "alicorn:native/sdl_gpu"
 import "core:strings"
+import "core:time"
 
 SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE :: alicorn.Text_Style{
 	font_weight=alicorn.FONT_WEIGHT_REGULAR,
 	font_size=18,
 	overflow=.Ellipsis,
+}
+
+HOVER_TRANSITION :: 90*time.Millisecond
+
+// scratchpad_theme_register adds what every theme shares and a theme file does
+// not say: a filled button's colour eases in and out under the pointer. A press
+// still shows at once. Alicorn skips the easing under Reduce Motion, and for
+// buttons that are transparent at rest.
+scratchpad_theme_register :: proc(rt: ^alicorn.Runtime, theme: alicorn.Style_Theme) -> alicorn.Style_Theme_ID {
+	theme := theme
+	fallback := alicorn.DEFAULT_BUTTON_RECIPES
+	for &recipe, variant in theme.button_recipes.recipes {
+		if !recipe.defined { recipe = fallback.recipes[variant] }
+		if !recipe.defined { continue }
+		recipe.state_transitions.hovered.surface = {duration=HOVER_TRANSITION, easing=.Ease}
+		recipe.state_transitions.pressed.surface = {response=.Immediate}
+	}
+	return gui.style_theme_register(rt, theme)
 }
 
 scratchpad_styles_ensure :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
@@ -30,26 +49,26 @@ scratchpad_styles_ensure :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	}
 	if app.warm_workbench_theme == 0 {
 		theme := scratchpad_workbench_theme()
-		app.warm_workbench_theme = gui.style_theme_register(rt, theme)
+		app.warm_workbench_theme = scratchpad_theme_register(rt, theme)
 		scratchpad_workbench_theme_destroy(&theme)
 	}
 	if app.warm_editor_theme == 0 {
 		theme := scratchpad_editor_theme()
-		app.warm_editor_theme = gui.style_theme_register(rt, theme)
+		app.warm_editor_theme = scratchpad_theme_register(rt, theme)
 		scratchpad_editor_theme_destroy(&theme)
 	}
 	if app.cool_light_theme == 0 {
 		theme := scratchpad_cool_light_theme()
-		app.cool_light_theme = gui.style_theme_register(rt, theme)
+		app.cool_light_theme = scratchpad_theme_register(rt, theme)
 		scratchpad_cool_light_theme_destroy(&theme)
 	}
 	if app.charcoal_ink_theme == 0 {
 		theme := scratchpad_charcoal_ink_theme()
-		app.charcoal_ink_theme = gui.style_theme_register(rt, theme)
+		app.charcoal_ink_theme = scratchpad_theme_register(rt, theme)
 		scratchpad_charcoal_ink_theme_destroy(&theme)
 	}
 	if app.custom_theme_ready && app.custom_theme_id == 0 {
-		app.custom_theme_id = gui.style_theme_register(rt, app.custom_theme_style)
+		app.custom_theme_id = scratchpad_theme_register(rt, app.custom_theme_style)
 	}
 	if app.paper_surface_material == alicorn.MATERIAL_FLAT {
 		for definition in scratchpad_editor_theme_materials {

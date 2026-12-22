@@ -461,7 +461,7 @@ SCRATCHPAD_PAPER_EXPECTED_COLORS :: [18]alicorn.Color{
 	alicorn.Color{0.87, 0.84, 0.76, 1},
 	alicorn.Color{0.94, 0.92, 0.86, 1},
 	alicorn.Color{0.17, 0.17, 0.15, 1},
-	alicorn.Color{0.38, 0.37, 0.32, 1},
+	alicorn.Color{0.33, 0.32, 0.27, 1},
 	alicorn.Color{0.51, 0.29, 0.14, 1},
 	alicorn.Color{0.62, 0.36, 0.18, 1},
 	alicorn.Color{0.41, 0.23, 0.13, 1},

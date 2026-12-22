@@ -31,9 +31,12 @@ preserve compatible rows and the scroll anchor.
 ## Presentation and interactions
 
 The tree uses the existing theme's folder/file icons and row metrics. A focused
-row remains independent of the active editor document. The active document is
-accented using the theme's readable contrast fallback, and Alicorn's
-differentiate-without-color preference adds an underline.
+row remains independent of the active editor document. The active document's name
+uses a readable form of the theme accent, and Alicorn's
+differentiate-without-color preference adds an underline. When another document
+comes to the front its row is selected once; the arrow keys can then move the
+selection away. AliKit's row button has no paint of its own, so Scratchpad's row
+hook draws the selection, hover and keyboard-row fills.
 
 AliKit handles keyboard navigation and requests expansion or collapse from the
 application. A row activation opens a file or toggles a directory. Scratchpad

@@ -113,7 +113,8 @@ scratchpad_workbench_group_tabs_build :: proc(
 			key=gui.key_string(fmt.tprintf("workbench-view-%d", u64(view.id))),
 			label=label,
 			label_italic=preview,
-			label_muted=preview,
+			// Alicorn draws the selected tab's label at full strength regardless.
+			label_muted=true,
 			tooltip=tooltip,
 			selected=window.groups[group_index].active_view_id == view.id,
 			closable=true,
@@ -128,6 +129,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		append(&items, alicorn.Tab_Bar_Item{
 			key=gui.key_string("scratchpad-workspace-search-tab"),
 			label="Search",
+			label_muted=true,
 			tooltip=search_tooltip,
 			selected=app.workspace_search_mode,
 			closable=true,
@@ -314,21 +316,24 @@ workbench_group_render :: proc(
 			// The editor theme's ink needs the editor's paper under it: straight on
 			// the workbench it can be dark text on a dark surface.
 			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string(fmt.tprintf("workbench-empty-surface-%d", u64(group_id))), label="workbench-empty-surface", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
-				if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
+				if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=6) {
 					if group_count == 1 && len(app.backend.state.documents) == 0 {
 						if app.brand_mark != 0 {
 							_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
 								key=gui.key_string("scratchpad-brand-mark"),
-								style=gui.layout_style(.Row, width=40, height=40))
+								style=gui.layout_style(.Row, width=56, height=56))
 						}
-						gui.text(ui, "No document open")
-						gui.text(ui, "Open a file from this workspace to begin editing.")
-						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=210, height=42, variant=.Primary) {
+						centered_text(ui, "No document open", TEXT_TITLE)
+						centered_text(ui, "Open a file from this workspace to begin editing.", muted=true)
+						if gui.column(ui, label="empty-editor-spacer", width=1, height=6) {}
+						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=scaled(rt, 160), height=scaled(rt, 36), variant=.Primary) {
 							quick_open_open_surface(app, rt)
 						}
-						gui.text(ui, "Ctrl+P opens Quick Open")
+						shortcut := "Ctrl+P"
+						when ODIN_OS == .Darwin { shortcut = "⌘P" }
+						centered_text(ui, shortcut, TEXT_SMALL, muted=true)
 					} else {
-						gui.text(ui, "This pane has no view.")
+						centered_text(ui, "This pane has no view.", muted=true)
 					}
 				}
 			}
@@ -348,15 +353,15 @@ workbench_group_render :: proc(
 				if document, found := find_document(&app.backend.state, view.resource.id); found {
 					if floating_window_contains(app, document.id) {
 						if gui.column(ui, label="floating-document-placeholder", height=-1, grow=1, align=.Center, justify=.Center, gap=10) {
-							gui.text(ui, "No document open in this window.")
+							centered_text(ui, "This document is open in its own window.", muted=true)
 							if gui.button(ui, "Return to tabs", key="floating-document-return-main", width=140, height=32, variant=.Toolbar) {
 								floating_window_return_to_tabs(app)
 							}
 						}
 					} else if app.backend.state.active != document.id {
 						if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-							gui.text(ui, document_title(document.path))
-							gui.text(ui, "This editor is not active in the shared editing session.")
+							centered_text(ui, document_title(document.path), TEXT_TITLE)
+							centered_text(ui, "This editor is not active in the shared editing session.", muted=true)
 							if gui.button(ui, "Activate Editor", key=fmt.tprintf("activate-editor-view-%d", u64(view.id)), width=150, height=32, variant=.Toolbar) {
 								_ = app_workbench_activate_view(app, rt, view.id)
 								alicorn.invalidate_root(rt, "Scratchpad activated an editor view")

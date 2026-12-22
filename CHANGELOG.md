@@ -9,6 +9,14 @@ as separate entries.
 ## [Unreleased]
 
 ### Changed
+- Files in the explorer show which row is selected, under the pointer, and where
+  the arrow keys will go. Selection follows the document you bring to the front.
+  Folders have a chevron again and nested rows are indented further.
+- The empty editor is one centred group. Tabs that are not in front are muted, so
+  are line numbers except the caret's, and the status bar writes language names
+  properly. Secondary text in the Warm theme is darker.
+- Filled buttons ease their colour under the pointer. A press still shows at once,
+  and Reduce Motion turns the easing off.
 - The Git sidebar stays usable at narrow widths: its actions have their own row,
   file rows put the name, before its directory, on a line above the actions, the
   commit message is one line high again, and staging actions are labelled

@@ -1,5 +1,6 @@
 package main
 
+import "core:hash"
 import "core:fmt"
 import "core:mem"
 import "core:os"
@@ -12,10 +13,14 @@ import bridge "./bridge"
 
 TREE_SEMANTIC_NAMESPACE :: u64(0x5343524154434850)
 TREE_ROW_HEIGHT :: 26
-TREE_INDENT_WIDTH :: f32(12)
+TREE_INDENT_WIDTH :: f32(16)
+TREE_CHEVRON_SIZE :: f32(12)
 TREE_TYPE_ICON_SIZE :: f32(16)
 TREE_ROW_PADDING :: f32(3)
 TREE_ROW_GAP :: f32(6)
+// Row fills are translucent, so the icon and label stay readable over them.
+TREE_SELECTED_TINT :: f32(0.2)
+TREE_HOVER_TINT :: f32(0.07)
 TREE_SCROLL_KEY :: "scratchpad-workspace-tree"
 
 Tree_Directory :: struct {
@@ -60,6 +65,7 @@ build_workspace_tree :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		app=app, rows=rows[:], active_document_path=active_document.path,
 		has_active_document=has_active_document,
 	}
+	workspace_tree_select_active_document(app, rows[:], active_document.path if has_active_document else "")
 	_ = gui.drop_target(ui, SCRATCHPAD_DRAG_WORKSPACE, tree_semantic_id("", true), .On)
 	event := alikit_tree.build(
 		ui, &app.workspace_tree_state, window, gui.key_string(TREE_SCROLL_KEY),
@@ -143,7 +149,7 @@ workspace_tree_options :: proc(callback_data: rawptr, restore: alicorn.Scroll_Re
 		row_hook_proc=workspace_tree_row_hook,
 		label_paint_proc=workspace_tree_label_paint_proc,
 		callback_data=callback_data,
-		hide_disclosure=true,
+		chevron_size=TREE_CHEVRON_SIZE,
 		selection_enabled=true,
 		select_on_focus=true,
 		context_menu_enabled=true,
@@ -173,11 +179,47 @@ workspace_tree_label_color_proc :: proc(data: rawptr, ctx: ^gui.UI, item: alikit
 	   !tree_path_is_workspace_entry(callbacks.app.tree_root_path, row.path, callbacks.active_document_path) {
 		return gui.style_color(ctx, .Text)
 	}
-	return alicorn.style_contrast_fallback(
-		gui.style_color(ctx, .Accent),
-		gui.style_color(ctx, .Subtle_Surface),
-		4.5,
+	// The row is usually selected as well, so the label has to be readable there.
+	backdrop := color_composite(workspace_tree_tint(ctx, .Accent, TREE_SELECTED_TINT), gui.style_color(ctx, .Subtle_Surface))
+	return readable_ink(
+		gui.style_color(ctx, .Accent), gui.style_color(ctx, .Text), backdrop,
+		text_contrast_minimum(callbacks.app, ctx.runtime),
 	)
+}
+
+workspace_tree_tint :: proc(ctx: ^gui.UI, role: alicorn.Style_Color_Role, amount: f32) -> alicorn.Color {
+	tint := gui.style_color(ctx, role)
+	tint.a = amount
+	return tint
+}
+
+// workspace_tree_row_fill covers the row being described. AliKit's row button
+// paints nothing itself.
+workspace_tree_row_fill :: proc(ctx: ^gui.UI, key: string, fill: alicorn.Color, stroke := gui.Border{}, hover_only := false) {
+	row := gui.current_container(ctx)
+	fill_node: alicorn.Node_ID
+	if gui.surface(ctx, gui.layout_style(.Row, height=TREE_ROW_HEIGHT), key=gui.key_string(key), fill=fill, stroke=stroke, label=key) {
+		fill_node = gui.current_container(ctx)
+	}
+	if fill_node == 0 { return }
+	_ = alicorn.position_child(ctx, fill_node, alicorn.positioned(0, -TREE_ROW_PADDING, width_mode=.Fill_Available))
+	_ = alicorn.visual_part_attach(ctx, fill_node, row, alicorn.visual_part_extension_id("scratchpad.tree", key),
+		.Owner_Hovered if hover_only else .Always)
+}
+
+// workspace_tree_select_active_document moves the selection to a file when it
+// comes to the front. The person can then move it anywhere until the next one.
+workspace_tree_select_active_document :: proc(app: ^App, rows: []Tree_Row, active_path: string) {
+	if len(rows) == 0 { return }
+	active := hash.fnv64a(transmute([]u8)active_path)
+	if active == app.workspace_tree_active_path_hash { return }
+	app.workspace_tree_active_path_hash = active
+	if active_path == "" { return }
+	for row in rows {
+		if row.is_dir || !tree_path_is_workspace_entry(app.tree_root_path, row.path, active_path) { continue }
+		app.workspace_tree_state.model.selected_id = workspace_tree_item_id(row.path, false)
+		return
+	}
 }
 
 workspace_tree_label_paint_proc :: proc(data: rawptr, ctx: ^gui.UI, item: alikit_tree.Item, label_node: alicorn.Node_ID) {
@@ -194,9 +236,20 @@ workspace_tree_label_paint_proc :: proc(data: rawptr, ctx: ^gui.UI, item: alikit
 	}
 }
 
-workspace_tree_row_hook :: proc(_data: rawptr, ctx: ^gui.UI, item: alikit_tree.Item, semantic: alicorn.Semantic_ID) {
+workspace_tree_row_hook :: proc(data: rawptr, ctx: ^gui.UI, item: alikit_tree.Item, semantic: alicorn.Semantic_ID) {
 	_ = gui.drag_source(ctx, SCRATCHPAD_DRAG_WORKSPACE, semantic)
 	if item.expandable { _ = gui.drop_target(ctx, SCRATCHPAD_DRAG_WORKSPACE, semantic, .On) }
+	callbacks := cast(^Workspace_Tree_Callback_Data)data
+	if callbacks == nil || callbacks.app == nil { return }
+	app := callbacks.app
+	workspace_tree_row_fill(ctx, "tree-row-hover", workspace_tree_tint(ctx, .Text, TREE_HOVER_TINT), hover_only=true)
+	selected := app.workspace_tree_state.model.selected_id == item.id
+	keyboard := app.workspace_tree_state.model.focused_id == item.id && app.tree_scroll_owner != 0 &&
+		alicorn.focused_node(ctx.runtime) == app.tree_scroll_owner
+	if !selected && !keyboard { return }
+	fill := workspace_tree_tint(ctx, .Accent, TREE_SELECTED_TINT if selected else 0)
+	stroke := gui.border(1, gui.style_color(ctx, .Focus)) if keyboard else gui.Border{}
+	workspace_tree_row_fill(ctx, "tree-row-selected", fill, stroke)
 }
 
 workspace_tree_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {

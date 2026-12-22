@@ -1,6 +1,8 @@
 package main
 
+import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 // Sizes that hold text.
 //
@@ -31,3 +33,27 @@ TEXT_GROUP   :: alicorn.Text_Style{font_size=12, font_weight=alicorn.FONT_WEIGHT
 TEXT_STRONG  :: alicorn.Text_Style{font_size=13, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis}
 TEXT_TITLE   :: alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis}
 TEXT_HEADING :: alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis}
+
+// centered_text is one line in the middle of a column. Plain text fills the
+// column's width, so its words would start at the left edge.
+centered_text :: proc(ui: ^gui.UI, content: string, text_style := alicorn.Text_Style{overflow=.Ellipsis}, muted := false, loc := #caller_location) {
+	if gui.row(ui, label="centered-text", height=FIT, justify=.Center, loc=loc) {
+		gui.text(ui, content, text_style=text_style, color=gui.style_color(ui, .Muted_Text if muted else .Text))
+	}
+}
+
+// language_name is how a person writes the language the backend names by id.
+language_name :: proc(id: string) -> string {
+	switch id {
+	case "plain-text": return "Plain text"
+	case "javascript": return "JavaScript"
+	case "typescript": return "TypeScript"
+	case "tsx": return "TSX"
+	case "json": return "JSON"
+	case "yaml": return "YAML"
+	}
+	if id == "" { return "" }
+	name := transmute([]u8)strings.clone(id, context.temp_allocator)
+	if name[0] >= 'a' && name[0] <= 'z' { name[0] -= 'a'-'A' }
+	return string(name)
+}

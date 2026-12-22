@@ -177,6 +177,7 @@ App :: struct {
 	tree_focused_path:      string,
 	tree_focused_is_dir:    bool,
 	workspace_tree_state: alikit_tree.State,
+	workspace_tree_active_path_hash: u64,
 	workspace_tree_projection_signature: u64,
 	workspace_tree_projection_revision: u64,
 	workspace_context_target: Workspace_Context_Target,

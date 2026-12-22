@@ -5,6 +5,7 @@ import "core:os"
 import "core:strings"
 import "core:sync"
 import "core:testing"
+import alikit_tree "alikit:tree_view"
 import alicorn "alicorn:runtime"
 import bridge "./bridge"
 
@@ -193,12 +194,12 @@ test_workspace_tree_expansion_and_semantic_selection_refresh_immediately :: proc
 	testing.expect(t, runa_found, "root listing should contain the initially collapsed Runa folder")
 	testing.expect(t, stable_found && initial_tree_scroll_owner != 0, "the root should contain an unaffected sibling and a retained scroll owner")
 	testing.expect(t, tree_test_row_has_icon(&rt, runa_id, .Folder_Closed) &&
-		!tree_test_row_has_icon(&rt, runa_id, .Chevron_Right) && !tree_test_row_has_icon(&rt, runa_id, .Chevron_Down),
-		"collapsed workspace directories should use one closed-folder icon without a disclosure slot")
+		tree_test_row_has_icon(&rt, runa_id, .Chevron_Right) && !tree_test_row_has_icon(&rt, stable_id, .Chevron_Right),
+		"a closed folder should show a closed-folder icon and a right chevron, and a file no chevron")
 	testing.expect(t, tree_test_row_has_icon(&rt, stable_id, .File),
-		"workspace files should use the same single icon gutter as directories")
+		"workspace files should use the file icon")
 	testing.expect(t, runa_name_node != 0 && stable_name_node != 0 && abs(runa_name_x-stable_name_x) < 0.1,
-		"top-level files and folders should align names after one shared icon gutter")
+		"top-level files and folders should align names after the chevron and icon columns")
 	testing.expect(t, rt.nodes[runa_id].bounds.h == f32(TREE_ROW_HEIGHT),
 		"workspace rows should use the compact virtual-list item height")
 	if !runa_found || !stable_found { return }
@@ -214,8 +215,8 @@ test_workspace_tree_expansion_and_semantic_selection_refresh_immediately :: proc
 	testing.expect(t, parse_found, "parse should appear immediately after Runa's follow-up description")
 	runa_id, _ = test_workspace_tree_row(&rt, "Runa")
 	testing.expect(t, tree_test_row_has_icon(&rt, runa_id, .Folder_Open) &&
-		!tree_test_row_has_icon(&rt, runa_id, .Chevron_Right) && !tree_test_row_has_icon(&rt, runa_id, .Chevron_Down),
-		"expanded workspace directories should communicate state with folder artwork alone")
+		tree_test_row_has_icon(&rt, runa_id, .Chevron_Down) && !tree_test_row_has_icon(&rt, runa_id, .Chevron_Right),
+		"an open folder should show an open-folder icon and a down chevron")
 	runa_name_after := tree_test_row_text_node(&rt, runa_id)
 	testing.expect(t, runa_name_after == runa_name_node && runa_name_after != 0 && rt.nodes[runa_name_after].bounds.x == runa_name_x,
 		"opening a folder should retain the filename node and stable horizontal icon gutter")
@@ -244,6 +245,8 @@ test_workspace_tree_expansion_and_semantic_selection_refresh_immediately :: proc
 	cff2_document, cff2_active := find_document(&app.backend.state, app.backend.state.active)
 	testing.expect(t, rt.nodes[cff2_id].selected && cff2_active && strings.contains(cff2_document.path, "cff2.odin"),
 		"cff2 should be both the semantic focus and active document after its click")
+	testing.expect(t, tree_test_row_fill(&rt, cff2_id, "tree-row-selected") != 0 && tree_test_row_fill(&rt, avar_id, "tree-row-selected") == 0,
+		"only the selected row should be filled")
 
 	// Tree focus and editor selection can diverge when a user changes documents
 	// through tabs. Keep the focused row highlight, and independently accent the
@@ -263,13 +266,20 @@ test_workspace_tree_expansion_and_semantic_selection_refresh_immediately :: proc
 	testing.expect(t, !rt.nodes[cff2_id].selected && rt.nodes[avar_id].selected,
 		"the tree keyboard highlight should follow the focused row, not the active document")
 	test_ui := alicorn.UI{runtime=&rt}
-	active_filename_ink := alicorn.style_contrast_fallback(
-		alicorn.style_color(&test_ui, .Accent),
-		alicorn.style_color(&test_ui, .Subtle_Surface),
-		4.5,
-	)
-	testing.expect(t, cff2_name_id != 0 && avar_name_id != 0 && rt.nodes[cff2_name_id].color == active_filename_ink,
-		"the active document filename should use the theme accent or its readable contrast fallback")
+	test_surface := alicorn.style_color(&test_ui, .Subtle_Surface)
+	test_selected := color_composite(workspace_tree_tint(&test_ui, .Accent, TREE_SELECTED_TINT), test_surface)
+	if testing.expect(t, cff2_name_id != 0 && avar_name_id != 0, "both filenames should be present") {
+		ink := rt.nodes[cff2_name_id].color
+		testing.expect(t, ink != rt.nodes[avar_name_id].color, "the active document filename should stand apart from the others")
+		testing.expect(t, alicorn.color_contrast_ratio(ink, test_surface) >= 4.5 && alicorn.color_contrast_ratio(ink, test_selected) >= 4.5,
+			"the active document filename should be readable on a plain and on a selected row")
+	}
+	fill_id := tree_test_row_fill(&rt, avar_id, "tree-row-selected")
+	if testing.expect(t, fill_id != 0, "the keyboard's row should be filled") {
+		fill, row := rt.nodes[fill_id].bounds, rt.nodes[avar_id].bounds
+		testing.expectf(t, abs(fill.y-row.y) < 0.1 && abs(fill.h-row.h) < 0.1 && fill.w > row.w*0.9,
+			"the fill should cover its row (fill=%v row=%v)", fill, row)
+	}
 	testing.expect(t, cff2_name_id != 0 && len(rt.nodes[cff2_name_id].text_paint_spans) == 1 &&
 		rt.nodes[cff2_name_id].text_paint_spans[0].underline,
 		fmt.tprintf("differentiate-without-color should underline the active document filename (cff2=%v spans=%d)",
@@ -406,6 +416,42 @@ test_workspace_tree_row :: proc(rt: ^alicorn.Runtime, path: string) -> (id: alic
 	}
 	return 0, false
 }
+tree_test_row_fill :: proc(rt: ^alicorn.Runtime, row_id: alicorn.Node_ID, label: string) -> alicorn.Node_ID {
+	for node_id in rt.order {
+		node, found := rt.nodes[node_id]
+		if found && node.active && node.parent == row_id && node.label == label { return node_id }
+	}
+	return 0
+}
+
+@(test)
+test_workspace_tree_selection_follows_the_open_document_once :: proc(t: ^testing.T) {
+	app: App
+	app.tree_root_path = "/work"
+	rows := [?]Tree_Row{{path="a.txt"}, {path="b.txt"}}
+	selected :: proc(app: ^App) -> alikit_tree.Item_ID { return app.workspace_tree_state.model.selected_id }
+	a, b := workspace_tree_item_id("a.txt", false), workspace_tree_item_id("b.txt", false)
+
+	workspace_tree_select_active_document(&app, rows[:], "/work/a.txt")
+	testing.expect(t, selected(&app) == a, "a document that comes to the front should be selected")
+	app.workspace_tree_state.model.selected_id = b
+	workspace_tree_select_active_document(&app, rows[:], "/work/a.txt")
+	testing.expect(t, selected(&app) == b, "the same document should not take the selection back")
+	workspace_tree_select_active_document(&app, rows[:], "/elsewhere/c.txt")
+	testing.expect(t, selected(&app) == b, "a document outside the tree should leave the selection alone")
+	workspace_tree_select_active_document(&app, rows[:], "/work/a.txt")
+	testing.expect(t, selected(&app) == a, "returning to a document should select it again")
+}
+
+@(test)
+test_language_names_are_written_for_people :: proc(t: ^testing.T) {
+	testing.expect_value(t, language_name("go"), "Go")
+	testing.expect_value(t, language_name("typescript"), "TypeScript")
+	testing.expect_value(t, language_name("plain-text"), "Plain text")
+	testing.expect_value(t, language_name("rust"), "Rust")
+	testing.expect_value(t, language_name(""), "")
+}
+
 tree_test_row_text_node :: proc(rt: ^alicorn.Runtime, row_id: alicorn.Node_ID) -> alicorn.Node_ID {
 	if rt == nil || row_id == 0 { return 0 }
 	for node_id in rt.order {
