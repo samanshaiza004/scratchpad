@@ -1,6 +1,7 @@
 package application
 
 import (
+	"os"
 	"sync/atomic"
 	"time"
 
@@ -12,6 +13,10 @@ import (
 )
 
 const projectionDebounce = 150 * time.Millisecond
+
+// diagnosticsDisableProjections is an opt-in research switch for issue #292
+// memory attribution (syntax/markdown projection disabled). Default off.
+var diagnosticsDisableProjections = os.Getenv("SCRATCHPAD_DISABLE_PROJECTIONS") == "1"
 
 // Code parsers are designed to provide useful incremental results while the
 // user is typing. Markdown still uses a quiet-period debounce because its
@@ -66,7 +71,7 @@ func (a *Application) SetWake(wake func()) {
 // PollDerived advances debouncing, bounded worker scheduling, and publication
 // of language projections. Call it from the application/frame goroutine.
 func (a *Application) PollDerived(now time.Time) {
-	if a == nil {
+	if a == nil || diagnosticsDisableProjections {
 		return
 	}
 	a.ensureDerivedState()

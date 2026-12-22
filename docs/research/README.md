@@ -11,5 +11,6 @@ These notes capture design questions, implementation options, and evidence gathe
 - [Windows static SDL dogfood](windows-static-sdl-dogfood.md) — package-build and dependency provenance investigation.
 - [Workbench views and pane groups (#71)](issue-71-workbench-views-and-pane-groups.md) — stable view identity, shared resources, pane-tree ownership, and a staged implementation plan.
 - [Tree-sitter options](TREE-SITTER-OPTIONS.md) — parser dependency and integration choices.
+- [Issue #292 memory attribution](issue-292-memory-attribution.md) — live vs cumulative vs committed memory matrix, top allocators, and the temp-arena/Runa-cache findings for Alicorn #292.
 
 For what is implemented now, use the [roadmap](../PLAN.md), [Alicorn coverage](../frontends/alicorn/PARITY.md), and [changelog](../../CHANGELOG.md). Earlier experiments and superseded proposals are indexed in [engineering history](../history/README.md).
