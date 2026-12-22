@@ -154,7 +154,7 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk >= len(app.git.diff.hunks)-1}, variant=.Toolbar) {
 			git_diff_navigate_hunk(app, rt, 1)
 		}
-		if gui.button(ui, "Open Beside", key="git-diff-open-beside", width=100, height=30, variant=.Toolbar) {
+		if gui.button(ui, "Open Beside", key="git-diff-open-beside", width=116, height=30, variant=.Toolbar) {
 			git_defer_open_diff(app, rt, state.diff_kind, state.diff_path, state.diff_revision,
 				untracked=app.git.diff.untracked, beside=true)
 		}

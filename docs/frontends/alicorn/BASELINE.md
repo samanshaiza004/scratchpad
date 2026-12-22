@@ -60,4 +60,4 @@ change the three scenes that show them:
 |---|---:|---:|---|
 | git-sidebar | 47 | 49 | `f3bc0924c61ecd84` |
 | git-history | 80 | 70 | `443021125027649e` |
-| git-diff | 67 | 72 | `792e39697169af7d` |
+| git-diff | 67 | 72 | `8608c032dae59995` |
