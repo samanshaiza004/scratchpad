@@ -34,7 +34,7 @@ main :: proc() {
 		os.exit(1)
 	}
 	init_menus(&app)
-	if config_root, config_error := os.user_config_dir(context.allocator); config_error == nil {
+	if config_root, config_error := scratchpad_config_root(context.allocator); config_error == nil {
 		preferences_directory, preferences_path, ok := scratchpad_theme_preferences_location(config_root, context.allocator)
 		delete(config_root, context.allocator)
 		if ok {

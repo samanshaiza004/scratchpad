@@ -212,6 +212,7 @@ func isolatedProfileEnv(base []string, profile string) []string {
 		_ = os.MkdirAll(localAppData, 0o755)
 		env = setEnv(env, "APPDATA", appData)
 		env = setEnv(env, "LOCALAPPDATA", localAppData)
+		env = setEnv(env, "SCRATCHPAD_CONFIG_DIR", localAppData)
 		env = setEnv(env, "USERPROFILE", profile)
 	} else {
 		_ = os.MkdirAll(profile, 0o755)

@@ -943,6 +943,7 @@ func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolat
 		}
 		env = setEnv(env, "APPDATA", configDir)
 		env = setEnv(env, "LOCALAPPDATA", configDir)
+		env = setEnv(env, "SCRATCHPAD_CONFIG_DIR", configDir)
 		env = setEnv(env, "USERPROFILE", smokeRoot)
 	} else {
 		env = setEnv(env, "HOME", smokeRoot)

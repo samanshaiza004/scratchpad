@@ -182,6 +182,7 @@ jobs:
           $env:SCRATCHPAD_DISABLE_SESSION = '1'
           $env:APPDATA = $config
           $env:LOCALAPPDATA = $config
+          $env:SCRATCHPAD_CONFIG_DIR = $config
           $env:USERPROFILE = $smokeRoot
           $env:PATH = (Join-Path $env:SystemRoot 'System32') + ';' + $env:SystemRoot
           $process = Start-Process -FilePath $executable -WorkingDirectory $unrelatedWorkingDirectory -Wait -PassThru

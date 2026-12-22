@@ -36,8 +36,8 @@ go run ./tools/check-scene-captures
 ```
 
 It needs a desktop session and a GPU, and takes a few minutes. It opens the
-built application once per scene and theme, with a throwaway profile, and stops
-it when the picture has been written. Pictures go to
+built application once per scene and theme, with a throwaway profile
+(`SCRATCHPAD_CONFIG_DIR`), and stops it when the picture has been written. Pictures go to
 `out/scenes/<theme>/<scene>/scene.png`. No picture is compared with a stored
 one, because fonts and drivers differ between machines. The checks are that
 something was drawn, that each scene differs from the plain workspace, and that
@@ -46,9 +46,6 @@ be visible.
 
 What the pictures do not show:
 
-- **Backdrop blur.** Alicorn's capture draws without retained effects, so text
-  behind a translucent modal looks sharp in the picture. On screen it is
-  blurred.
 - **WebGPU.** Only SDL_GPU writes a readback; WebGPU is covered by its smoke run.
 - **Other scales.** DPI is that of the machine that runs the capture.
 

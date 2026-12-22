@@ -24,7 +24,7 @@ scratchpad_consumer_diagnostics_begin :: proc() -> (handler: odin_runtime.Assert
 	handler = context.assertion_failure_proc
 	directory, overridden := os.lookup_env("SCRATCHPAD_DIAGNOSTICS_DIR", context.allocator)
 	if !overridden {
-		config_root, config_error := os.user_config_dir(context.allocator)
+		config_root, config_error := scratchpad_config_root(context.allocator)
 		if config_error != nil { return }
 		defer delete(config_root, context.allocator)
 		directory, _ = os.join_path({config_root, "Scratchpad", "logs"}, context.allocator)

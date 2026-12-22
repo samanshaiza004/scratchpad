@@ -27,7 +27,7 @@ import (
 
 // The scenes are the names frontends/alicorn/scene_fixture.odin accepts.
 var scenes = []string{
-	"start", "workspace", "markdown", "command-palette", "quick-open",
+	"start", "workspace", "markdown", "editing", "command-palette", "quick-open",
 	"settings", "git-diff", "git-history", "detached", "large-text",
 }
 
@@ -48,7 +48,7 @@ type picture struct {
 func main() {
 	exe := flag.String("exe", filepath.Join("out", "alicorn", "scratchpad-alicorn"+exeSuffix()), "built application")
 	out := flag.String("out", filepath.Join("out", "scenes"), "where to leave the pictures")
-	themes := flag.String("themes", "warm,charcoal-ink", "themes to capture")
+	themes := flag.String("themes", "warm,cool-light,charcoal-ink,catppuccin-mocha", "themes to capture")
 	only := flag.String("scenes", strings.Join(scenes, ","), "scenes to capture")
 	flag.Parse()
 	if err := run(*exe, *out, strings.Split(*themes, ","), strings.Split(*only, ",")); err != nil {
@@ -88,7 +88,7 @@ func run(exe, out string, themes, wanted []string) error {
 		return err
 	}
 	defer os.RemoveAll(profile)
-	for _, name := range []string{"APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME"} {
+	for _, name := range []string{"SCRATCHPAD_CONFIG_DIR", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME"} {
 		if err := os.Setenv(name, profile); err != nil {
 			return err
 		}
@@ -137,11 +137,13 @@ func run(exe, out string, themes, wanted []string) error {
 		}
 	}
 	for _, scene := range wanted {
-		for _, theme := range themes[1:] {
-			first, a := taken[themes[0]+"/"+scene]
-			other, b := taken[theme+"/"+scene]
-			if a && b && difference(first, other) < themeDifference {
-				fail("%s: %s looks like %s; was the theme applied?", scene, theme, themes[0])
+		for index, theme := range themes {
+			for _, earlier := range themes[:index] {
+				first, a := taken[earlier+"/"+scene]
+				other, b := taken[theme+"/"+scene]
+				if a && b && difference(first, other) < themeDifference {
+					fail("%s: %s looks like %s; was the theme applied?", scene, theme, earlier)
+				}
 			}
 		}
 	}
@@ -157,6 +159,28 @@ func writeWorkspace(root string) error {
 		"notes.md":  "# Notes\n\n- [ ] first task\n- [x] second task\n\nSome prose with a [link](other.md).\n",
 		"other.md":  "# Other\n",
 		"README.md": "# Fixture workspace\n",
+		"counter.go": `package counter
+
+import "fmt"
+
+// Item is one thing to count.
+type Item struct {
+	Name  string
+	Count int
+}
+
+func Total(items []Item, limit int) int {
+	total := 0
+	for _, item := range items {
+		if item.Count > 42 {
+			continue
+		}
+		total += item.Count // keep the sum
+	}
+	fmt.Println("ready", total, true)
+	return total
+}
+`,
 	}
 	for index := range 200 {
 		name := fmt.Sprintf("src/package-%02d/file-%03d.odin", index/20, index)

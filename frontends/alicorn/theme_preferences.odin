@@ -49,6 +49,19 @@ scratchpad_theme_choice_parse :: proc(name: string) -> (choice: Scratchpad_Theme
 
 // The standard config root is platform-owned: Local AppData on Windows,
 // Application Support on macOS, and XDG config on Linux.
+// SCRATCHPAD_CONFIG_DIR moves everything Scratchpad saves for a person. Tools
+// that run the application need it: Windows looks the usual folder up by
+// identity, so changing LOCALAPPDATA does not move it.
+SCRATCHPAD_CONFIG_DIR_ENV :: "SCRATCHPAD_CONFIG_DIR"
+
+scratchpad_config_root :: proc(allocator := context.allocator) -> (root: string, err: os.Error) {
+	if override, found := os.lookup_env(SCRATCHPAD_CONFIG_DIR_ENV, allocator); found {
+		if override != "" { return override, nil }
+		delete(override, allocator)
+	}
+	return os.user_config_dir(allocator)
+}
+
 scratchpad_theme_preferences_location :: proc(config_root: string, allocator := context.allocator) -> (directory, path: string, ok: bool) {
 	if config_root == "" { return }
 	parts := [2]string{config_root, "Scratchpad"}

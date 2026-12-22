@@ -19,12 +19,18 @@ SCENE_FIXTURE_REDRAW_AFTER :: 5500*time.Millisecond
 SCENE_FIXTURE_REDRAW_EVERY :: 500*time.Millisecond
 
 SCENE_FIXTURE_DOCUMENT :: "notes.md"
+// The editing scene opens these in order, so the last one is in front.
+SCENE_FIXTURE_EDITING_DOCUMENTS :: [3]string{"README.md", "notes.md", "counter.go"}
+SCENE_FIXTURE_EDITING_FOLDER    :: "src"
 
 Scene_Fixture :: struct {
 	name:             string,
-	theme:            Scratchpad_Theme_Choice,
+	theme_id:         string,
+	treatment:        Scratchpad_Surface_Treatment,
+	theme_requested:  bool,
 	started:          time.Tick,
 	requested_file:   bool,
+	requested_count:  int,
 	applied:          bool,
 	redraw_scheduled: bool,
 }
@@ -33,8 +39,18 @@ scene_fixture_initialize :: proc(app: ^App) {
 	name, found := os.lookup_env(SCRATCHPAD_SCENE_ENV, context.allocator)
 	if !found { return }
 	theme, _ := os.lookup_env(SCRATCHPAD_SCENE_THEME_ENV, context.temp_allocator)
-	choice, _ := scratchpad_theme_choice_parse(theme)
-	app.scene_fixture = {name=name, theme=choice, started=time.tick_now()}
+	theme_id := SCRATCHPAD_THEME_BUILTIN_MOCHA
+	if theme != "catppuccin-mocha" {
+		choice, _ := scratchpad_theme_choice_parse(theme)
+		theme_id = scratchpad_theme_id_for_choice(choice)
+		#partial switch choice {
+		case .Flat: app.scene_fixture.treatment = .Flat
+		case .Workbench_Relief: app.scene_fixture.treatment = .Workbench_Relief
+		}
+	}
+	app.scene_fixture.name = name
+	app.scene_fixture.theme_id = theme_id
+	app.scene_fixture.started = time.tick_now()
 }
 
 // scene_fixture_after_frame opens the scene once what it needs has arrived.
@@ -48,7 +64,9 @@ scene_fixture_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 	if !fixture.applied {
 		fixture.applied = scene_fixture_apply(app, rt)
-		if fixture.applied { alicorn.invalidate_root(rt, "Scratchpad scene fixture opened its scene") }
+		if fixture.applied || fixture.requested_count > 0 {
+			alicorn.invalidate_root(rt, "Scratchpad scene fixture moved its scene on")
+		}
 	}
 }
 
@@ -61,7 +79,12 @@ scene_fixture_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime) {
 // scene_fixture_apply reports false while it is still waiting on the backend.
 scene_fixture_apply :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	fixture := &app.scene_fixture
-	if !scratchpad_theme_select(app, rt, fixture.theme, persist=false) { return false }
+	// Mocha compiles in the background; the built-in themes are ready at once.
+	if !fixture.theme_requested {
+		fixture.theme_requested = scratchpad_theme_request_select(app, rt, fixture.theme_id, persist=false) &&
+			scratchpad_surface_treatment_select(app, rt, fixture.treatment, persist=false)
+	}
+	if app.selected_theme_id != fixture.theme_id { return false }
 	if fixture.name == "start" { return true }
 	if !app.backend.started || !app.backend.state.has_workspace || app.backend.state.revision == 0 { return false }
 
@@ -86,6 +109,16 @@ scene_fixture_apply :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 			return false
 		}
 		if fixture.name == "detached" { return floating_window_open(app, rt, document.id) }
+	case "editing":
+		documents := SCENE_FIXTURE_EDITING_DOCUMENTS
+		if len(app.backend.state.documents) < fixture.requested_count { return false }
+		if fixture.requested_count < len(documents) {
+			_ = quick_open_execute(app, rt, documents[fixture.requested_count])
+			fixture.requested_count += 1
+			return false
+		}
+		if !tree_load_directory(app, SCENE_FIXTURE_EDITING_FOLDER) { return false }
+		app.editor_focus_pending = true
 	case "git-diff", "git-history":
 		app.git.sidebar_open = true
 		if !app.backend.state.git.available { return false }
