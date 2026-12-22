@@ -4,7 +4,6 @@ import "core:fmt"
 import "core:strings"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 Shutdown_Intent :: enum {None, Quit_Application}
@@ -40,7 +39,7 @@ shutdown_begin :: proc(app: ^App, rt: ^alicorn.Runtime, intent: Shutdown_Intent)
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad deferred shutdown for unsaved editor work") }
 }
 
-application_close_requested :: proc(app: ^App, rt: ^alicorn.Runtime) -> host.Application_Close_Result {
+application_close_requested :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.Hosted_Close_Result {
 	if app == nil || !app.backend.started { return .Allow }
 	if app.shutdown_intent != .None { return .Defer }
 	if !shutdown_has_uncommitted_work(app) { return .Allow }
@@ -173,7 +172,7 @@ build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	}
 }
 
-application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^host.File_Dialog_Result) {
+application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^alicorn.File_Dialog_Result) {
 	if result == nil { return }
 	if result.status == .Error {
 		was_theme_import := app.dialog_action == ACTION_THEME_IMPORT
@@ -356,7 +355,7 @@ open_path_from_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 	}
 }
 
-request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: host.File_Dialog_Kind, title: string) {
+request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alicorn.File_Dialog_Kind, title: string) {
 	app.dialog_sequence += 1
 	app.dialog_action = ACTION_WORKSPACE_OPEN
 	if kind == .Open_File { app.dialog_action = ACTION_FILE_OPEN }
@@ -372,8 +371,8 @@ request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: host.File_Dia
 		}
 		app.dialog_document_id = copy
 	}
-	request := host.File_Dialog_Request{
-		id=host.Dialog_ID(app.dialog_sequence),
+	request := alicorn.File_Dialog_Request{
+		id=alicorn.Dialog_ID(app.dialog_sequence),
 		kind=kind,
 		title=title,
 		initial_location=app.backend.state.workspace_root,
@@ -392,8 +391,8 @@ request_theme_import_dialog :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
 	app.dialog_sequence += 1
 	app.dialog_action = ACTION_THEME_IMPORT
-	request := host.File_Dialog_Request{
-		id=host.Dialog_ID(app.dialog_sequence),
+	request := alicorn.File_Dialog_Request{
+		id=alicorn.Dialog_ID(app.dialog_sequence),
 		kind=.Open_File,
 		title="Import Color Theme",
 		initial_location=app.theme_directory,

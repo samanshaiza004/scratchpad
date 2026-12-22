@@ -2,7 +2,6 @@ package main
 
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import "core:strings"
 import "core:time"
 
@@ -321,10 +320,10 @@ scratchpad_motion_policy_hash_u64 :: proc(hash, value: u64) -> u64 {
 
 // The host continues to own integrated title-bar rendering and behavior; this
 // callback only supplies colors from the currently selected workbench theme.
-scratchpad_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> host.Window_Chrome_Appearance {
+scratchpad_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> alicorn.Window_Chrome_Appearance {
 	app := cast(^App)state
 	if app == nil || rt == nil || app.workbench_theme == 0 { return {} }
-	return host.Window_Chrome_Appearance{
+	return alicorn.Window_Chrome_Appearance{
 		defined=true,
 		background=alicorn.style_theme_color(rt, app.workbench_theme, .Surface),
 		foreground=alicorn.style_theme_color(rt, app.workbench_theme, .Text),

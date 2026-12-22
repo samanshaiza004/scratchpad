@@ -46,7 +46,9 @@ be visible.
 
 What the pictures do not show:
 
-- **WebGPU.** Only SDL_GPU writes a readback; WebGPU is covered by its smoke run.
+- **The other graphics API.** WebGPU picks one per machine, Vulkan on the
+  Windows machine used so far. The smoke run takes `--backend=d3d12` or
+  `--backend=vulkan`.
 - **Other scales.** DPI is that of the machine that runs the capture.
 
 Look at the pictures. The automatic checks passed while the Git sidebar's file
@@ -56,8 +58,8 @@ list had no height, because the rest of each picture was in order.
 ## Against a newer Alicorn
 
 `.github/workflows/alicorn-compatibility.yml` builds Scratchpad nightly against
-Alicorn `master` (or a ref chosen when run by hand) and runs the tests, both
-smoke runs and the captures. The pin does not change. To do the same locally:
+Alicorn `master` (or a ref chosen when run by hand) and runs the tests, the
+smoke run and the captures. The pin does not change. To do the same locally:
 
 ```powershell
 $env:ALICORN_CANDIDATE_ROOT = 'C:\path\to\alicorn'

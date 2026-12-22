@@ -4,7 +4,6 @@ import "core:fmt"
 import "core:strings"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 WORKSPACE_ADDRESS_ROW_HEIGHT :: f32(28)

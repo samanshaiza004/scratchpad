@@ -63,14 +63,9 @@ func run(args []string) error {
 	outArg := flags.String("out", "", "artifact directory (package defaults under out/packages)")
 	staticSDL := flags.Bool("static-sdl", false, "package Windows with Alicorn's prepared static SDL recipe")
 	workspace := flags.String("workspace", "", "initial Scratchpad workspace directory; defaults to this checkout")
-	renderer := flags.String("renderer", defaultFrontendRenderer(), "frontend renderer: sdl-gpu (reference) or webgpu (hosted)")
-	gpuBackend := flags.String("backend", "d3d12", "hosted WebGPU adapter backend passed to the frontend: d3d12, vulkan, or auto")
+	gpuBackend := flags.String("backend", "auto", "graphics API for run and smoke on Windows: d3d12, vulkan, or auto (WebGPU chooses)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
-	}
-	rendererName, rendererErr := normalizeFrontendRenderer(*renderer)
-	if rendererErr != nil {
-		return rendererErr
 	}
 	backendArgument, backendErr := normalizeWebGPUBackend(*gpuBackend)
 	if backendErr != nil {
@@ -78,9 +73,6 @@ func run(args []string) error {
 	}
 	if len(flags.Args()) != 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
-	}
-	if rendererName == "webgpu" && command == "test" {
-		return errors.New("--renderer=webgpu builds and runs the hosted frontend; use build, run, or smoke (the Go and Odin unit suites run against the reference renderer)")
 	}
 	if command != "build" && command != "test" && command != "smoke" && command != "run" && command != "package" {
 		return fmt.Errorf("unknown command %q; expected build, test, smoke, run, or package", command)
@@ -92,7 +84,7 @@ func run(args []string) error {
 		return errors.New("--static-sdl is supported only by the package command")
 	}
 	if command == "package" {
-		return errors.New("packaging is not wired for the dual-renderer frontend yet: the hosted WebGPU host links Odin's shared wgpu-native, and Alicorn's consumer packager needs a wgpu-native staging/license contract before a shipped package can start (see docs/frontends/alicorn/WEBGPU-RENDERER.md). Build/run/smoke are unaffected")
+		return errors.New("packaging is not available yet: a package has to carry the shared wgpu-native library and its licences, and this command does not pass them to Alicorn's packager (see docs/frontends/alicorn/WEBGPU-RENDERER.md)")
 	}
 	if *staticSDL && runtime.GOOS != "windows" {
 		return errors.New("--static-sdl currently supports Windows x64 packages only")
@@ -305,9 +297,8 @@ func run(args []string) error {
 		}
 		launchEnv := setRuntimePath(frontendEnv, out)
 		launchEnv = setEnv(launchEnv, "SCRATCHPAD_ALICORN_WORKSPACE", workspacePath)
-		launchEnv = setEnv(launchEnv, frontendRendererEnv, rendererName)
 		var launchArguments []string
-		if rendererName == "webgpu" && backendArgument != "" {
+		if backendArgument != "" {
 			launchArguments = append(launchArguments, backendArgument)
 		}
 		if command == "smoke" {
@@ -688,10 +679,6 @@ func buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags 
 	alikitCollectionArg := "-collection:alikit=" + filepath.ToSlash(filepath.Join(root, "third_party", "alicorn-kit"))
 	exe := filepath.Join(out, "scratchpad-alicorn"+exeSuffix())
 	args := []string{"build", filepath.Join(root, "frontends", "alicorn"), "-out:" + exe, collectionArg, alikitCollectionArg}
-	// The frontend carries both renderer entry points (see app_host.odin), so
-	// it always compiles the hosted SDL3/WebGPU host. Odin's shared wgpu-native
-	// is required because AccessKit's Rust static library and the static
-	// wgpu-native library both define rust_eh_personality.
 	args = append(args, frontendWebGPUCompilerArguments()...)
 	if runtime.GOOS == "windows" {
 		// Odin compiles this resource script and links the ICO into the PE
@@ -739,36 +726,15 @@ func buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags 
 	return exe, nil
 }
 
-// frontendRendererEnv selects the frontend renderer for launches that do not
-// carry explicit flags (the smoke harness launches the executable directly).
-const frontendRendererEnv = "SCRATCHPAD_RENDERER"
-
-func defaultFrontendRenderer() string {
-	if value := os.Getenv(frontendRendererEnv); strings.TrimSpace(value) != "" {
-		return value
-	}
-	return "sdl-gpu"
-}
-
-func normalizeFrontendRenderer(value string) (string, error) {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "", "sdl-gpu", "sdl_gpu", "sdlgpu", "native":
-		return "sdl-gpu", nil
-	case "webgpu", "web-gpu", "gpu":
-		return "webgpu", nil
-	}
-	return "", fmt.Errorf("unknown renderer %q; expected sdl-gpu (reference) or webgpu (hosted)", value)
-}
-
-// normalizeWebGPUBackend mirrors the flag the hosted WebGPU host consumes from
-// os.args. "auto" omits the flag so wgpu selects the adapter backend itself.
+// normalizeWebGPUBackend returns the argument the application takes. "auto"
+// leaves it out, as an ordinary launch does, and wgpu picks the adapter.
 func normalizeWebGPUBackend(value string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "", "d3d12", "direct3d12":
+	case "d3d12", "direct3d12":
 		return "--backend=d3d12", nil
 	case "vulkan":
 		return "--backend=vulkan", nil
-	case "auto":
+	case "", "auto":
 		return "", nil
 	}
 	return "", fmt.Errorf("unknown WebGPU backend %q; expected d3d12, vulkan, or auto", value)
@@ -781,8 +747,8 @@ func frontendWebGPUCompilerArguments() []string {
 	return []string{"-define:WGPU_SHARED=true"}
 }
 
-// stageWebGPURuntime copies the shared wgpu-native library next to the hosted
-// executable; the WebGPU host loads it at process start.
+// stageWebGPURuntime copies the shared wgpu-native library next to the
+// executable, which loads it at process start.
 func stageWebGPURuntime(odinExe, out string) error {
 	library, err := sharedWebGPULibrary(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
@@ -797,7 +763,7 @@ func stageWebGPURuntime(odinExe, out string) error {
 		return fmt.Errorf("shared wgpu-native library is missing or invalid: %s (Alicorn's tools/setup_linux_wgpu_native.sh and tools/setup_macos_wgpu_native.sh install it)", source)
 	}
 	if err := copyFile(source, filepath.Join(out, filepath.Base(source))); err != nil {
-		return fmt.Errorf("stage wgpu_native for the hosted renderer: %w", err)
+		return fmt.Errorf("stage wgpu_native for the renderer: %w", err)
 	}
 	return nil
 }
@@ -813,7 +779,7 @@ func sharedWebGPULibrary(goos, goarch string) (string, error) {
 	case "linux/amd64":
 		return filepath.Join("wgpu-linux-x86_64-release", "lib", "libwgpu_native.so"), nil
 	}
-	return "", fmt.Errorf("the hosted WebGPU renderer has no shared wgpu-native library for %s/%s", goos, goarch)
+	return "", fmt.Errorf("the renderer has no shared wgpu-native library for %s/%s", goos, goarch)
 }
 
 // odinInstallRoot asks the compiler, because odin on PATH can be a link into

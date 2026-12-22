@@ -5,7 +5,6 @@ import "core:mem"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 Editor_Test_Clipboard :: struct {
@@ -151,7 +150,7 @@ test_editor_clipboard_commands_preserve_bounds_and_utf8 :: proc(t: ^testing.T) {
 	app.editor_edits = make([dynamic]Editor_Edit_Intent, 0, allocator=context.allocator)
 	app.editor_window = window
 	app.editor_window_ready = true
-	app.services.clipboard_text = host.Clipboard_Service{
+	app.services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		get_text=editor_test_clipboard_get_text,
 		set_text=editor_test_clipboard_set_text,
@@ -308,7 +307,7 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 	app.backend.started = true
 	app.backend.state.active = "ime-commit-doc"
 	clipboard := Editor_Test_Clipboard{write_ok=true}
-	app.services.clipboard_text = host.Clipboard_Service{
+	app.services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		set_text=editor_test_clipboard_set_text,
 	}
@@ -432,7 +431,7 @@ test_editor_recovery_commits_are_bounded_and_suspend_text_input :: proc(t: ^test
 	app.editor_window = window
 	app.editor_window_ready = true
 	clipboard := Editor_Test_Clipboard{write_ok=true}
-	app.services.clipboard_text = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
+	app.services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 640, 480})
 	defer {
 		for index := len(app.editor_edits)-1; index >= 0; index -= 1 { editor_remove_edit(&app, index) }
@@ -567,7 +566,7 @@ test_editor_clipboard_commands_do_not_clobber_active_ime_composition :: proc(t: 
 	app.editor_window = window
 	app.editor_window_ready = true
 	app.editor_scroll_owner = 51
-	app.services.clipboard_text = host.Clipboard_Service{
+	app.services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		get_text=editor_test_clipboard_get_text,
 		set_text=editor_test_clipboard_set_text,

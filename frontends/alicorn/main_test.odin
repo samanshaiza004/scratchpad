@@ -8,7 +8,6 @@ import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 @(private)
@@ -372,7 +371,7 @@ test_macos_content_titlebar_uses_retained_tab_and_drag_regions :: proc(t: ^testi
 	app.backend.state.active = "doc-one"
 	testing.expect(t, scratchpad_workbench_test_initialize(&app), "titlebar tabs should use the initialized workbench model")
 	defer scratchpad_workbench_test_destroy(&app)
-	scratchpad_content_titlebar_metrics(rawptr(&app), &rt, host.Window_Chrome_Metrics{
+	scratchpad_content_titlebar_metrics(rawptr(&app), &rt, alicorn.Window_Chrome_Metrics{
 		header={0, 0, 900, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
 		content_start_x=80,
 		display_scale=2,
@@ -1243,7 +1242,7 @@ scratchpad_test_sidebar_titlebar_frame :: proc(app: ^App, rt: ^alicorn.Runtime) 
 @(test)
 test_workspace_titlebar_switcher_keeps_focus_and_fits_safe_area :: proc(t: ^testing.T) {
 	app: App
-	app.window_chrome_metrics = host.Window_Chrome_Metrics{
+	app.window_chrome_metrics = alicorn.Window_Chrome_Metrics{
 		header={0, 0, 900, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
 		content_start_x=80,
 		display_scale=1,
@@ -1321,7 +1320,7 @@ test_scratchpad_buttons_use_explicit_recipe_intents :: proc(t: ^testing.T) {
 	init_menus(&app)
 
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 900, 600})
-	app.window_chrome_metrics = host.Window_Chrome_Metrics{
+	app.window_chrome_metrics = alicorn.Window_Chrome_Metrics{
 		header={0, 0, 900, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
 		content_start_x=80,
 		display_scale=1,

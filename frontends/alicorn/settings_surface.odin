@@ -3,7 +3,6 @@ package main
 import "core:fmt"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 
 Settings_Category :: enum { Appearance, Editor, Workspace, Accessibility }
 

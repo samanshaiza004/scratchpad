@@ -1,4 +1,4 @@
-// check-scene-captures runs the built SDL_GPU application once per scene, takes
+// check-scene-captures runs the built application once per scene, takes
 // the GPU readback Alicorn's diagnostics write, and checks each picture.
 //
 // Fonts and drivers differ between machines, so no picture is compared with a

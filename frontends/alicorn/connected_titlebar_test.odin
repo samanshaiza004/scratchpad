@@ -3,7 +3,6 @@ package main
 import "core:testing"
 import "core:fmt"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 connected_titlebar_test_node :: proc(rt: ^alicorn.Runtime, label: string) -> alicorn.Node_ID {
@@ -32,7 +31,7 @@ connected_titlebar_test_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, documen
 	app.editor_views = make([dynamic]Editor_View_State, 0, allocator=context.allocator)
 	app.editor_edits = make([dynamic]Editor_Edit_Intent, 0, allocator=context.allocator)
 	app.editor_row_targets = make([dynamic]Editor_Row_Target, 0, allocator=context.allocator)
-	app.window_chrome_metrics = host.Window_Chrome_Metrics{
+	app.window_chrome_metrics = alicorn.Window_Chrome_Metrics{
 		header={0, 0, width, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
 		content_start_x=80, content_end_x=width-144, display_scale=scale,
 	}
@@ -303,7 +302,7 @@ connected_titlebar_test_tab_semantics_unchanged :: proc(
 connected_titlebar_test_chrome_regions_match :: proc(
 	app: ^App,
 	rt: ^alicorn.Runtime,
-	expected: []host.Window_Chrome_Region,
+	expected: []alicorn.Window_Chrome_Region,
 	expected_bounds: map[alicorn.Node_ID]alicorn.Rect,
 ) -> bool {
 	if app.window_chrome_region_count != len(expected) { return false }
@@ -370,7 +369,7 @@ connected_titlebar_test_selection_decoration_case :: proc(t: ^testing.T, reduce_
 	}
 	testing.expect(t, connected_titlebar_test_semantic_selection_matches(&rt, tab_semantic_ids[:], tab_semantic_ids[0]),
 		"the selected tab semantic state should be immediate without a selection-line transition")
-	chrome_regions_before := make([dynamic]host.Window_Chrome_Region, 0, app.window_chrome_region_count, allocator=context.temp_allocator)
+	chrome_regions_before := make([dynamic]alicorn.Window_Chrome_Region, 0, app.window_chrome_region_count, allocator=context.temp_allocator)
 	chrome_bounds_before := make(map[alicorn.Node_ID]alicorn.Rect, allocator=context.temp_allocator)
 	for region in app.window_chrome_regions[:app.window_chrome_region_count] {
 		append(&chrome_regions_before, region)
@@ -535,7 +534,7 @@ connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion
 	}
 	for id in tab_nodes { testing.expect(t, id != 0, "all three document tabs should have retained roots") }
 	if tab_nodes[0] == 0 || tab_nodes[1] == 0 || tab_nodes[2] == 0 { return }
-	chrome_regions_before := make([dynamic]host.Window_Chrome_Region, 0, app.window_chrome_region_count, allocator=context.temp_allocator)
+	chrome_regions_before := make([dynamic]alicorn.Window_Chrome_Region, 0, app.window_chrome_region_count, allocator=context.temp_allocator)
 	chrome_bounds_before := make(map[alicorn.Node_ID]alicorn.Rect, allocator=context.temp_allocator)
 	button_bounds_before := make(map[alicorn.Node_ID]alicorn.Rect, allocator=context.temp_allocator)
 	for region in app.window_chrome_regions[:app.window_chrome_region_count] {

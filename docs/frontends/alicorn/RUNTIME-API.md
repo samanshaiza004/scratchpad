@@ -38,7 +38,6 @@ semantic set helpers, which are plain `bit_set` literals.
 | `restore_token_next`, `restore_state_query`, `restore_cancel` | Restoring a saved session into retained state exactly once. |
 | `roving_clamp`, `roving_propose`, `roving_first_enabled`, `tab_bar_navigate` | Keyboard movement through a composite list whose selection the application owns. |
 | `context_menu_open`, `context_menu_close`, `context_menu_is_open` | Opening a menu from a key or pointer handler. `ui.context_menu_*` describes it. |
-| `focus_indicator_set` | Choosing the focus ring of one retained node. |
 | `application_mutation_begin`, `application_mutation_end`, `action_update`, `drag_cancel` | Grouping the invalidations of one application change, and cancelling a drag. |
 | `semantic_focus_set`, `semantic_focus_clear`, `semantic_focus_state`, `semantic_focus_restore_request`, `semantic_node_lookup`, `semantic_node_remove` | Moving assistive-technology focus between logical items, including ones a virtual list has not realized. |
 | `semantic_request_pop`, `semantic_request_event_destroy`, `semantic_text_area_remove`, `semantic_text_area_selection_set`, `semantic_text_character_lengths`, `semantic_text_run_set` | The editor publishes its own text to assistive technology and answers their requests. |
@@ -64,5 +63,4 @@ semantic set helpers, which are plain `bit_set` literals.
 |---|---|
 | `request_presentation`, `style_root_accessibility_observation_set` | The scene fixture asks for a frame to capture, and sets an enlarged text size for one scene. |
 | `trace_action`, `cause_begin`, `cause_end` | Naming the cause of work in Alicorn's trace. |
-| `node_presentation`, `retained_node_order`, `paint_display_list` | The opt-in editor row trace and the style capture tool read what was painted. |
-| `begin_frame`, `end_frame`, `begin_presentation_frame`, `end_presentation_frame`, `container_begin`, `container_end`, `set_presentation_scale`, `text_engine_load_default_fonts` | The macOS style capture tool drives a Runtime without a window. |
+| `node_presentation`, `retained_node_order`, `paint_display_list` | The opt-in editor row trace reads what was painted. |

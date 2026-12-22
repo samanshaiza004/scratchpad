@@ -1,7 +1,6 @@
 package main
 
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 Semantic_Zoom_Navigation_Line :: struct {

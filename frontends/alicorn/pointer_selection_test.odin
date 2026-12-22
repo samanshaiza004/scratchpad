@@ -4,7 +4,6 @@ import "core:mem"
 import "core:fmt"
 import "core:testing"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 pointer_test_window :: proc(t: ^testing.T) -> (window: Editor_Window, ok: bool) {
@@ -127,7 +126,7 @@ pointer_autoscroll_test_cancel :: proc(data: rawptr, class: alicorn.Scheduled_Wa
 	return true
 }
 
-pointer_autoscroll_test_scheduler_stats :: proc(data: rawptr) -> host.Application_Scheduler_Stats {
+pointer_autoscroll_test_scheduler_stats :: proc(data: rawptr) -> alicorn.Application_Scheduler_Stats {
 	return {}
 }
 
@@ -174,7 +173,7 @@ test_editor_pointer_autoscrolls_both_axes_and_repeats_for_stationary_drag :: pro
 	app.editor_views = make([dynamic]Editor_View_State, 0, allocator=context.allocator)
 	app.editor_row_targets = make([dynamic]Editor_Row_Target, 0, allocator=context.allocator)
 	scheduler_state := Pointer_Autoscroll_Test_Scheduler{}
-	app.services.scheduler = host.Application_Scheduler{
+	app.services.scheduler = alicorn.Application_Scheduler{
 		data=rawptr(&scheduler_state),
 		schedule=pointer_autoscroll_test_schedule,
 		cancel=pointer_autoscroll_test_cancel,

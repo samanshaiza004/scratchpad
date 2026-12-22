@@ -5,7 +5,6 @@ import "core:math"
 import "core:strings"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 ACTION_PIN_SELECTION :: "source.pin_selection"

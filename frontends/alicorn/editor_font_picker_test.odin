@@ -3,7 +3,6 @@ package main
 import "core:testing"
 import "core:fmt"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 
 @(test)
 test_editor_font_picker_filter_handles_large_catalog_and_terms :: proc(t: ^testing.T) {

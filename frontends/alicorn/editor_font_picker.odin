@@ -3,7 +3,6 @@ package main
 import "core:fmt"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 
 EDITOR_FONT_PICKER_MAX_VISIBLE_ROWS :: 10
 EDITOR_FONT_PICKER_ROW_HEIGHT :: f32(48)

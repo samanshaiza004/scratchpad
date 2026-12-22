@@ -7,7 +7,6 @@ import "core:testing"
 import alicorn "alicorn:runtime"
 import alicorn_emoji "alicorn:emoji"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 Floating_Window_State :: struct {
@@ -49,8 +48,8 @@ Floating_Window_State :: struct {
 	return_to_tabs: bool,
 	was_primary_active: bool,
 	caption_title: string,
-	caption_actions: [4]host.Application_Menu,
-	semantic_zoom_items: [3]host.Application_Menu_Item,
+	caption_actions: [4]alicorn.Menu,
+	semantic_zoom_items: [3]alicorn.Menu_Item,
 	accessibility_source_lane: Accessibility_Source_Lane,
 	accessibility_projection: Editor_Accessibility_Projection,
 	accessibility_source_error: string,
@@ -650,7 +649,7 @@ floating_window_toggle_topmost :: proc(window: ^Floating_Window_State) {
 	if gui.ui_window_set_always_on_top(window.services.windows, requested) { window.always_on_top = requested; window.caption_actions[1].state.checked = requested }
 }
 
-floating_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> host.Window_Chrome_Appearance {
+floating_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> alicorn.Window_Chrome_Appearance {
 	window := cast(^Floating_Window_State)state
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return {} }

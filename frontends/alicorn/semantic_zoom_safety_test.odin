@@ -7,7 +7,6 @@ import "core:strings"
 import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 // These regressions share Arendt's real-document/runtime fixtures. No source

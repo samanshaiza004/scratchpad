@@ -3,7 +3,6 @@ package main
 import "core:testing"
 import "core:strings"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import alikit "alikit:command_palette"
 import bridge "./bridge"
 

@@ -15,7 +15,7 @@
 ## Frontend contracts and design
 
 - [Alicorn setup and usage](../frontends/alicorn/README.md).
-- [WebGPU renderer entry](frontends/alicorn/WEBGPU-RENDERER.md) — dual renderer architecture, host callback mapping, and build recipes.
+- [WebGPU renderer](frontends/alicorn/WEBGPU-RENDERER.md) — the only renderer: graphics API choice, native library, and how it measured against SDL_GPU.
 - [Building a desktop application with Alicorn](frontends/alicorn/GUIDE.md) — a guided tour of this frontend as a reference application.
 - [Validation](frontends/alicorn/VALIDATION.md) — what each test layer covers, GPU captures and checking a newer Alicorn.
 - [Design decisions](frontends/alicorn/DESIGN.md) — type, text size and colour.

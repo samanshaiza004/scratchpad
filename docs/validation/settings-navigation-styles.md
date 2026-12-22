@@ -88,15 +88,6 @@ layout tests failed on the unmodified base.
 ## Reproduce
 
 Sync the dependencies as described in the repository README, then run
-`./tools/alicorn.sh test` to collect the counter lines. For Metal readbacks,
-build on macOS and give the executable an existing output directory:
-
-```sh
-./tools/alicorn.sh build --release
-mkdir -p out/settings-style-captures
-SCRATCHPAD_SETTINGS_STYLE_CAPTURE="$PWD/out/settings-style-captures" \
-  ./out/alicorn/scratchpad-alicorn
-```
-
-The capture uses the main thread for SDL Cocoa initialization and exits
-before loading preferences or opening the editor.
+`./tools/alicorn.sh test` to collect the counter lines. The Metal readbacks came
+from an SDL_GPU capture mode that was removed with that renderer; the last commit
+that has it is `0ab87ed`. `tools/check-scene-captures` captures Settings today.

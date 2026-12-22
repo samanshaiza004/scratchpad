@@ -5,7 +5,6 @@ import "core:strings"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import "./bridge"
-import host "alicorn:native/sdl_gpu"
 
 IMAGE_PREVIEW_MIN_ZOOM :: f32(0.125)
 IMAGE_PREVIEW_MAX_ZOOM :: f32(8)

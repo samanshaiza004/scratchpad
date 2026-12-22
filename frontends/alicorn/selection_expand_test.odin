@@ -5,7 +5,6 @@ import "core:os"
 import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 @(test)
@@ -44,7 +43,7 @@ test_selection_expand_native_menu_reaches_authoritative_ranges :: proc(t: ^testi
 	menu_found := false
 	for item in app.edit_items {
 		if item.command == action_id_for(ACTION_SELECTION_EXPAND) {
-			menu_found = item.shortcut.key == 'E' && host.Application_Menu_Modifier.Primary in item.shortcut.modifiers && host.Application_Menu_Modifier.Alt in item.shortcut.modifiers
+			menu_found = item.shortcut.key == 'E' && alicorn.Menu_Modifier.Primary in item.shortcut.modifiers && alicorn.Menu_Modifier.Alt in item.shortcut.modifiers
 		}
 	}
 	testing.expect(t, menu_found, "Expand Selection should be reachable from Edit with a portable shortcut")

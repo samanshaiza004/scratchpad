@@ -4,7 +4,6 @@ import "core:fmt"
 import "core:mem"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import alikit "alikit:command_palette"
 
 COMMAND_PALETTE_MAX_VISIBLE_ROWS :: 8
@@ -217,13 +216,13 @@ command_palette_recent_rank :: proc(action_id: alicorn.Action_ID, recent: []alic
 	return -1
 }
 
-command_palette_menu_binding :: proc(shortcut: host.Application_Menu_Shortcut) -> string {
+command_palette_menu_binding :: proc(shortcut: alicorn.Menu_Shortcut) -> string {
 	if shortcut.key == 0 { return "" }
 	binding := ""
-	if host.Application_Menu_Modifier.Primary in shortcut.modifiers { binding = "primary" }
-	if host.Application_Menu_Modifier.Shift in shortcut.modifiers { binding = command_palette_binding_append(binding, "shift") }
-	if host.Application_Menu_Modifier.Alt in shortcut.modifiers { binding = command_palette_binding_append(binding, "alt") }
-	if host.Application_Menu_Modifier.Super in shortcut.modifiers { binding = command_palette_binding_append(binding, "super") }
+	if alicorn.Menu_Modifier.Primary in shortcut.modifiers { binding = "primary" }
+	if alicorn.Menu_Modifier.Shift in shortcut.modifiers { binding = command_palette_binding_append(binding, "shift") }
+	if alicorn.Menu_Modifier.Alt in shortcut.modifiers { binding = command_palette_binding_append(binding, "alt") }
+	if alicorn.Menu_Modifier.Super in shortcut.modifiers { binding = command_palette_binding_append(binding, "super") }
 	if len(binding) > 0 { return fmt.tprintf("%s+%c", binding, command_palette_ascii_lower(u8(shortcut.key))) }
 	return fmt.tprintf("%c", command_palette_ascii_lower(u8(shortcut.key)))
 }

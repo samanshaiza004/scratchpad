@@ -8,7 +8,6 @@ import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 editor_test_render_scroll_list :: proc(rt: ^alicorn.Runtime, count: int) -> alicorn.Node_ID {

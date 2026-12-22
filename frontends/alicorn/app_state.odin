@@ -2,7 +2,6 @@ package main
 
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import alikit "alikit:command_palette"
 import alikit_tree "alikit:tree_view"
 import bridge "./bridge"
@@ -80,9 +79,9 @@ App :: struct {
 	primary_runtime: ^alicorn.Runtime,
 	// Runtime currently inside one of Scratchpad's UI description callbacks.
 	ui_description_runtime: ^alicorn.Runtime,
-	window_chrome_metrics: host.Window_Chrome_Metrics,
+	window_chrome_metrics: alicorn.Window_Chrome_Metrics,
 	window_chrome_header_node: alicorn.Node_ID,
-	window_chrome_regions: [host.WINDOW_CHROME_REGION_CAPACITY]host.Window_Chrome_Region,
+	window_chrome_regions: [alicorn.WINDOW_CHROME_REGION_CAPACITY]alicorn.Window_Chrome_Region,
 	window_chrome_region_count: int,
 	document_connected_tab_node: alicorn.Node_ID,
 	floating_window: ^Floating_Window_State,
@@ -350,12 +349,12 @@ App :: struct {
 	tree_scroll_owner:      alicorn.Node_ID,
 	dialog_sequence:        u64,
 	dialog_action:          string,
-	file_items:             [7]host.Application_Menu_Item,
-	edit_items:             [11]host.Application_Menu_Item,
-	workspace_items:        [10]host.Application_Menu_Item,
-	document_items:         [16]host.Application_Menu_Item,
-	view_items:             [16]host.Application_Menu_Item,
-	menus:                  [5]host.Application_Menu,
+	file_items:             [7]alicorn.Menu_Item,
+	edit_items:             [11]alicorn.Menu_Item,
+	workspace_items:        [10]alicorn.Menu_Item,
+	document_items:         [16]alicorn.Menu_Item,
+	view_items:             [16]alicorn.Menu_Item,
+	menus:                  [5]alicorn.Menu,
 	smoke:                  bool,
 	smoke_rendered:         bool,
 	smoke_wake_observed:    bool,

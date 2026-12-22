@@ -5,7 +5,6 @@ import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 Scratchpad_Drag_Kind :: enum { None, Tabs, Workspace }

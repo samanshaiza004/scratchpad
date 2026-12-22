@@ -112,3 +112,30 @@ test_no_text_is_cut_off_around_an_open_document :: proc(t: ^testing.T) {
 		cut_text_expect_none(t, &rt, window, "find and replace")
 	}
 }
+
+// The position grows as the caret moves down a file. The label must grow with
+// it instead of keeping the width it had when the file opened.
+@(test)
+test_the_status_bar_position_grows_with_its_text :: proc(t: ^testing.T) {
+	rt := alicorn.new_runtime({0, 0, 1216, 799})
+	defer alicorn.destroy_runtime(&rt)
+	app: App
+	defer connected_titlebar_test_destroy(&app)
+	documents := [?]bridge.State_Document{
+		{id="long", path="long.go", language="go", line_count=20_003, view_kind="text"},
+	}
+	if !testing.expect(t, connected_titlebar_test_prepare(&app, &rt, documents[:], 1216, 1), "fixture loads") { return }
+	window := Cut_Text_Case{width=1216, height=799, scale=1}
+	_ = build_app(rawptr(&app), &rt, window.width, window.height, 1)
+	cut_text_expect_none(t, &rt, window, "just opened")
+	index, found := app_editor_view_ensure(&app, "long")
+	if !testing.expect(t, found, "the document has a view") { return }
+	app.editor_views[index].pending_goto_line = true
+	for line in ([3]u64{0, 1_344, 19_999}) {
+		app.editor_views[index].pending_goto_target_line = line
+		app.editor_views[index].pending_goto_column = 1
+		alicorn.invalidate_root(&rt, "test moves the caret")
+		_ = build_app(rawptr(&app), &rt, window.width, window.height, 1)
+		cut_text_expect_none(t, &rt, window, "caret moved")
+	}
+}

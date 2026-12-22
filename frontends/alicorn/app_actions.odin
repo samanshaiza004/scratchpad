@@ -2,7 +2,6 @@ package main
 
 import "core:fmt"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
@@ -621,7 +620,7 @@ Scratchpad_Global_Command_Binding :: struct {
 	action_id: string,
 	application_key: alicorn.Application_Key,
 	has_application_key: bool,
-	shortcut: host.Application_Menu_Shortcut,
+	shortcut: alicorn.Menu_Shortcut,
 	has_shortcut: bool,
 }
 
@@ -630,34 +629,34 @@ Scratchpad_Global_Command_Binding :: struct {
 // menu-only shortcuts use the same typed command record for displayed command
 // IDs and accelerator metadata. Contextual/editor commands remain app policy.
 SCRATCHPAD_GLOBAL_COMMAND_BINDINGS :: [?]Scratchpad_Global_Command_Binding{
-	{.File_Open, ACTION_FILE_OPEN, {}, false, host.Application_Menu_Shortcut{'O', {.Primary}}, true},
-	{.Quick_Open, ACTION_FILE_QUICK_OPEN, {}, false, host.Application_Menu_Shortcut{'P', {.Primary}}, true},
-	{.Save, ACTION_FILE_SAVE, {}, false, host.Application_Menu_Shortcut{'S', {.Primary}}, true},
-	{.Save_As, ACTION_FILE_SAVE_AS, {}, false, host.Application_Menu_Shortcut{'S', {.Primary, .Shift}}, true},
-	{.Close_Document, ACTION_DOCUMENT_CLOSE, {}, false, host.Application_Menu_Shortcut{'W', {.Primary}}, true},
-	{.Undo, ACTION_EDIT_UNDO, {}, false, host.Application_Menu_Shortcut{'Z', {.Primary}}, true},
-	{.Redo, ACTION_EDIT_REDO, {}, false, host.Application_Menu_Shortcut{'Z', {.Primary, .Shift}}, true},
-	{.Cut, ACTION_EDIT_CUT, {}, false, host.Application_Menu_Shortcut{'X', {.Primary}}, true},
-	{.Copy, ACTION_EDIT_COPY, {}, false, host.Application_Menu_Shortcut{'C', {.Primary}}, true},
-	{.Paste, ACTION_EDIT_PASTE, {}, false, host.Application_Menu_Shortcut{'V', {.Primary}}, true},
-	{.Select_All, ACTION_EDIT_SELECT_ALL, {}, false, host.Application_Menu_Shortcut{'A', {.Primary}}, true},
-	{.Expand_Selection, ACTION_SELECTION_EXPAND, {}, false, host.Application_Menu_Shortcut{'E', {.Primary, .Alt}}, true},
-	{.Delete_Line, ACTION_EDIT_DELETE_LINE, {}, false, host.Application_Menu_Shortcut{'K', {.Primary, .Shift}}, true},
-	{.Go_To_Symbol, ACTION_WORKSPACE_GO_TO_SYMBOL, {}, false, host.Application_Menu_Shortcut{'O', {.Primary, .Shift}}, true},
-	{.Workspace_Address, ACTION_WORKSPACE_ADDRESS, {}, false, host.Application_Menu_Shortcut{'L', {.Primary}}, true},
-	{.Workspace_Search, ACTION_WORKSPACE_SEARCH_OPEN, .Workspace_Search, true, host.Application_Menu_Shortcut{'F', {.Primary, .Shift}}, true},
-	{.Workspace_Refresh, ACTION_WORKSPACE_REFRESH, {}, false, host.Application_Menu_Shortcut{'R', {.Primary, .Shift}}, true},
-	{.Go_To_Line, ACTION_DOCUMENT_GO_TO_LINE, {}, false, host.Application_Menu_Shortcut{'G', {.Primary}}, true},
-	{.Pin_Selection, ACTION_PIN_SELECTION, {}, false, host.Application_Menu_Shortcut{'P', {.Primary, .Alt}}, true},
-	{.Markdown_Strong, ACTION_MARKDOWN_TOGGLE_STRONG, {}, false, host.Application_Menu_Shortcut{'B', {.Primary}}, true},
-	{.Markdown_Emphasis, ACTION_MARKDOWN_TOGGLE_EMPHASIS, {}, false, host.Application_Menu_Shortcut{'I', {.Primary}}, true},
-	{.Semantic_More, ACTION_SEMANTIC_MORE, {}, false, host.Application_Menu_Shortcut{'+', {.Primary, .Alt}}, true},
-	{.Semantic_Less, ACTION_SEMANTIC_LESS, {}, false, host.Application_Menu_Shortcut{'-', {.Primary, .Alt}}, true},
-	{.Semantic_Full, ACTION_SEMANTIC_FULL, {}, false, host.Application_Menu_Shortcut{'0', {.Primary, .Alt}}, true},
-	{.Editor_Zoom_In, ACTION_VIEW_EDITOR_ZOOM_IN, .Zoom_In, true, host.Application_Menu_Shortcut{'+', {.Primary}}, true},
-	{.Editor_Zoom_Out, ACTION_VIEW_EDITOR_ZOOM_OUT, .Zoom_Out, true, host.Application_Menu_Shortcut{'-', {.Primary}}, true},
-	{.Editor_Zoom_Reset, ACTION_VIEW_EDITOR_ZOOM_RESET, .Zoom_Reset, true, host.Application_Menu_Shortcut{'0', {.Primary}}, true},
-	{.Command_Palette, ACTION_VIEW_COMMAND_PALETTE, .Open_Command_Palette, true, host.Application_Menu_Shortcut{'P', {.Primary, .Shift}}, true},
+	{.File_Open, ACTION_FILE_OPEN, {}, false, alicorn.Menu_Shortcut{'O', {.Primary}}, true},
+	{.Quick_Open, ACTION_FILE_QUICK_OPEN, {}, false, alicorn.Menu_Shortcut{'P', {.Primary}}, true},
+	{.Save, ACTION_FILE_SAVE, {}, false, alicorn.Menu_Shortcut{'S', {.Primary}}, true},
+	{.Save_As, ACTION_FILE_SAVE_AS, {}, false, alicorn.Menu_Shortcut{'S', {.Primary, .Shift}}, true},
+	{.Close_Document, ACTION_DOCUMENT_CLOSE, {}, false, alicorn.Menu_Shortcut{'W', {.Primary}}, true},
+	{.Undo, ACTION_EDIT_UNDO, {}, false, alicorn.Menu_Shortcut{'Z', {.Primary}}, true},
+	{.Redo, ACTION_EDIT_REDO, {}, false, alicorn.Menu_Shortcut{'Z', {.Primary, .Shift}}, true},
+	{.Cut, ACTION_EDIT_CUT, {}, false, alicorn.Menu_Shortcut{'X', {.Primary}}, true},
+	{.Copy, ACTION_EDIT_COPY, {}, false, alicorn.Menu_Shortcut{'C', {.Primary}}, true},
+	{.Paste, ACTION_EDIT_PASTE, {}, false, alicorn.Menu_Shortcut{'V', {.Primary}}, true},
+	{.Select_All, ACTION_EDIT_SELECT_ALL, {}, false, alicorn.Menu_Shortcut{'A', {.Primary}}, true},
+	{.Expand_Selection, ACTION_SELECTION_EXPAND, {}, false, alicorn.Menu_Shortcut{'E', {.Primary, .Alt}}, true},
+	{.Delete_Line, ACTION_EDIT_DELETE_LINE, {}, false, alicorn.Menu_Shortcut{'K', {.Primary, .Shift}}, true},
+	{.Go_To_Symbol, ACTION_WORKSPACE_GO_TO_SYMBOL, {}, false, alicorn.Menu_Shortcut{'O', {.Primary, .Shift}}, true},
+	{.Workspace_Address, ACTION_WORKSPACE_ADDRESS, {}, false, alicorn.Menu_Shortcut{'L', {.Primary}}, true},
+	{.Workspace_Search, ACTION_WORKSPACE_SEARCH_OPEN, .Workspace_Search, true, alicorn.Menu_Shortcut{'F', {.Primary, .Shift}}, true},
+	{.Workspace_Refresh, ACTION_WORKSPACE_REFRESH, {}, false, alicorn.Menu_Shortcut{'R', {.Primary, .Shift}}, true},
+	{.Go_To_Line, ACTION_DOCUMENT_GO_TO_LINE, {}, false, alicorn.Menu_Shortcut{'G', {.Primary}}, true},
+	{.Pin_Selection, ACTION_PIN_SELECTION, {}, false, alicorn.Menu_Shortcut{'P', {.Primary, .Alt}}, true},
+	{.Markdown_Strong, ACTION_MARKDOWN_TOGGLE_STRONG, {}, false, alicorn.Menu_Shortcut{'B', {.Primary}}, true},
+	{.Markdown_Emphasis, ACTION_MARKDOWN_TOGGLE_EMPHASIS, {}, false, alicorn.Menu_Shortcut{'I', {.Primary}}, true},
+	{.Semantic_More, ACTION_SEMANTIC_MORE, {}, false, alicorn.Menu_Shortcut{'+', {.Primary, .Alt}}, true},
+	{.Semantic_Less, ACTION_SEMANTIC_LESS, {}, false, alicorn.Menu_Shortcut{'-', {.Primary, .Alt}}, true},
+	{.Semantic_Full, ACTION_SEMANTIC_FULL, {}, false, alicorn.Menu_Shortcut{'0', {.Primary, .Alt}}, true},
+	{.Editor_Zoom_In, ACTION_VIEW_EDITOR_ZOOM_IN, .Zoom_In, true, alicorn.Menu_Shortcut{'+', {.Primary}}, true},
+	{.Editor_Zoom_Out, ACTION_VIEW_EDITOR_ZOOM_OUT, .Zoom_Out, true, alicorn.Menu_Shortcut{'-', {.Primary}}, true},
+	{.Editor_Zoom_Reset, ACTION_VIEW_EDITOR_ZOOM_RESET, .Zoom_Reset, true, alicorn.Menu_Shortcut{'0', {.Primary}}, true},
+	{.Command_Palette, ACTION_VIEW_COMMAND_PALETTE, .Open_Command_Palette, true, alicorn.Menu_Shortcut{'P', {.Primary, .Shift}}, true},
 	{.Find, "", .Find, true, {}, false},
 	{.Workspace_Rename, "", .Workspace_Rename, true, {}, false},
 	{.Find_Next, "", .Find_Next, true, {}, false},
@@ -694,13 +693,13 @@ scratchpad_global_command_id :: proc(command: Scratchpad_Global_Command) -> alic
 	return action_id_for(binding.action_id)
 }
 
-scratchpad_global_command_shortcut :: proc(command: Scratchpad_Global_Command) -> host.Application_Menu_Shortcut {
+scratchpad_global_command_shortcut :: proc(command: Scratchpad_Global_Command) -> alicorn.Menu_Shortcut {
 	binding, found := scratchpad_global_binding(command)
 	if !found || !binding.has_shortcut { return {} }
 	return binding.shortcut
 }
 
-scratchpad_global_shortcut_for_action :: proc(action_id: string) -> host.Application_Menu_Shortcut {
+scratchpad_global_shortcut_for_action :: proc(action_id: string) -> alicorn.Menu_Shortcut {
 	command, found := scratchpad_global_command_for_action(action_id)
 	if !found { return {} }
 	return scratchpad_global_command_shortcut(command)
@@ -708,7 +707,7 @@ scratchpad_global_shortcut_for_action :: proc(action_id: string) -> host.Applica
 
 init_menus :: proc(app: ^App) {
 	if app.editor_text_scale <= 0 { app.editor_text_scale = 1 }
-	app.file_items = [7]host.Application_Menu_Item{
+	app.file_items = [7]alicorn.Menu_Item{
 		{kind=.Command, command=scratchpad_global_command_id(.File_Open), label="Open File…", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.File_Open)},
 		{kind=.Command, command=scratchpad_global_command_id(.Quick_Open), label="Quick Open…", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Quick_Open)},
 		{kind=.Command, command=action_id_for(ACTION_WORKSPACE_OPEN), label="Open Folder…", state=alicorn.Action_State{enabled=true}},
@@ -717,7 +716,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=scratchpad_global_command_id(.Save_As), label="Save As…", shortcut=scratchpad_global_command_shortcut(.Save_As)},
 		{kind=.Command, command=scratchpad_global_command_id(.Close_Document), label="Close Document", shortcut=scratchpad_global_command_shortcut(.Close_Document)},
 	}
-	app.edit_items = [11]host.Application_Menu_Item{
+	app.edit_items = [11]alicorn.Menu_Item{
 		{kind=.Command, command=scratchpad_global_command_id(.Undo), label="Undo", shortcut=scratchpad_global_command_shortcut(.Undo)},
 		{kind=.Command, command=scratchpad_global_command_id(.Redo), label="Redo", shortcut=scratchpad_global_command_shortcut(.Redo)},
 		{kind=.Separator},
@@ -730,7 +729,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Separator},
 		{kind=.Command, command=scratchpad_global_command_id(.Delete_Line), label="Delete Line", shortcut=scratchpad_global_command_shortcut(.Delete_Line)},
 	}
-	app.workspace_items = [10]host.Application_Menu_Item{
+	app.workspace_items = [10]alicorn.Menu_Item{
 		{kind=.Command, command=action_id_for(ACTION_WORKSPACE_NEW_FILE), label="New File"},
 		{kind=.Command, command=action_id_for(ACTION_WORKSPACE_NEW_FOLDER), label="New Folder"},
 		{kind=.Command, command=scratchpad_global_command_id(.Go_To_Symbol), label="Go to Symbol…", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Go_To_Symbol)},
@@ -742,7 +741,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Separator},
 		{kind=.Command, command=action_id_for(ACTION_WORKSPACE_SETTINGS), label="Settings…"},
 	}
-	app.document_items = [16]host.Application_Menu_Item{
+	app.document_items = [16]alicorn.Menu_Item{
 		{kind=.Command, command=scratchpad_global_command_id(.Next_Document), label="Next Document"},
 		{kind=.Command, command=scratchpad_global_command_id(.Previous_Document), label="Previous Document"},
 		{kind=.Separator},
@@ -760,7 +759,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=action_id_for(ACTION_EDITOR_FOLD_ALL), label="Fold All"},
 		{kind=.Command, command=action_id_for(ACTION_EDITOR_UNFOLD_ALL), label="Unfold All"},
 	}
-	app.view_items = [16]host.Application_Menu_Item{
+	app.view_items = [16]alicorn.Menu_Item{
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_More), label="More Semantic Detail", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_More)},
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_Less), label="Less Semantic Detail", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_Less)},
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_Full), label="Full Source", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_Full)},
@@ -778,7 +777,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=action_id_for(ACTION_VIEW_THEME_RELIEF), label="Use Workbench Relief (Experimental)", state=alicorn.Action_State{enabled=true}},
 		{kind=.Command, command=action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK), label="Use Charcoal & Ink Theme", state=alicorn.Action_State{enabled=true}},
 	}
-	app.menus = [5]host.Application_Menu{
+	app.menus = [5]alicorn.Menu{
 		{label="File", items=app.file_items[:]},
 		{label="Edit", items=app.edit_items[:]},
 		{label="Workspace", items=app.workspace_items[:]},
@@ -787,7 +786,7 @@ init_menus :: proc(app: ^App) {
 	}
 }
 
-scratchpad_native_menus :: proc(menus: []host.Application_Menu) -> []host.Application_Menu {
+scratchpad_native_menus :: proc(menus: []alicorn.Menu) -> []alicorn.Menu {
 	// Native rendering remains platform-specific, but every host can consume
 	// the borrowed menu model for semantic keyboard accelerators.
 	return menus

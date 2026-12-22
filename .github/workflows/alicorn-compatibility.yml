@@ -56,13 +56,9 @@ jobs:
       - name: Test
         shell: pwsh
         run: .\tools\alicorn.ps1 test --allow-alicorn-revision
-      - name: SDL_GPU smoke
+      - name: Smoke
         shell: pwsh
-        run: .\tools\alicorn.ps1 smoke -Renderer sdl-gpu --allow-alicorn-revision
-      - name: WebGPU smoke
-        if: ${{ always() && !cancelled() }}
-        shell: pwsh
-        run: .\tools\alicorn.ps1 smoke -Renderer webgpu --allow-alicorn-revision
+        run: .\tools\alicorn.ps1 smoke --allow-alicorn-revision
       - name: GPU scene captures
         if: ${{ always() && !cancelled() }}
         shell: pwsh

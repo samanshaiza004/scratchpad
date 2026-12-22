@@ -3,7 +3,6 @@ package main
 import "core:fmt"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 SYMBOL_PICKER_ROW_HEIGHT :: f32(34)

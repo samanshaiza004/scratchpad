@@ -7,13 +7,12 @@ import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
 import bridge "./bridge"
-import host "alicorn:native/sdl_gpu"
 
 @(test)
 test_focused_text_field_cut_uses_public_state_and_rolls_back_clipboard_failure :: proc(t: ^testing.T) {
 	clipboard := Editor_Test_Clipboard{text="", read_ok=true, write_ok=true}
 	app: App
-	app.services.clipboard_text = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
+	app.services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 360, 120})
 	defer {
 		if len(app.error_message) > 0 { delete(app.error_message, context.allocator) }
@@ -58,7 +57,7 @@ test_controlled_find_cut_undo_redo_targets_the_focused_field :: proc(t: ^testing
 	if !buffer_ok { return }
 	app.find_query = buffer
 	clipboard := Editor_Test_Clipboard{text="", read_ok=true, write_ok=true}
-	app.services.clipboard_text = host.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
+	app.services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
 	init_menus(&app)
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 480, 120})
 	defer {

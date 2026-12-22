@@ -9,6 +9,11 @@ as separate entries.
 ## [Unreleased]
 
 ### Changed
+- Scratchpad draws only with WebGPU. The SDL_GPU renderer, `--renderer` and
+  `SCRATCHPAD_RENDERER` are gone; SDL3 still opens windows and handles input.
+  `--backend=d3d12` or `--backend=vulkan` picks the graphics API on Windows. See
+  [WEBGPU-RENDERER.md](docs/frontends/alicorn/WEBGPU-RENDERER.md) for how the two
+  compared.
 - Files in the explorer show which row is selected, under the pointer, and where
   the arrow keys will go. Selection follows the document you bring to the front.
   Folders have a chevron again and nested rows are indented further.
@@ -62,6 +67,8 @@ as separate entries.
 
 ### Fixed
 
+- The line and column in the status bar are no longer cut to "Ln ..." beside
+  empty space.
 - Where tabs have a row of their own (Linux, and split panes everywhere), they
   grow with the text size, and the editor stays inside a narrow window.
 - Fixed Odin license discovery for package manifests when the compiler is

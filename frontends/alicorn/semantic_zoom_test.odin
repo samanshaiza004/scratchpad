@@ -8,7 +8,6 @@ import "core:sync"
 import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 // These fixtures open files through the staged backend; source windows and
@@ -559,7 +558,7 @@ test_semantic_zoom_copy_uses_distant_revision_matched_window_and_refuses_hidden_
 	if zoom_window == nil { return }
 
 	clipboard := Editor_Test_Clipboard{write_ok=true}
-	f.app.services.clipboard_text = host.Clipboard_Service{
+	f.app.services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		set_text=editor_test_clipboard_set_text,
 	}

@@ -4,7 +4,6 @@ import "core:strings"
 import "core:testing"
 import "core:mem"
 import alicorn "alicorn:runtime"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 editor_stale_window_test_render :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.State_Document) {

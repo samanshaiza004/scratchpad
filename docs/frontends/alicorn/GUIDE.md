@@ -57,8 +57,8 @@ procedures.
 - `on_stop` shuts down in order: workers join, pending edits drain, the session
   is saved, then memory is released (`application_stop`, `stop_backend`).
 
-The same callbacks are passed to `gui.run` and `webgpu.run`; the renderer is
-chosen at start by `SCRATCHPAD_RENDERER`. Both
+They are passed to `webgpu.run`, the only renderer Scratchpad has (see
+[WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)). Both
 `interaction_update_policy=.Explicit` and `wake_update_policy=.Explicit` are
 set, so a frame is described only when the application or Alicorn has a reason.
 
@@ -298,8 +298,10 @@ up to screenshots read back from the GPU.
 
 To investigate a running application:
 
-- `--diagnostics` writes a bundle of metrics, the node tree and, with SDL_GPU, a
-  screenshot; `--capture-after=N` and `--capture-dir=PATH` control it.
+- `--diagnostics` writes a bundle of metrics, the node tree and a screenshot;
+  `--capture-after=N` and `--capture-dir=PATH` control it.
+- `python tools/measure_frontend.py` measures launch, typing, paging, memory and
+  idle use of a build from outside the process (Windows).
 - `SCRATCHPAD_EDITOR_ROW_TRACE_PATH` records which editor rows changed and why
   ([`editor_row_trace.odin`](../../../frontends/alicorn/editor_row_trace.odin)).
 

@@ -9,7 +9,6 @@ import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
-import host "alicorn:native/sdl_gpu"
 import bridge "./bridge"
 
 markdown_test_wake :: proc(data: rawptr) {
