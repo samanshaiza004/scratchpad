@@ -25,7 +25,9 @@ settings_navigation_style :: proc(
 	style = {
 		height=control_height, padding=16, radius=4,
 		text={font_size=15, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis},
-		selected_fill=gui.style_color(ui, .Selection),
+		selected_fill=readable_fill(gui.style_color(ui, .Selection), gui.style_color(ui, .Text),
+			gui.style_color(ui, .Subtle_Surface), gui.style_color(ui, .Window_Background),
+			text_contrast_minimum(app, ui.runtime)),
 		mark_ink=gui.style_color(ui, .Text),
 	}
 	switch app.surface_treatment {

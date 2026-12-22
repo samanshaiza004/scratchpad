@@ -150,8 +150,8 @@ scratchpad_workbench_group_tabs_build :: proc(
 		options.drag_tracking = alicorn.DRAG_TRACKING_HORIZONTAL_MAGNETIC
 	}
 	if compact {
-		options.min_tab_width = SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH
-		options.max_tab_width = 180
+		options.min_tab_width = scaled(rt, SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH)
+		options.max_tab_width = scaled(rt, SCRATCHPAD_TAB_MAX_WIDTH)
 		options.gap = 0
 		options.presentation = .Compact
 		if !app.find_open {

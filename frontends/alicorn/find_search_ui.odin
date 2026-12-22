@@ -85,7 +85,7 @@ find_query_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) -> alicor
 	find_text_history_initialize(&app.find_query_edit_history, app.find_query.text)
 	response := gui.text_field(
 		ui, "Find", &app.find_query, key=gui.key_string(FIND_QUERY_KEY),
-		style=gui.layout_style(.Row, grow=1, height=36),
+		style=gui.layout_style(.Row, grow=1, height=scaled(rt, 36)),
 		text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
 	)
 	app.find_query_node = response.node

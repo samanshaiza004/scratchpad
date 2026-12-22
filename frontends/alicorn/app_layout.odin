@@ -8,6 +8,7 @@ import bridge "./bridge"
 SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT :: f32(42)
 SCRATCHPAD_CONTENT_TITLEBAR_TAB_HEIGHT :: SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT
 SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH :: f32(136)
+SCRATCHPAD_TAB_MAX_WIDTH :: f32(180)
 SCRATCHPAD_CONTENT_TITLEBAR_DRAG_WIDTH :: f32(48)
 
 // scratchpad_render describes the whole window. gui.run, webgpu.run and testui
@@ -232,16 +233,16 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 							top_right=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 						})
 					}
-					if gui.surface(ui, gui.layout_style(.Column, height=94, gap=4, padding=5), role=.Subtle_Surface, label="scratchpad-find-panel", shape=find_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
-						if gui.row(ui, label="scratchpad-find-bar", height=38, gap=8, align=.Center) {
+					if gui.surface(ui, gui.layout_style(.Column, height=scaled(rt, 94), gap=4, padding=5), role=.Subtle_Surface, label="scratchpad-find-panel", shape=find_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
+						if gui.row(ui, label="scratchpad-find-bar", height=scaled(rt, 38), gap=8, align=.Center) {
 							_ = find_query_build(app, ui, rt)
-							if gui.button(ui, "Aa", key="find-match-case", width=38, height=28, state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar) {
+							if gui.button(ui, "Aa", key="find-match-case", width=scaled(rt, 38), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar) {
 								app.find_match_case = !app.find_match_case
 								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app, rt)
 							}
 							_ = gui.tooltip(ui, "Match case")
-							if gui.button(ui, "W", key="find-whole-word", width=34, height=28, state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar) {
+							if gui.button(ui, "W", key="find-whole-word", width=scaled(rt, 34), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar) {
 								app.find_whole_word = !app.find_whole_word
 								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app, rt)
@@ -256,21 +257,21 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 								if app.find_presentation.truncated { find_status = fmt.tprintf("%s+", find_status) }
 							}
 							gui.text(ui, find_status)
-							if gui.button(ui, "↑", key="find-previous", width=34, height=28, variant=.Toolbar) { _ = find_move_match(app, rt, -1) }
-							if gui.button(ui, "↓", key="find-next", width=34, height=28, variant=.Toolbar) { _ = find_move_match(app, rt, 1) }
-							if gui.button(ui, "×", key="find-close", width=30, height=28, variant=.Toolbar) { find_close_surface(app) }
+							if gui.button(ui, "↑", key="find-previous", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar) { _ = find_move_match(app, rt, -1) }
+							if gui.button(ui, "↓", key="find-next", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar) { _ = find_move_match(app, rt, 1) }
+							if gui.button(ui, "×", key="find-close", width=scaled(rt, 30), height=scaled(rt, 28), variant=.Toolbar) { find_close_surface(app) }
 						}
-						if gui.row(ui, label="scratchpad-replace-bar", height=38, gap=8, align=.Center) {
+						if gui.row(ui, label="scratchpad-replace-bar", height=scaled(rt, 38), gap=8, align=.Center) {
 							gui.text(ui, "Replace")
 							find_text_history_initialize(&app.find_replace_edit_history, app.find_replace_text.text)
-							replacement := scratchpad_text_field(ui, rt, "Replace with", &app.find_replace_text, gui.key_string("scratchpad-find-replace-text"), gui.layout_style(.Row, grow=1, height=36), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
+							replacement := scratchpad_text_field(ui, rt, "Replace with", &app.find_replace_text, gui.key_string("scratchpad-find-replace-text"), gui.layout_style(.Row, grow=1, height=scaled(rt, 36)), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
 							app.find_replace_node = replacement.node
 							if replacement.changed { find_text_history_observe(&app.find_replace_edit_history, app.find_replace_text.text) }
 							can_replace := app.find_query.text != "" && len(app.find_presentation.matches) > 0 && len(app.editor_edits) == 0 && !editor_active_preedit(app)
-							if gui.button(ui, "Replace", key="find-replace-current", width=82, height=28, state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar) {
+							if gui.button(ui, "Replace", key="find-replace-current", width=scaled(rt, 82), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar) {
 								_ = find_replace_current(app, rt)
 							}
-							if gui.button(ui, "All", key="find-replace-all", width=58, height=28, state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar) {
+							if gui.button(ui, "All", key="find-replace-all", width=scaled(rt, 58), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar) {
 								_ = find_replace_all(app, rt)
 							}
 							if app.find_replace_message != "" { gui.text(ui, app.find_replace_message) }
@@ -443,7 +444,7 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	} else if app.recent_workspaces_open {
 		recent_workspaces_surface_build(app, ui, rt)
 	} else if app.settings_surface_open {
-		settings_surface_build(app, ui, rt, 1)
+		settings_surface_build(app, ui, rt, text_scale(rt))
 		if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, ui, rt) }
 	} else if app.quick_open.open {
 		quick_open_build(app, ui, rt)
@@ -663,15 +664,15 @@ scratchpad_workspace_panel_tabs_build :: proc(
 
 git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil { return }
-	if gui.row(ui, label="workspace-sidebar-navigation", height=32, gap=4, align=.Center) {
-		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), width=62, height=28,
+	if gui.row(ui, label="workspace-sidebar-navigation", height=scaled(rt, 32), gap=4, align=.Center) {
+		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), width=scaled(rt, 62), height=scaled(rt, 28),
 			state=alicorn.Button_State{selected=!app.git.sidebar_open}, variant=.Quiet) {
 			if app.git.sidebar_open {
 				app.git.sidebar_open = false
 				alicorn.invalidate_root(rt, "Scratchpad Files sidebar selected")
 			}
 		}
-		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=58, height=28,
+		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=scaled(rt, 58), height=scaled(rt, 28),
 			state=alicorn.Button_State{selected=app.git.sidebar_open}, variant=.Quiet) {
 			if !app.git.sidebar_open {
 				app.git.sidebar_open = true
@@ -803,7 +804,7 @@ scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 				visible_tabs = app_workbench_tab_count(app, window.groups[0].id)
 			}
 			drag_reserve := min(160, available_width*0.2)
-			tab_width := min(f32(visible_tabs)*180, max(available_width-drag_reserve, 0))
+			tab_width := min(f32(visible_tabs)*scaled(rt, SCRATCHPAD_TAB_MAX_WIDTH), max(available_width-drag_reserve, 0))
 			if visible_tabs > 0 && tab_width > 0 {
 				tab_region: alicorn.Node_ID
 				if gui.layout(ui, gui.layout_style(.Row, width=tab_width, height=metrics.header.h, align=.Center, clip=true), label="scratchpad-titlebar-tabs-region") {

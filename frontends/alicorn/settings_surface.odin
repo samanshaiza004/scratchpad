@@ -72,7 +72,7 @@ settings_surface_build :: proc(
 	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-settings-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
 		defer gui.modal_end(ui, modal)
 		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=panel_height, padding=padding, gap=gap, clip=true), role=.Surface, key=gui.key_string("scratchpad-settings"), label="scratchpad-settings", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt, translucent=modal_blur_enabled), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt, enabled=modal_blur_enabled)) {
-			if gui.row(ui, label="scratchpad-settings-header", height=max(48, 30*scale), align=.Center) {
+			if gui.row(ui, label="scratchpad-settings-header", height=max(48, 34*scale), align=.Center) {
 				gui.text(ui, "Settings", key="settings-heading", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=24, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
 			}
 			if gui.layout(ui, label="scratchpad-settings-body", style=gui.layout_style(wide ? .Row : .Column, grow=1, gap=gap, clip=true)) {
@@ -108,8 +108,9 @@ settings_surface_build :: proc(
 				}
 				gui.scroll_region_end(ui, region)
 			}
-			if gui.row(ui, label="scratchpad-settings-footer", height=control_height, gap=12, align=.Center) {
-				gui.text(ui, "Theme previews are saved when you choose Done", key="settings-save-note", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+			// The note wraps, so the footer is as tall as it needs to be.
+			if gui.layout(ui, gui.layout_style(.Row, height=FIT, min_height=control_height, gap=12, align=.Center), label="scratchpad-settings-footer") {
+				gui.text(ui, "Theme previews are saved when you choose Done", key="settings-save-note", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Wrap})
 				if gui.button(ui, "Cancel", key="settings-cancel", width=max(96, 80*scale), height=control_height, variant=.Quiet) {
 					settings_surface_cancel(app, rt)
 				}

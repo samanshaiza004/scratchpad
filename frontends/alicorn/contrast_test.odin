@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:log"
+import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
 import "alicorn:testui"
@@ -75,7 +76,7 @@ contrast_findings :: proc(
 // Charcoal & Ink and Cool Light theme files hold sRGB values that Alicorn
 // decodes to linear and then draws without encoding them again, so their painted
 // colours are darker than authored. Charcoal is held to the large-text ratio
-// until that is settled; see docs/frontends/alicorn/CONTRAST.md.
+// until that is settled; see docs/frontends/alicorn/DESIGN.md.
 contrast_minimum_for :: proc(choice: Scratchpad_Theme_Choice) -> f32 {
 	return 3.0 if choice == .Charcoal_Ink else CONTRAST_TEXT_MINIMUM
 }
@@ -93,6 +94,7 @@ contrast_expect_scene :: proc(t: ^testing.T, handle: ^testui.Test_Handle(App), c
 @(test)
 test_text_contrast_in_every_builtin_theme :: proc(t: ^testing.T) {
 	choices := [?]Scratchpad_Theme_Choice{.Warm, .Cool_Light, .Charcoal_Ink, .Workbench_Relief}
+	for increased in ([2]bool{false, true}) {
 	for choice in choices {
 		app: App
 		if !git_test_app_prepare(t, &app) { return }
@@ -100,11 +102,8 @@ test_text_contrast_in_every_builtin_theme :: proc(t: ^testing.T) {
 		defer delete(app.git.repository_root, context.allocator)
 		defer delete(app.git.diff.lines)
 		defer delete(app.git.diff.hunks)
-		paths := []string{"README.md", "src/main.odin", "src/app_state.odin"}
-		app.quick_open.ready = true
-		app.quick_open.paths = paths
-		app.quick_open.index_generation = 1
-		defer quick_open_results_cache_clear(&app)
+		quick_open_test_index(&app, {"README.md", "src/main.odin", "src/app_state.odin"})
+		defer quick_open_cache_clear(&app)
 		defer scratchpad_text_set(&app.quick_open.query, "")
 		app.backend.state.git.files = git_contrast_files[:]
 		app.backend.state.git.commits = git_contrast_commits[:]
@@ -114,6 +113,11 @@ test_text_contrast_in_every_builtin_theme :: proc(t: ^testing.T) {
 		if !ok { return }
 		defer testui.close(&handle)
 		if !testing.expectf(t, scratchpad_theme_select(&app, handle.runtime, choice, persist=false), "select %v", choice) { continue }
+		if increased {
+			_ = testui.set_appearance(&handle, alicorn.Accessibility_Appearance_Observation{
+				preferences={increased_contrast=true}, known={.Increased_Contrast},
+			})
+		}
 
 		contrast_expect_scene(t, &handle, choice, "git-sidebar")
 		app.settings_surface_open = true
@@ -134,8 +138,19 @@ test_text_contrast_in_every_builtin_theme :: proc(t: ^testing.T) {
 		if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_Diff), "diff opens") { continue }
 		contrast_expect_scene(t, &handle, choice, "git-diff")
 	}
+	}
 }
 
 git_contrast_files := [?]bridge.Git_File{{path="README.md", staged=true}, {path="src/main.odin", unstaged=true}}
 git_contrast_commits := [?]bridge.Git_Commit{{hash="aaaaaaaaaaaa", author="A", subject="split the application entry point"}}
 git_contrast_refs := [?]bridge.Git_Ref{{full_name="refs/heads/main", name="main", kind="branch", target="aaaaaaaaaaaa", head=true}}
+
+// quick_open_test_index gives a test an index the app owns, as a finished
+// listing of this workspace would. The app's teardown frees it.
+quick_open_test_index :: proc(app: ^App, paths: []string) {
+	app.quick_open.paths = make([]string, len(paths), context.allocator)
+	for path, index in paths { app.quick_open.paths[index], _ = strings.clone(path, context.allocator) }
+	app.quick_open.index_root, _ = strings.clone(app.backend.state.workspace_root, context.allocator)
+	app.quick_open.index_generation = 1
+	app.quick_open.ready = true
+}

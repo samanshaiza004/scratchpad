@@ -522,14 +522,15 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		alikit.Options{
 			hide_title=true,
 			query_accessible_name="Search commands",
-			query_prefix=">",
-			query_height=44,
+			// AliKit gives the prefix a fixed width, which large text outgrows.
+			query_prefix=">" if text_scale(rt) <= 1.1 else "",
+			query_height=scaled(rt, 44),
 			query_text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
 			empty_message="No matching commands",
 			footer_label="commands  ·  ↑/↓ navigate  ·  Enter run  ·  Esc close",
 			panel_max_width=760,
-			list_max_height=COMMAND_PALETTE_MAX_LIST_HEIGHT,
-			row_height=COMMAND_PALETTE_ROW_HEIGHT,
+			list_max_height=scaled(rt, COMMAND_PALETTE_MAX_LIST_HEIGHT),
+			row_height=scaled(rt, COMMAND_PALETTE_ROW_HEIGHT),
 			appearance=alikit.Appearance{
 				enabled=true,
 				overlay_padding=48,

@@ -1101,7 +1101,7 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 		if document.view_kind == "image" && document.image_width > 0 && document.image_height > 0 {
 			label = fmt.tprintf("%d x %d pixels  |  %s  |  Read-only", document.image_width, document.image_height, document.image_format)
 		} else if document.view_kind == "image" { label = "Image preview unavailable | Read-only" }
-		if gui.layout(ui, gui.layout_style(.Row, height=32, padding=8, align=.Center), label="image-document-status-bar", color=gui.style_color(ui, .Subtle_Surface)) {
+		if gui.layout(ui, gui.layout_style(.Row, height=scaled(rt, 32), padding=8, align=.Center), label="image-document-status-bar", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 		}
 		return
@@ -1143,14 +1143,14 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	muted := gui.style_color(ui, .Muted_Text)
 	text_style := alicorn.Text_Style{font_size=13, overflow=.Ellipsis}
 	text_slot := gui.layout_style(.Row, compress_weight=1)
-	control_height :: f32(28)
+	control_height := scaled(rt, 28)
 	padding :: f32(6)
-	metadata_width :: f32(184)
-	metadata_min_width :: f32(120)
-	wide_side_min_width :: f32(248)
-	compact_controls_width :: f32(184)
+	metadata_width := scaled(rt, 184)
+	metadata_min_width := scaled(rt, 120)
+	wide_side_min_width := scaled(rt, 248)
+	compact_controls_width := scaled(rt, 184)
 	group_gap :: f32(8)
-	wide_min_width :: metadata_min_width + 2*(wide_side_min_width+group_gap)
+	wide_min_width := metadata_min_width + 2*(wide_side_min_width+group_gap)
 	button_content := gui.button_content_style(padding_x=4, padding_y=0)
 	row_style := gui.layout_style(.Row, grow=1, height=control_height, gap=group_gap, align=.Center)
 	status_shape := alicorn.Surface_Shape{kind=.Rectangle}
@@ -1192,6 +1192,11 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 			}
 			controls_style := gui.layout_style(.Row, height=control_height, min_width=side_min_width, grow=1,
 				gap=4, align=.Baseline, justify=.End, clip=true)
+			// With large text the narrow bar keeps the position and the wrap
+			// control and leaves the detail level out.
+			show_detail := wide || text_scale(rt) <= 1.25
+			if !show_detail { compact_controls_width = scaled(rt, 80) }
+			if !show_detail { controls_style.width = compact_controls_width }
 			if !wide {
 				controls_style.grow = 0
 				controls_style.width = compact_controls_width
@@ -1199,11 +1204,13 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 				controls_style.compress_weight = 1
 			}
 			if gui.layout(ui, style=controls_style, label="document-status-controls") {
-				gui.text(ui, detail_label, key="document-semantic-detail" if wide else "document-semantic-detail-compact",
-					style=text_slot, text_style=text_style, color=muted)
-				_ = gui.tooltip(ui, detail_tooltip)
+				if show_detail {
+					gui.text(ui, detail_label, key="document-semantic-detail" if wide else "document-semantic-detail-compact",
+						style=text_slot, text_style=text_style, color=muted)
+					_ = gui.tooltip(ui, detail_tooltip)
+				}
 				if gui.button(ui, wrap, key="document-wrap" if wide else "document-wrap-compact",
-					style=gui.layout_style(.Row, min_width=71, height=control_height),
+					style=gui.layout_style(.Row, min_width=scaled(rt, 71), height=control_height),
 					text_style=text_style, content_style=button_content, variant=.Quiet) {
 					editor_toggle_wrap_mode(app, rt)
 				}

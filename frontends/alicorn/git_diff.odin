@@ -131,34 +131,56 @@ git_diff_navigate_hunk :: proc(app: ^App, rt: ^alicorn.Runtime, delta: int) {
 	alicorn.invalidate_root(rt, "Scratchpad navigated to a Git diff hunk")
 }
 
-git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+// The title shares a row with the hunk controls until the text is too large for
+// both, and then takes a row of its own.
+git_diff_toolbar :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	state := &app.backend.state.git
-	if gui.row(ui, label="git-diff-toolbar", height=42, gap=10, align=.Center) {
-		label := "Working Tree Diff"
-		if state.diff_kind == "staged" { label = "Staged Diff" }
-		if state.diff_kind == "commit" {
-			revision := state.diff_revision
-			if len(revision) > 10 { revision = revision[:10] }
-			label = fmt.tprintf("Commit · %s", revision)
+	label := "Working Tree Diff"
+	if state.diff_kind == "staged" { label = "Staged Diff" }
+	if state.diff_kind == "commit" {
+		revision := state.diff_revision
+		if len(revision) > 10 { revision = revision[:10] }
+		label = fmt.tprintf("Commit · %s", revision)
+	}
+	if state.diff_path != "" { label = fmt.tprintf("%s · %s", label, state.diff_path) }
+
+	if text_scale(rt) <= 1.25 {
+		if gui.row(ui, label="git-diff-toolbar", height=scaled(rt, 42), gap=10, align=.Center) {
+			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=TEXT_HEADING)
+			git_diff_toolbar_controls(app, ui, rt)
 		}
-		if state.diff_path != "" { label = fmt.tprintf("%s · %s", label, state.diff_path) }
-		gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
-		if gui.button(ui, "‹", key="git-diff-previous-hunk", width=30, height=30,
-			state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk == 0}, variant=.Toolbar) {
-			git_diff_navigate_hunk(app, rt, -1)
-		}
-		hunk_label := "No hunks"
-		if len(app.git.diff.hunks) > 0 { hunk_label = fmt.tprintf("%d / %d", app.git.diff.selected_hunk+1, len(app.git.diff.hunks)) }
-		gui.text(ui, hunk_label, style=gui.layout_style(.Row, width=68, align=.Center), text_style=alicorn.Text_Style{font_size=11})
-		if gui.button(ui, "›", key="git-diff-next-hunk", width=30, height=30,
-			state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk >= len(app.git.diff.hunks)-1}, variant=.Toolbar) {
-			git_diff_navigate_hunk(app, rt, 1)
-		}
-		if gui.button(ui, "Open Beside", key="git-diff-open-beside", width=116, height=30, variant=.Toolbar) {
-			git_defer_open_diff(app, rt, state.diff_kind, state.diff_path, state.diff_revision,
-				untracked=app.git.diff.untracked, beside=true)
+		return
+	}
+	if gui.column(ui, label="git-diff-toolbar", height=FIT, gap=6) {
+		gui.text(ui, label, text_style=TEXT_HEADING)
+		if gui.row(ui, label="git-diff-toolbar-controls", height=scaled(rt, 34), gap=10, align=.Center) {
+			git_diff_toolbar_controls(app, ui, rt)
 		}
 	}
+}
+
+git_diff_toolbar_controls :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+	state := &app.backend.state.git
+	if gui.button(ui, "‹", key="git-diff-previous-hunk", width=scaled(rt, 30), height=scaled(rt, 30),
+		state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk == 0}, variant=.Toolbar) {
+		git_diff_navigate_hunk(app, rt, -1)
+	}
+	hunk_label := "No hunks"
+	if len(app.git.diff.hunks) > 0 { hunk_label = fmt.tprintf("%d / %d", app.git.diff.selected_hunk+1, len(app.git.diff.hunks)) }
+	gui.text(ui, hunk_label, style=gui.layout_style(.Row, width=scaled(rt, 68), align=.Center), text_style=alicorn.Text_Style{font_size=11})
+	if gui.button(ui, "›", key="git-diff-next-hunk", width=scaled(rt, 30), height=scaled(rt, 30),
+		state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk >= len(app.git.diff.hunks)-1}, variant=.Toolbar) {
+		git_diff_navigate_hunk(app, rt, 1)
+	}
+	if gui.button(ui, "Open Beside", key="git-diff-open-beside", width=scaled(rt, 116), height=scaled(rt, 30), variant=.Toolbar) {
+		git_defer_open_diff(app, rt, state.diff_kind, state.diff_path, state.diff_revision,
+			untracked=app.git.diff.untracked, beside=true)
+	}
+}
+
+git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+	state := &app.backend.state.git
+	git_diff_toolbar(app, ui, rt)
 	if !state.available {
 		if state.loading { gui.text(ui, "Opening repository…") }
 		else if state.error != "" { gui.text(ui, state.error) }
@@ -168,10 +190,12 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if state.diff_loading { gui.text(ui, "Preparing read-only diff…"); return }
 	if state.diff_error != "" { gui.text(ui, state.diff_error); return }
 	if app.git.diff.text == "" { gui.text(ui, "No differences for this selection."); return }
-	lines, _ := gui.virtual_list_begin(ui, len(app.git.diff.lines), 21,
+	row_height := scaled(rt, 21)
+	content_width := app.git.diff.content_width*text_scale(rt)
+	lines, _ := gui.virtual_list_begin(ui, len(app.git.diff.lines), row_height,
 		key=gui.key_string("git-diff-content"),
 		style=gui.layout_style(grow=1, padding=8, clip=true),
-		content_width=app.git.diff.content_width, line_width=32,
+		content_width=content_width, line_width=32,
 		label="Read-only Git diff", axes=.Both, axis_behavior=.Auto_Lock)
 	app.git.diff.scroll_node = lines.scroll.id
 	for index := lines.first; index < lines.last; index += 1 {
@@ -184,7 +208,7 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 				color = readable_ink(gui.style_color(ui, .Accent), gui.style_color(ui, .Text), gui.style_color(ui, .Editor_Background))
 			}
 			gui.text(ui, text, key=fmt.tprintf("git-diff-line-%d", index),
-				style=gui.layout_style(.Row, width=app.git.diff.content_width, height=21, padding=3),
+				style=gui.layout_style(.Row, width=content_width, height=row_height, padding=3),
 				color=color, font=.Monospace,
 				text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
 			continue
@@ -207,17 +231,17 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			backdrop := color_composite(background, gui.style_color(ui, .Editor_Background))
 			number_color = readable_ink(number_color, gui.style_color(ui, .Text), backdrop)
 		}
-		if gui.layout(ui, gui.layout_style(.Row, width=app.git.diff.content_width, height=21, align=.Center, clip=true), key=gui.key_u64(u64(index+1)), label="git-diff-readable-line", color=background) {
+		if gui.layout(ui, gui.layout_style(.Row, width=content_width, height=row_height, align=.Center, clip=true), key=gui.key_u64(u64(index+1)), label="git-diff-readable-line", color=background) {
 			old_text, new_text := "", ""
 			if line.old_line > 0 { old_text = fmt.tprintf("%d", line.old_line) }
 			if line.new_line > 0 { new_text = fmt.tprintf("%d", line.new_line) }
-			gui.text(ui, old_text, style=gui.layout_style(.Row, width=58, height=21, padding=3, align=.End),
+			gui.text(ui, old_text, style=gui.layout_style(.Row, width=scaled(rt, 58), height=row_height, padding=3, align=.End),
 				font=.Monospace, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}, color=number_color)
-			gui.text(ui, new_text, style=gui.layout_style(.Row, width=58, height=21, padding=3, align=.End),
+			gui.text(ui, new_text, style=gui.layout_style(.Row, width=scaled(rt, 58), height=row_height, padding=3, align=.End),
 				font=.Monospace, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}, color=number_color)
-			gui.text(ui, marker, style=gui.layout_style(.Row, width=24, height=21, align=.Center),
+			gui.text(ui, marker, style=gui.layout_style(.Row, width=scaled(rt, 24), height=row_height, align=.Center),
 				font=.Monospace, text_style=alicorn.Text_Style{font_size=11}, color=text_color)
-			gui.text(ui, text[1:], style=gui.layout_style(.Row, width=max(app.git.diff.content_width-140, 120), height=21),
+			gui.text(ui, text[1:], style=gui.layout_style(.Row, width=max(content_width-scaled(rt, 140), 120), height=row_height),
 				key=fmt.tprintf("git-diff-line-text-%d", index), font=.Monospace,
 				text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis}, color=text_color)
 		}

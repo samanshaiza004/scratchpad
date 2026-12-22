@@ -8,6 +8,16 @@ import gui "alicorn:ui"
 // readable, so imported themes work without knowing about Scratchpad.
 
 TEXT_CONTRAST_MINIMUM :: f32(4.5)
+// Asked for by the person, through the system or Settings.
+TEXT_CONTRAST_MINIMUM_INCREASED :: f32(7)
+
+text_contrast_minimum :: proc(app: ^App, rt: ^alicorn.Runtime) -> f32 {
+	observed := alicorn.style_root_accessibility_observation_get(rt)
+	if app.accessibility_appearance.increased_contrast || observed.preferences.increased_contrast {
+		return TEXT_CONTRAST_MINIMUM_INCREASED
+	}
+	return TEXT_CONTRAST_MINIMUM
+}
 
 Diff_Change :: enum u8 { Added, Removed }
 
@@ -37,6 +47,14 @@ readable_ink :: proc(hue, text, backdrop: alicorn.Color, minimum := TEXT_CONTRAS
 	return ink
 }
 
+// readable_fill keeps a highlight as the theme drew it while ink reads on it,
+// and otherwise moves it away from the ink.
+readable_fill :: proc(fill, ink, under, away: alicorn.Color, minimum: f32) -> alicorn.Color {
+	shown := color_composite(fill, under)
+	if alicorn.style_color_contrast_ratio(ink, shown) >= minimum { return fill }
+	return readable_ink(shown, away, ink, minimum)
+}
+
 diff_colors :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, change: Diff_Change) -> Diff_Colors {
 	hue := gui.style_color(ui, .Success if change == .Added else .Danger)
 	fill := hue
@@ -47,7 +65,7 @@ diff_colors :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, change: Diff_C
 		fill = themed
 	}
 	backdrop := color_composite(fill, gui.style_color(ui, .Editor_Background))
-	ink := readable_ink(hue, gui.style_color(ui, .Text), backdrop)
+	ink := readable_ink(hue, gui.style_color(ui, .Text), backdrop, text_contrast_minimum(app, rt))
 	if themed, found := alicorn.style_extension_color(rt, app.editor_theme,
 		alicorn.style_extension_color_role_id(namespace, "added_text" if change == .Added else "removed_text")); found {
 		ink = themed

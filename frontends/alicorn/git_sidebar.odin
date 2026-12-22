@@ -29,42 +29,53 @@ git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 }
 
 // The title and the actions sit on separate rows, so the title never competes
-// with them for width. The actions share their row equally; their smaller text
-// and padding let all three words fit the narrowest sidebar.
+// with them for width. The actions share a row while the sidebar is wide enough
+// for all three words at the reader's text size, and stack when it is not.
 GIT_SIDEBAR_ACTION_TEXT :: alicorn.Text_Style{font_size=12, overflow=.Ellipsis}
 GIT_SIDEBAR_ACTION_CONTENT :: alicorn.Button_Content_Style{horizontal=.Center, vertical=.Center, padding_x=2, padding_y=4}
+// Sidebar widths are compared at the default text size.
+GIT_SIDEBAR_INLINE_WIDTH :: f32(176)
+
+// git_sidebar_is_compact reports whether controls that normally share a row need
+// their own.
+git_sidebar_is_compact :: proc(app: ^App, rt: ^alicorn.Runtime, needed: f32) -> bool {
+	width := app.workspace_sidebar_width
+	if width <= 0 { width = 250 }
+	return width/text_scale(rt) < needed
+}
 
 git_sidebar_header :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	gui.text(ui, "Source Control", style=gui.layout_style(.Row, height=24),
-		text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
-	if gui.row(ui, label="git-sidebar-actions", height=30, gap=6, align=.Center) {
-		if git_sidebar_action(ui, "Refresh", key="git-refresh") {
+	gui.text(ui, "Source Control", text_style=TEXT_TITLE)
+	stacked := git_sidebar_is_compact(app, rt, GIT_SIDEBAR_INLINE_WIDTH)
+	direction := alicorn.Layout_Direction.Column if stacked else .Row
+	if gui.layout(ui, gui.layout_style(direction, height=FIT, gap=6), label="git-sidebar-actions") {
+		if git_sidebar_action(ui, "Refresh", key="git-refresh", stacked=stacked) {
 			git_defer_refresh(app, rt)
 		}
-		if git_sidebar_action(ui, "History", key="git-open-history") {
+		if git_sidebar_action(ui, "History", key="git-open-history", stacked=stacked) {
 			git_workbench_select(app, rt, .Git_History)
 		}
-		if git_sidebar_action(ui, "Beside", key="git-open-history-beside") {
+		if git_sidebar_action(ui, "Beside", key="git-open-history-beside", stacked=stacked) {
 			git_defer_workbench_open_beside(app, rt, .Git_History)
 		}
 		_ = gui.tooltip(ui, "Open history beside the current pane")
 	}
 }
 
-git_sidebar_action :: proc(ui: ^gui.UI, label: string, key: gui.UI_Key) -> bool {
-	return gui.button(ui, label, key=key, grow=1, height=28, variant=.Toolbar,
+git_sidebar_action :: proc(ui: ^gui.UI, label: string, key: gui.UI_Key, stacked: bool) -> bool {
+	return gui.button(ui, label, key=key, grow=0 if stacked else 1, variant=.Toolbar,
 		text_style=GIT_SIDEBAR_ACTION_TEXT, content_style=GIT_SIDEBAR_ACTION_CONTENT)
 }
 
 git_sidebar_branch :: proc(ui: ^gui.UI, state: ^bridge.Git_State) {
-	if state.loading { gui.text(ui, "Refreshing repository status…", text_style=alicorn.Text_Style{font_size=11}) }
+	if state.loading { gui.text(ui, "Refreshing repository status…", text_style=TEXT_CAPTION) }
 	branch := state.branch
 	if branch == "" { branch = "Detached HEAD" }
 	if state.ahead != 0 || state.behind != 0 {
 		branch = fmt.tprintf("%s · ↑%d ↓%d", branch, state.ahead, state.behind)
 	}
-	gui.text(ui, branch, text_style=alicorn.Text_Style{font_size=13, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis})
-	if state.upstream != "" { gui.text(ui, state.upstream, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}) }
+	gui.text(ui, branch, text_style=TEXT_STRONG)
+	if state.upstream != "" { gui.text(ui, state.upstream, text_style=TEXT_CAPTION) }
 	if state.error != "" { gui.text(ui, state.error, text_style=alicorn.Text_Style{font_size=12, overflow=.Wrap}) }
 }
 
@@ -75,14 +86,13 @@ git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		if file.staged { staged_count += 1 }
 		if file.unstaged { unstaged_count += 1 }
 	}
-	content_height := f32(180 + (staged_count+unstaged_count)*(GIT_FILE_ROW_HEIGHT+4))
 	scroll, _ := gui.scroll_region_begin(ui,
 		key=gui.key_string("scratchpad-git-sidebar-scroll"),
-		content_height=content_height, line_height=GIT_FILE_ROW_HEIGHT+4,
+		content_height_auto=true, line_height=scaled(rt, 42),
 		style=gui.layout_style(.Column, grow=1, clip=true),
 		label="git-sidebar-scroll", axes=.Vertical, scrollbars=.Auto, focusable=true)
 	defer gui.scroll_region_end(ui, scroll)
-	if gui.scroll_content(ui, gui.layout_style(.Column, grow=1, padding=5, gap=4, clip=true), key=gui.key_string("scratchpad-git-sidebar-content"), label="git-sidebar-content", offset_y=scroll.offset_y) {
+	if gui.scroll_content(ui, gui.layout_style(.Column, height=FIT, padding=5, gap=4, clip=true), key=gui.key_string("scratchpad-git-sidebar-content"), label="git-sidebar-content", offset_y=scroll.offset_y) {
 		git_change_group(app, ui, rt, fmt.tprintf("Staged · %d", staged_count), staged=true)
 		git_change_group(app, ui, rt, fmt.tprintf("Changes · %d", unstaged_count), staged=false)
 		if staged_count == 0 && unstaged_count == 0 { gui.text(ui, "Working tree clean.") }
@@ -90,10 +100,8 @@ git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	}
 }
 
-GIT_FILE_ROW_HEIGHT :: 50
-
 git_change_group :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, title: string, staged: bool) {
-	gui.text(ui, title, key=title, text_style=alicorn.Text_Style{font_size=12, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
+	gui.text(ui, title, key=title, text_style=TEXT_GROUP)
 	for file in app.backend.state.git.files {
 		if (staged && file.staged) || (!staged && file.unstaged) { git_file_row_build(app, ui, rt, file, staged) }
 	}
@@ -114,37 +122,40 @@ git_file_row_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: b
 	busy := alicorn.Button_State{disabled=app.backend.state.git.loading}
 	// The name has a line to itself: beside three word buttons a narrow
 	// sidebar would leave it a few characters.
-	if gui.column(ui, key=key, label=key, height=GIT_FILE_ROW_HEIGHT, gap=2) {
-		gui.text(ui, display_path, key=fmt.tprintf("%s-path", key), style=gui.layout_style(.Row, height=18),
-			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
+	if gui.column(ui, key=key, label=key, height=FIT, gap=2) {
+		gui.text(ui, display_path, key=fmt.tprintf("%s-path", key), text_style=TEXT_SMALL)
 		git_file_actions(app, ui, rt, file, staged, key, busy)
 	}
 }
 
+// Buttons in a content-width row are as wide as their labels at any text size.
 git_file_actions :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: bridge.Git_File, staged: bool, key: string, busy: alicorn.Button_State) {
-	if gui.row(ui, label="git-file-actions", height=28, gap=6, align=.Center) {
-		if gui.button(ui, "Diff", key=fmt.tprintf("%s-diff", key), width=52, height=28, variant=.Toolbar) {
+	stacked := git_sidebar_is_compact(app, rt, 140)
+	direction := alicorn.Layout_Direction.Column if stacked else .Row
+	if gui.layout(ui, gui.layout_style(direction, width=FIT, height=FIT, gap=6), label="git-file-actions") {
+		if gui.button(ui, "Diff", key=fmt.tprintf("%s-diff", key), variant=.Toolbar) {
 			kind := "staged" if staged else "working"
 			git_defer_open_diff(app, rt, kind, file.path, "", untracked=!staged && file.untracked)
 		}
 		// Words, not + and −: a button's label is also its accessible name.
 		if staged {
-			if gui.button(ui, "Unstage", key=fmt.tprintf("%s-unstage", key), width=82, height=28, state=busy, variant=.Toolbar) {
+			if gui.button(ui, "Unstage", key=fmt.tprintf("%s-unstage", key), state=busy, variant=.Toolbar) {
 				git_defer_path_mutation(app, rt, "git_unstage", file.path, file.original_path)
 			}
-		} else if gui.button(ui, "Stage", key=fmt.tprintf("%s-stage", key), width=66, height=28, state=busy, variant=.Toolbar) {
+		} else if gui.button(ui, "Stage", key=fmt.tprintf("%s-stage", key), state=busy, variant=.Toolbar) {
 			git_defer_path_mutation(app, rt, "git_stage", file.path, file.original_path)
 		}
 	}
 }
 
 git_commit_form :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, staged_count: int) {
-	gui.text(ui, "Commit message", text_style=alicorn.Text_Style{font_size=11, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
+	gui.text(ui, "Commit message", text_style=TEXT_LABEL)
 	app.git.commit.message_node = scratchpad_text_field(ui, rt, "Commit message", &app.git.commit.message,
 		gui.key_string("scratchpad-git-commit-message"),
-		gui.layout_style(.Row, height=34)).node
+		gui.layout_style(.Row, height=scaled(rt, 34))).node
 	if gui.button(ui, "Commit Staged", key="git-commit-staged",
-		width=-1, height=34, state=alicorn.Button_State{disabled=staged_count == 0 || app.backend.state.git.loading}, variant=.Primary) {
+		width=-1, height=scaled(rt, 34), state=alicorn.Button_State{disabled=staged_count == 0 || app.backend.state.git.loading}, variant=.Primary,
+		content_style=GIT_SIDEBAR_ACTION_CONTENT) {
 		if !frame_deferred_action_schedule(app, .Git_Commit, value=app.git.commit.message.text) {
 			set_error(app, "Could not queue the Git commit until the current view finishes rendering.")
 			alicorn.invalidate_root(rt, "Scratchpad could not queue a Git commit")

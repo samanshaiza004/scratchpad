@@ -158,7 +158,7 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	app.quick_open.focus_pending = true
 	if !quick_open_test_render(t, &app, &rt) { return }
 	empty_panel, empty_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
-	testing.expect(t, empty_panel_ok && empty_panel.bounds.h == quick_open_panel_height(),
+	testing.expect(t, empty_panel_ok && empty_panel.bounds.h == quick_open_panel_height(&rt),
 		"Quick Open should keep a fixed panel size so query/results changes do not invalidate its backdrop region")
 	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open.query_node,
 		"the query field should receive focus when Quick Open opens")
