@@ -69,11 +69,11 @@ test_scene_start_settings_and_palettes :: proc(t: ^testing.T) {
 	scene_app_prepare(&app)
 	paths := make([]string, 400, context.temp_allocator)
 	for &path, index in paths { path = fmt.tprintf("src/package-%02d/file-%03d.odin", index/20, index) }
-	app.quick_open_ready = true
-	app.quick_open_paths = paths
-	app.quick_open_generation = 1
+	app.quick_open.ready = true
+	app.quick_open.paths = paths
+	app.quick_open.index_generation = 1
 	defer quick_open_results_cache_clear(&app)
-	defer scratchpad_text_set(&app.quick_open_query, "")
+	defer scratchpad_text_set(&app.quick_open.query, "")
 
 	handle, ok := screens_test_open(t, &app)
 	if !ok { return }
@@ -85,10 +85,10 @@ test_scene_start_settings_and_palettes :: proc(t: ^testing.T) {
 	scene_report(t, "settings", &handle)
 	app.settings_surface_open = false
 
-	app.quick_open_open = true
+	app.quick_open.open = true
 	_ = testui.refresh(&handle, "quick open")
 	scene_report(t, "quick-open", &handle)
-	app.quick_open_open = false
+	app.quick_open.open = false
 
 	command_palette_open_surface(&app, handle.runtime)
 	_ = testui.refresh(&handle, "command palette")

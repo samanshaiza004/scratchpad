@@ -5,7 +5,7 @@ import alicorn "alicorn:runtime"
 // Application key routing: which surface a key belongs to.
 
 application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-	if !app.command_palette_open && !app.quick_open_open && !app.symbol_picker_open &&
+	if !app.command_palette_open && !app.quick_open.open && !app.symbol_picker_open &&
 	   !app.settings_surface_open && !app.go_to_line_open && app.workspace_mutation_kind == .None {
 		workbench_group_activate_from_focus(app, rt)
 	}
@@ -38,7 +38,7 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 	if app.command_palette_open {
 		return command_palette_handle_key(app, rt, key)
 	}
-	if app.quick_open_open { return quick_open_handle_key(app, rt, key) }
+	if app.quick_open.open { return quick_open_handle_key(app, rt, key) }
 	if app.symbol_picker_open { return symbol_picker_handle_key(app, rt, key) }
 	if app.go_to_line_open {
 		if key == .Escape { go_to_line_close(app, rt, true); return true }

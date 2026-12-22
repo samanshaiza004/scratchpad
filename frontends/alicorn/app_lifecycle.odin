@@ -41,7 +41,7 @@ start_backend :: proc(app: ^App) {
 			return
 		}
 		quick_open_lane_started := bridge.workspace_files_lane_start(
-			&app.quick_open_lane,
+			&app.quick_open.lane,
 			&app.backend,
 			app.waker.wake,
 			app.waker.data,
@@ -60,7 +60,7 @@ start_backend :: proc(app: ^App) {
 			app.waker.data,
 		)
 		if !workspace_browse_lane_started {
-			_ = bridge.workspace_files_lane_stop(&app.quick_open_lane)
+			_ = bridge.workspace_files_lane_stop(&app.quick_open.lane)
 			_ = bridge.editor_edit_lane_stop(&app.editor_edit_lane)
 			_ = bridge.visible_window_lane_stop(&app.visible_window_lane)
 			_, _ = bridge.backend_stop(&app.backend)
@@ -75,7 +75,7 @@ start_backend :: proc(app: ^App) {
 		)
 		if !accessibility_lane_started {
 			_ = bridge.workspace_browse_lane_stop(&app.workspace_browse_lane)
-			_ = bridge.workspace_files_lane_stop(&app.quick_open_lane)
+			_ = bridge.workspace_files_lane_stop(&app.quick_open.lane)
 			_ = bridge.editor_edit_lane_stop(&app.editor_edit_lane)
 			_ = bridge.visible_window_lane_stop(&app.visible_window_lane)
 			_, _ = bridge.backend_stop(&app.backend)
@@ -97,7 +97,7 @@ start_backend :: proc(app: ^App) {
 stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 	if app == nil { return false, "application state is unavailable" }
 	if !image_preview_lane_stop(&app.image_preview_lane) { return false, "Image preview worker did not stop cleanly" }
-	if !bridge.workspace_files_lane_stop(&app.quick_open_lane) {
+	if !bridge.workspace_files_lane_stop(&app.quick_open.lane) {
 		return false, "Quick Open file index worker did not join cleanly"
 	}
 	if !bridge.workspace_browse_lane_stop(&app.workspace_browse_lane) {
@@ -403,7 +403,7 @@ application_stop :: proc(app: ^App) {
 	app.retired_brand_marks = {}
 	if app.backend.started {
 		stopped, message := stop_backend(app)
-		app.smoke_shutdown = stopped && !app.backend.started && app.backend.waiter.thread == nil && app.backend.state_leases == 0 && app.backend.resource_leases == 0 && app.visible_window_lane.thread == nil && app.editor_edit_lane.thread == nil && app.quick_open_lane.thread == nil && app.workspace_browse_lane.thread == nil && app.accessibility_source_lane.thread == nil && app.image_preview_lane.thread == nil
+		app.smoke_shutdown = stopped && !app.backend.started && app.backend.waiter.thread == nil && app.backend.state_leases == 0 && app.backend.resource_leases == 0 && app.visible_window_lane.thread == nil && app.editor_edit_lane.thread == nil && app.quick_open.lane.thread == nil && app.workspace_browse_lane.thread == nil && app.accessibility_source_lane.thread == nil && app.image_preview_lane.thread == nil
 		if !stopped { fmt.eprintln("Scratchpad backend shutdown error:", message) }
 	} else {
 		app.smoke_shutdown = true

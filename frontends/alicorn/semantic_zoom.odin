@@ -508,7 +508,7 @@ semantic_zoom_render_fold :: proc(app: ^App, ui: ^gui.UI, document: bridge.State
 semantic_zoom_action :: proc(app: ^App, rt: ^alicorn.Runtime, action: string) -> bool {
 	if action != ACTION_SEMANTIC_MORE && action != ACTION_SEMANTIC_LESS && action != ACTION_SEMANTIC_FULL { return false }
 	if app.ui_description_runtime == rt { _ = frame_deferred_action_schedule(app, .Action, action); return true }
-	if app.command_palette_open || app.settings_surface_open || app.quick_open_open || app.go_to_line_open || app.close_document_id != "" { return true }
+	if app.command_palette_open || app.settings_surface_open || app.quick_open.open || app.go_to_line_open || app.close_document_id != "" { return true }
 	i := editor_view_find(app.editor_views[:], app.backend.state.active)
 	if i < 0 { return true }
 	view := &app.editor_views[i]
@@ -530,7 +530,7 @@ semantic_zoom_wheel_matches :: proc(mode: Semantic_Zoom_Wheel, modifiers: alicor
 
 semantic_zoom_scroll_capture :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
 	if app == nil || target == 0 || target != app.editor_scroll_owner { return false }
-	if app.command_palette_open || app.quick_open_open || app.settings_surface_open || app.go_to_line_open || app.workspace_mutation_kind != .None || app.close_document_id != "" || app.shutdown_intent != .None { return false }
+	if app.command_palette_open || app.quick_open.open || app.settings_surface_open || app.go_to_line_open || app.workspace_mutation_kind != .None || app.close_document_id != "" || app.shutdown_intent != .None { return false }
 	i := editor_view_find(app.editor_views[:], app.backend.state.active)
 	if i < 0 || event.delta_y == 0 { return false }
 	view := &app.editor_views[i]

@@ -53,9 +53,9 @@ test_quick_open_filter_orders_by_match_then_source_order :: proc(t: ^testing.T) 
 test_quick_open_result_cache_reuses_and_tracks_query_and_index_generation :: proc(t: ^testing.T) {
 	paths := [?]string{"README.md", "src/main.odin", "docs/guide.md"}
 	app: App
-	app.quick_open_paths = paths[:]
-	app.quick_open_generation = 4
-	scratchpad_text_set(&app.quick_open_query, "readme")
+	app.quick_open.paths = paths[:]
+	app.quick_open.index_generation = 4
+	scratchpad_text_set(&app.quick_open.query, "readme")
 	defer quick_open_results_cache_clear(&app)
 
 	first, first_ok := quick_open_results_get(&app)
@@ -65,18 +65,18 @@ test_quick_open_result_cache_reuses_and_tracks_query_and_index_generation :: pro
 	testing.expect(t, raw_data(first) == raw_data(second),
 		"repeated reads for an unchanged query and index generation should reuse the retained result allocation")
 
-	scratchpad_text_set(&app.quick_open_query, "guide")
+	scratchpad_text_set(&app.quick_open.query, "guide")
 	query_results, query_ok := quick_open_results_get(&app)
 	testing.expect(t, query_ok && len(query_results) == 1 && query_results[0].path == "docs/guide.md" &&
-		app.quick_open_results_query == "guide" && app.quick_open_results_valid,
+		app.quick_open.results_query == "guide" && app.quick_open.results_valid,
 		"a query change should replace the projection with results for the new query")
 
 	new_paths := [?]string{"notes/guide.md", "src/main.odin"}
-	app.quick_open_paths = new_paths[:]
-	app.quick_open_generation += 1
+	app.quick_open.paths = new_paths[:]
+	app.quick_open.index_generation += 1
 	index_results, index_ok := quick_open_results_get(&app)
 	testing.expect(t, index_ok && len(index_results) == 1 && index_results[0].path == "notes/guide.md" &&
-		app.quick_open_results_generation == app.quick_open_generation,
+		app.quick_open.results_generation == app.quick_open.index_generation,
 		"a new workspace-index generation should not reuse results borrowing paths from the old index")
 }
 
@@ -143,8 +143,8 @@ quick_open_test_replace_index :: proc(app: ^App, paths: []string) {
 	// Production index completion retires the old cache before replacing its
 	// borrowed path strings, then publishes a new request generation.
 	quick_open_results_cache_clear(app)
-	app.quick_open_generation += 1
-	app.quick_open_paths = paths
+	app.quick_open.index_generation += 1
+	app.quick_open.paths = paths
 }
 
 @(test)
@@ -153,17 +153,17 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	defer alicorn.destroy_runtime(&rt)
 	app: App
 	defer quick_open_results_cache_clear(&app)
-	app.quick_open_open = true
-	app.quick_open_ready = true
-	app.quick_open_focus_pending = true
+	app.quick_open.open = true
+	app.quick_open.ready = true
+	app.quick_open.focus_pending = true
 	if !quick_open_test_render(t, &app, &rt) { return }
-	empty_panel, empty_panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
+	empty_panel, empty_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
 	testing.expect(t, empty_panel_ok && empty_panel.bounds.h == quick_open_panel_height(),
 		"Quick Open should keep a fixed panel size so query/results changes do not invalidate its backdrop region")
-	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open_node,
+	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open.query_node,
 		"the query field should receive focus when Quick Open opens")
-	blur_style, blur_style_ok := rt.semantic_surfaces[app.quick_open_panel_node]
-	overlay, overlay_ok := rt.nodes[app.quick_open_overlay_node]
+	blur_style, blur_style_ok := rt.semantic_surfaces[app.quick_open.panel_node]
+	overlay, overlay_ok := rt.nodes[app.quick_open.overlay_node]
 	testing.expect(t, overlay_ok && overlay != nil, "the modal overlay should be retained")
 	testing.expect(t, blur_style_ok && blur_style.backdrop_effect.kind == .Blur && blur_style.backdrop_effect.sigma == 6,
 		"Quick Open should request the supported six-pixel Gaussian backdrop blur")
@@ -178,8 +178,8 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	quick_open_test_replace_index(&app, short_paths[:])
 	alicorn.invalidate_root(&rt, "Quick Open short result fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	short_panel, short_panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
-	short_list, short_list_ok := alicorn.node_info(&rt, app.quick_open_results_scroll_node)
+	short_panel, short_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
+	short_list, short_list_ok := alicorn.node_info(&rt, app.quick_open.results_node)
 	testing.expect(t, short_panel_ok && short_panel.bounds.h == empty_panel.bounds.h,
 		"a short result set should not change the panel or retained backdrop bounds")
 	testing.expect(t, short_list_ok && short_list.scroll_content_height == f32(len(short_paths))*QUICK_OPEN_ROW_HEIGHT &&
@@ -194,33 +194,33 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	quick_open_test_replace_index(&app, full_paths[:])
 	alicorn.invalidate_root(&rt, "Quick Open capped result fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	full_panel, full_panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
-	full_list, full_list_ok := alicorn.node_info(&rt, app.quick_open_results_scroll_node)
+	full_panel, full_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
+	full_list, full_list_ok := alicorn.node_info(&rt, app.quick_open.results_node)
 	testing.expect(t, full_panel_ok && full_panel.bounds.h == short_panel.bounds.h,
 		"a full result set should leave the stable panel bounds unchanged")
 	testing.expect(t, full_list_ok && full_list.scroll_content_height == f32(len(full_paths))*QUICK_OPEN_ROW_HEIGHT &&
 		full_list.scroll_viewport_height == QUICK_OPEN_RESULTS_HEIGHT,
 		"the virtual list should retain all results in a fixed ten-row viewport")
 
-	scratchpad_text_set(&app.quick_open_query, "src")
+	scratchpad_text_set(&app.quick_open.query, "src")
 	alicorn.invalidate_root(&rt, "Quick Open query-only fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	query_panel, query_panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
+	query_panel, query_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
 	testing.expect(t, query_panel_ok && query_panel.bounds == full_panel.bounds,
 		"query changes should not change the palette backdrop's resolved rectangle")
-	scratchpad_text_set(&app.quick_open_query, "")
+	scratchpad_text_set(&app.quick_open.query, "")
 
 	quick_open_test_replace_index(&app, full_paths[:QUICK_OPEN_MAX_VISIBLE_ROWS])
 	alicorn.invalidate_root(&rt, "Quick Open exact cap fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	cap_panel, cap_panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
+	cap_panel, cap_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
 	testing.expect(t, cap_panel_ok && cap_panel.bounds.h == full_panel.bounds.h,
 		"result counts within the ten-row cap should preserve the same backdrop region")
 
 	quick_open_test_replace_index(&app, full_paths[:])
 	alicorn.invalidate_root(&rt, "Quick Open restore full result set")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	app.quick_open_selected_index = 0
+	app.quick_open.selected = 0
 	for _ in 0..<10 {
 		if !quick_open_move_selection(&app, &rt, 1) {
 			testing.expect(t, false, "Quick Open should move selection to a later result")
@@ -228,10 +228,10 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 		}
 	}
 	_ = quick_open_test_render(t, &app, &rt)
-	list_state := alicorn.scroll_region_state(&rt, app.quick_open_results_scroll_node)
-	testing.expect(t, list_state.offset_y > 0 && app.quick_open_selected_index == 10,
+	list_state := alicorn.scroll_region_state(&rt, app.quick_open.results_node)
+	testing.expect(t, list_state.offset_y > 0 && app.quick_open.selected == 10,
 		"keyboard selection should scroll later results into the bounded viewport")
-	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open_node,
+	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open.query_node,
 		"navigating and scrolling results should preserve query-field focus")
 }
 
@@ -241,20 +241,20 @@ test_quick_open_fixed_panel_fits_narrow_windows :: proc(t: ^testing.T) {
 	defer alicorn.destroy_runtime(&rt)
 	app: App
 	defer quick_open_results_cache_clear(&app)
-	app.quick_open_open = true
-	app.quick_open_ready = true
-	app.quick_open_focus_pending = true
+	app.quick_open.open = true
+	app.quick_open.ready = true
+	app.quick_open.focus_pending = true
 	paths := [?]string{"README.md", "src/a-very-long-file-name.odin", "docs/guide.md"}
-	app.quick_open_paths = paths[:]
+	app.quick_open.paths = paths[:]
 	if !quick_open_test_render(t, &app, &rt) { return }
-	panel, panel_ok := alicorn.node_info(&rt, app.quick_open_panel_node)
-	query, query_ok := alicorn.node_info(&rt, app.quick_open_node)
+	panel, panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
+	query, query_ok := alicorn.node_info(&rt, app.quick_open.query_node)
 	testing.expect(t, panel_ok && panel.bounds.x >= 0 && panel.bounds.x+panel.bounds.w <= 360,
 		"the fixed Quick Open comparison panel should remain inside a narrow viewport")
 	testing.expect(t, query_ok && panel_ok && query.bounds.x >= panel.bounds.x &&
 		query.bounds.x+query.bounds.w <= panel.bounds.x+panel.bounds.w,
 		"the query control should remain bounded by the panel in a narrow window")
-	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open_node,
+	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open.query_node,
 		"the query field should remain focusable at narrow window widths")
 }
 
@@ -264,41 +264,41 @@ test_quick_open_scoped_input_owns_navigation_and_query_changes :: proc(t: ^testi
 	defer alicorn.destroy_runtime(&rt)
 	app: App
 	defer quick_open_results_cache_clear(&app)
-	defer scratchpad_text_set(&app.quick_open_query, "")
-	app.quick_open_open = true
-	app.quick_open_ready = true
-	app.quick_open_focus_pending = true
+	defer scratchpad_text_set(&app.quick_open.query, "")
+	app.quick_open.open = true
+	app.quick_open.ready = true
+	app.quick_open.focus_pending = true
 	paths := [?]string{"README.md", "src/main.odin", "docs/guide.md"}
-	app.quick_open_paths = paths[:]
-	app.quick_open_generation = 1
+	app.quick_open.paths = paths[:]
+	app.quick_open.index_generation = 1
 	if !quick_open_test_render(t, &app, &rt) { return }
-	testing.expect(t, app.quick_open_results_valid && app.quick_open_selected_index == 0,
+	testing.expect(t, app.quick_open.results_valid && app.quick_open.selected == 0,
 		"the initial Quick Open description should prepare results and select the first match")
 
 	consumed := alicorn.application_dispatch_key(&rt, rawptr(&app), application_key_dispatch, .Down, text_input_focused=true)
-	testing.expect(t, consumed && app.quick_open_selected_index == 0,
+	testing.expect(t, consumed && app.quick_open.selected == 0,
 		"the modal scope should queue Down instead of mutating selection during host event dispatch")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	testing.expect(t, app.quick_open_selected_index == 1 && alicorn.focused_node(&rt) == app.quick_open_node,
+	testing.expect(t, app.quick_open.selected == 1 && alicorn.focused_node(&rt) == app.quick_open.query_node,
 		"the next description should apply scoped navigation while preserving query focus")
 
 	text_consumed := alicorn.interaction_scope_dispatch_text_change(&rt, alicorn.Text_Change{
-		node=app.quick_open_node,
+		node=app.quick_open.query_node,
 		text="guide",
 		changed=true,
 	})
-	testing.expect(t, text_consumed && app.quick_open_query.text == "guide" && app.quick_open_selected_index == 0 &&
-		!app.quick_open_results_valid,
+	testing.expect(t, text_consumed && app.quick_open.query.text == "guide" && app.quick_open.selected == 0 &&
+		!app.quick_open.results_valid,
 		"a scoped query edit should update application-owned query state, reset selection, and invalidate the old projection")
 	guide_results, guide_ok := quick_open_results_get(&app)
 	testing.expect(t, guide_ok && len(guide_results) == 1 && guide_results[0].path == "docs/guide.md",
 		"the next projection read should reflect the scoped query change")
 
 	_ = alicorn.application_dispatch_key(&rt, rawptr(&app), application_key_dispatch, .Escape, text_input_focused=true)
-	testing.expect(t, app.quick_open_open,
+	testing.expect(t, app.quick_open.open,
 		"the scoped Escape event should remain deferred until the next description")
 	if !quick_open_test_render(t, &app, &rt) { return }
-	testing.expect(t, !app.quick_open_open,
+	testing.expect(t, !app.quick_open.open,
 		"the modal scope should close Quick Open when its queued Escape event is described")
 }
 
@@ -338,9 +338,9 @@ test_quick_open_cached_projection_avoids_repeated_full_index_scans :: proc(t: ^t
 
 	app: App
 	defer quick_open_results_cache_clear(&app)
-	app.quick_open_paths = paths[:]
-	scratchpad_text_set(&app.quick_open_query, query)
-	app.quick_open_generation = 1
+	app.quick_open.paths = paths[:]
+	scratchpad_text_set(&app.quick_open.query, query)
+	app.quick_open.index_generation = 1
 	cold_started := time.tick_now()
 	warm, warm_ok := quick_open_results_get(&app)
 	cold_projection_ns := time.duration_nanoseconds(time.tick_since(cold_started))

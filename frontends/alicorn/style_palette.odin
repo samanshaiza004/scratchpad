@@ -246,6 +246,7 @@ scratchpad_modal_surface_begin :: proc(
 	key: alicorn.UI_Key,
 	label: string,
 	style: alicorn.Layout_Style,
+	radius: f32 = 6,
 ) -> (gui.Scope, bool) {
 	return gui.surface_begin(
 		ui,
@@ -253,7 +254,7 @@ scratchpad_modal_surface_begin :: proc(
 		role=.Surface,
 		key=key,
 		label=label,
-		shape=scratchpad_surface_shape(app, 6),
+		shape=scratchpad_surface_shape(app, radius),
 		material=scratchpad_surface_material(app, app.floating_surface_material),
 		physical_height=scratchpad_surface_height(app, 1),
 		fill=scratchpad_modal_panel_fill(app, rt),

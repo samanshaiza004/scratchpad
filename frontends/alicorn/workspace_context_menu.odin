@@ -180,7 +180,7 @@ application_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Poin
 		_ = scratchpad_editor_font_picker_pointer(app, rt, event, target)
 		return
 	}
-	if app.quick_open_open {
+	if app.quick_open.open {
 		_ = quick_open_pointer(app, rt, event, target)
 		return
 	}

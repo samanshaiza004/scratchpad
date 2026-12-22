@@ -60,6 +60,7 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) -> ^alicorn.Runt
 	app.git_history_list_node = 0
 	git_workbench_sync_repository(app)
 	git_diff_sync(app)
+	quick_open_sync(app)
 	if active, found := find_document(&app.backend.state, app.backend.state.active); found &&
 	   (active.view_kind == "image" || active.view_kind == "unsupported" || floating_window_contains(app, active.id)) {
 		if app.find_open { find_close_surface(app) }
@@ -343,7 +344,7 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	if app.backend.started && !app.workbench_model_ready { return }
 	ui := ctx
 
-	if app.shutdown_intent == .None && app.close_document_id == "" && !app.save_as_confirmation_open && app.workspace_mutation_kind == .None && !app.settings_surface_open && !app.recent_workspaces_open && !app.command_palette_open && !app.quick_open_open && !app.symbol_picker_open {
+	if app.shutdown_intent == .None && app.close_document_id == "" && !app.save_as_confirmation_open && app.workspace_mutation_kind == .None && !app.settings_surface_open && !app.recent_workspaces_open && !app.command_palette_open && !app.quick_open.open && !app.symbol_picker_open {
 		pinned_context_menu_build(app,ui,rt)
 		workspace_context_menu_build(app, ui, rt)
 	}
@@ -443,7 +444,7 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	} else if app.settings_surface_open {
 		settings_surface_build(app, ui, rt, 1)
 		if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, ui, rt) }
-	} else if app.quick_open_open {
+	} else if app.quick_open.open {
 		quick_open_build(app, ui, rt)
 	} else if app.symbol_picker_open {
 		symbol_picker_build(app, ui, rt)

@@ -66,12 +66,13 @@ test_quick_open_lists_and_filters_files :: proc(t: ^testing.T) {
 	app.backend.started = true
 	app.workbench_model_ready = true
 	paths := [?]string{"README.md", "src/main.odin", "docs/guide.md"}
-	app.quick_open_open = true
-	app.quick_open_ready = true
-	app.quick_open_paths = paths[:]
-	app.quick_open_generation = 1
+	app.quick_open.open = true
+	app.quick_open.ready = true
+	app.quick_open.paths = paths[:]
+	app.quick_open.index_generation = 1
+	app.quick_open.selected = 99
 	defer quick_open_results_cache_clear(&app)
-	defer scratchpad_text_set(&app.quick_open_query, "")
+	defer scratchpad_text_set(&app.quick_open.query, "")
 	handle, ok := screens_test_open(t, &app)
 	if !ok { return }
 	defer testui.close(&handle)
@@ -80,6 +81,7 @@ test_quick_open_lists_and_filters_files :: proc(t: ^testing.T) {
 	field := testui.find(&handle, testui.Query{role=.Text_Field, name="Find a file", match_role=true, match_name=true})
 	defer testui.destroy_find_result(&field)
 	testing.expectf(t, field.match == .Unique, "the query field is named for assistive tools: %v", field.match)
+	testing.expect_value(t, app.quick_open.selected, len(paths)-1)
 }
 
 screens_editor_render :: proc(app: ^App, ui: ^alicorn.UI) {

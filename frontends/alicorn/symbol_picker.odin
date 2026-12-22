@@ -18,7 +18,7 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		return
 	}
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
-	if app.quick_open_open { quick_open_close_surface(app, rt, false) }
+	if app.quick_open.open { quick_open_close_surface(app, rt, false) }
 	app.symbol_picker_previous_focus = alicorn.focused_node(rt)
 	app.symbol_picker_previous_search_mode = app.workspace_search_mode
 	app.symbol_picker_previous_projection_kind = app.structural_projection_kind
