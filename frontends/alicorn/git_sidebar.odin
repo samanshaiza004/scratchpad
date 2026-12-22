@@ -6,24 +6,14 @@ import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import bridge "./bridge"
 
-// The sidebar: repository status, changed files and the commit form.
+// The sidebar: repository status, changed files and the commit form. It reads
+// top down like the screen. Go runs Git; this side shows what it reported and
+// sends commands back.
 
 git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	if app == nil || ui == nil || rt == nil { return }
 	state := &app.backend.state.git
-	if gui.row(ui, label="git-sidebar-heading", height=34, gap=8, align=.Center) {
-		gui.text(ui, "Source Control", style=gui.layout_style(.Row, grow=1),
-			text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
-		if gui.button(ui, "↻", key="git-refresh", width=32, height=28, variant=.Toolbar) {
-			git_defer_refresh(app, rt)
-		}
-		if gui.button(ui, "History", key="git-open-history", width=66, height=28, variant=.Toolbar) {
-			git_workbench_select(app, rt, .Git_History)
-		}
-		if gui.button(ui, "↗", key="git-open-history-beside", width=30, height=28, variant=.Toolbar) {
-			git_defer_workbench_open_beside(app, rt, .Git_History)
-		}
-	}
+	git_sidebar_header(app, ui, rt)
 	if !app.backend.state.has_workspace {
 		gui.text(ui, "Open a workspace to use Git.")
 		return
@@ -34,6 +24,30 @@ git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		else if !state.loading { gui.text(ui, "No Git repository detected in this workspace.") }
 		return
 	}
+	git_sidebar_branch(ui, state)
+	git_sidebar_changes(app, ui, rt)
+}
+
+// The title and the actions sit on separate rows, so the title never competes
+// with them for width. The actions share their row equally.
+git_sidebar_header :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+	gui.text(ui, "Source Control", style=gui.layout_style(.Row, height=24),
+		text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
+	if gui.row(ui, label="git-sidebar-actions", height=30, gap=6, align=.Center) {
+		if gui.button(ui, "Refresh", key="git-refresh", grow=1, height=28, variant=.Toolbar) {
+			git_defer_refresh(app, rt)
+		}
+		if gui.button(ui, "History", key="git-open-history", grow=1, height=28, variant=.Toolbar) {
+			git_workbench_select(app, rt, .Git_History)
+		}
+		if gui.button(ui, "Beside", key="git-open-history-beside", grow=1, height=28, variant=.Toolbar) {
+			git_defer_workbench_open_beside(app, rt, .Git_History)
+		}
+		_ = gui.tooltip(ui, "Open history beside the current pane")
+	}
+}
+
+git_sidebar_branch :: proc(ui: ^gui.UI, state: ^bridge.Git_State) {
 	if state.loading { gui.text(ui, "Refreshing repository status…", text_style=alicorn.Text_Style{font_size=11}) }
 	branch := state.branch
 	if branch == "" { branch = "Detached HEAD" }
@@ -43,19 +57,14 @@ git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	gui.text(ui, branch, text_style=alicorn.Text_Style{font_size=13, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis})
 	if state.upstream != "" { gui.text(ui, state.upstream, text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}) }
 	if state.error != "" { gui.text(ui, state.error, text_style=alicorn.Text_Style{font_size=12, overflow=.Wrap}) }
+}
+
+git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+	state := &app.backend.state.git
 	staged_count, unstaged_count := 0, 0
 	for file in state.files {
 		if file.staged { staged_count += 1 }
 		if file.unstaged { unstaged_count += 1 }
-	}
-	if app.git_commit_clear_pending && !state.loading {
-		if state.error == "" && app.git_commit_message.text == app.git_commit_submitted_message {
-			scratchpad_text_set(&app.git_commit_message, "")
-			app.git_commit_message_node = 0
-		}
-		app.git_commit_clear_pending = false
-		if len(app.git_commit_submitted_message) > 0 { delete(app.git_commit_submitted_message, context.allocator) }
-		app.git_commit_submitted_message = ""
 	}
 	content_height := f32(180 + (staged_count+unstaged_count)*42)
 	scroll, _ := gui.scroll_region_begin(ui,
@@ -63,37 +72,35 @@ git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		content_height=content_height, line_height=42,
 		style=gui.layout_style(.Column, grow=1, clip=true),
 		label="git-sidebar-scroll", axes=.Vertical, scrollbars=.Auto, focusable=true)
+	defer gui.scroll_region_end(ui, scroll)
 	if gui.scroll_content(ui, gui.layout_style(.Column, grow=1, padding=5, gap=4, clip=true), key=gui.key_string("scratchpad-git-sidebar-content"), label="git-sidebar-content", offset_y=scroll.offset_y) {
-		gui.text(ui, fmt.tprintf("Staged · %d", staged_count), text_style=alicorn.Text_Style{font_size=12, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
-		for file in state.files {
-			if !file.staged { continue }
-			git_file_row_build(app, ui, rt, file, staged=true)
-		}
-		gui.text(ui, fmt.tprintf("Changes · %d", unstaged_count), text_style=alicorn.Text_Style{font_size=12, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
-		for file in state.files {
-			if !file.unstaged { continue }
-			git_file_row_build(app, ui, rt, file, staged=false)
-		}
+		git_change_group(app, ui, rt, fmt.tprintf("Staged · %d", staged_count), staged=true)
+		git_change_group(app, ui, rt, fmt.tprintf("Changes · %d", unstaged_count), staged=false)
 		if staged_count == 0 && unstaged_count == 0 { gui.text(ui, "Working tree clean.") }
-		gui.text(ui, "Commit message", text_style=alicorn.Text_Style{font_size=11, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
-		app.git_commit_message_node = scratchpad_text_field(ui, rt, "Commit message", &app.git_commit_message,
-			gui.key_string("scratchpad-git-commit-message"),
-			gui.layout_style(.Row, grow=1, height=34)).node
-		if gui.button(ui, "Commit Staged Changes", key="git-commit-staged",
-			width=-1, height=34, state=alicorn.Button_State{disabled=staged_count == 0 || state.loading}, variant=.Primary) {
-			if !frame_deferred_action_schedule(app, .Git_Commit, value=app.git_commit_message.text) {
-				set_error(app, "Could not queue the Git commit until the current view finishes rendering.")
-				alicorn.invalidate_root(rt, "Scratchpad could not queue a Git commit")
-			}
-		}
+		git_commit_form(app, ui, rt, staged_count)
 	}
-	gui.scroll_region_end(ui, scroll)
+}
+
+git_change_group :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, title: string, staged: bool) {
+	gui.text(ui, title, key=title, text_style=alicorn.Text_Style{font_size=12, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
+	for file in app.backend.state.git.files {
+		if (staged && file.staged) || (!staged && file.unstaged) { git_file_row_build(app, ui, rt, file, staged) }
+	}
+}
+
+// git_file_label puts the file name first, so that cutting a long path short
+// loses the directories and keeps the name.
+git_file_label :: proc(path: string) -> string {
+	slash := strings.last_index_byte(path, '/')
+	if slash < 0 { return path }
+	return fmt.tprintf("%s  %s", path[slash+1:], path[:slash])
 }
 
 git_file_row_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: bridge.Git_File, staged: bool) {
 	key := fmt.tprintf("git-file-%s-%s", "staged" if staged else "working", file.path)
-	display_path := file.path
-	if file.original_path != "" { display_path = fmt.tprintf("%s → %s", file.original_path, file.path) }
+	display_path := git_file_label(file.path)
+	if file.original_path != "" { display_path = fmt.tprintf("%s ← %s", display_path, file.original_path) }
+	busy := alicorn.Button_State{disabled=app.backend.state.git.loading}
 	if gui.row(ui, key=key, label=key, height=36, gap=3, align=.Center) {
 		gui.text(ui, display_path, key=fmt.tprintf("%s-path", key), style=gui.layout_style(.Row, grow=1),
 			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
@@ -101,14 +108,43 @@ git_file_row_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: b
 			kind := "staged" if staged else "working"
 			git_defer_open_diff(app, rt, kind, file.path, "", untracked=!staged && file.untracked)
 		}
+		// Words, not + and −: a button's label is also its accessible name.
 		if staged {
-			if gui.button(ui, "−", key=fmt.tprintf("%s-unstage", key), width=28, height=28, state=alicorn.Button_State{disabled=app.backend.state.git.loading}, variant=.Toolbar) {
+			if gui.button(ui, "Unstage", key=fmt.tprintf("%s-unstage", key), width=62, height=28, state=busy, variant=.Toolbar) {
 				git_defer_path_mutation(app, rt, "git_unstage", file.path, file.original_path)
 			}
-		} else if gui.button(ui, "+", key=fmt.tprintf("%s-stage", key), width=28, height=28, state=alicorn.Button_State{disabled=app.backend.state.git.loading}, variant=.Toolbar) {
-				git_defer_path_mutation(app, rt, "git_stage", file.path, file.original_path)
+		} else if gui.button(ui, "Stage", key=fmt.tprintf("%s-stage", key), width=50, height=28, state=busy, variant=.Toolbar) {
+			git_defer_path_mutation(app, rt, "git_stage", file.path, file.original_path)
 		}
 	}
+}
+
+git_commit_form :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, staged_count: int) {
+	gui.text(ui, "Commit message", text_style=alicorn.Text_Style{font_size=11, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
+	app.git.commit.message_node = scratchpad_text_field(ui, rt, "Commit message", &app.git.commit.message,
+		gui.key_string("scratchpad-git-commit-message"),
+		gui.layout_style(.Row, grow=1, height=34)).node
+	if gui.button(ui, "Commit Staged Changes", key="git-commit-staged",
+		width=-1, height=34, state=alicorn.Button_State{disabled=staged_count == 0 || app.backend.state.git.loading}, variant=.Primary) {
+		if !frame_deferred_action_schedule(app, .Git_Commit, value=app.git.commit.message.text) {
+			set_error(app, "Could not queue the Git commit until the current view finishes rendering.")
+			alicorn.invalidate_root(rt, "Scratchpad could not queue a Git commit")
+		}
+	}
+}
+
+// git_commit_sync empties the message once Git has accepted the commit, unless
+// the person has typed something else since. It runs before a description.
+git_commit_sync :: proc(app: ^App) {
+	commit := &app.git.commit
+	state := &app.backend.state.git
+	if !commit.clear_pending || state.loading { return }
+	if state.error == "" && commit.message.text == commit.submitted {
+		scratchpad_text_set(&commit.message, "")
+	}
+	commit.clear_pending = false
+	if len(commit.submitted) > 0 { delete(commit.submitted, context.allocator) }
+	commit.submitted = ""
 }
 
 git_defer_path_mutation :: proc(app: ^App, rt: ^alicorn.Runtime, command, path, original_path: string) {
@@ -132,9 +168,9 @@ git_commit :: proc(app: ^App, rt: ^alicorn.Runtime, message: string) {
 	response := bridge.backend_command(&app.backend, "git_commit", git_message=message)
 	if !response.ok { set_error(app, response.message) }
 	else {
-		if len(app.git_commit_submitted_message) > 0 { delete(app.git_commit_submitted_message, context.allocator) }
-		app.git_commit_submitted_message, _ = strings.clone(message, context.allocator)
-		app.git_commit_clear_pending = true
+		if len(app.git.commit.submitted) > 0 { delete(app.git.commit.submitted, context.allocator) }
+		app.git.commit.submitted, _ = strings.clone(message, context.allocator)
+		app.git.commit.clear_pending = true
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
 	alicorn.invalidate_root(rt, "Scratchpad Git commit submitted")

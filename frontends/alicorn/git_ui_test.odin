@@ -95,7 +95,7 @@ test_git_views_describe_every_row_of_their_lists :: proc(t: ^testing.T) {
 	app.backend.started = true
 	if !testing.expect(t, scratchpad_workbench_test_initialize(&app), "workbench initializes") { return }
 	defer scratchpad_workbench_test_destroy(&app)
-	defer delete(app.git_repository_root, context.allocator)
+	defer delete(app.git.repository_root, context.allocator)
 	defer delete(app.error_message, context.allocator)
 	files := [?]bridge.Git_File{
 		{path="one.odin", staged=true},
@@ -109,7 +109,7 @@ test_git_views_describe_every_row_of_their_lists :: proc(t: ^testing.T) {
 	app.backend.state.git.root = "C:/git-rows"
 	app.backend.state.git.branch = "main"
 	app.backend.state.git.files = files[:]
-	app.workspace_git_sidebar = true
+	app.git.sidebar_open = true
 
 	handle, ok := screens_test_open(t, &app)
 	if !ok { return }
@@ -136,21 +136,97 @@ test_git_views_describe_every_row_of_their_lists :: proc(t: ^testing.T) {
 	app.backend.state.git.refs = refs[:]
 	app.backend.state.git.detail_ready = true
 	app.backend.state.git.detail = {hash="aaaaaaaaaaaa", subject="third commit", files=changed[:]}
-	app.git_selected_commit = "aaaaaaaaaaaa"
+	app.git.history.selected_commit = "aaaaaaaaaaaa"
 	if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }
 	if !testing.expect_value(t, testui.refresh(&handle, "history"), testui.Status.Ok) { return }
 	for text in ([]string{"third commit", "second commit", "first commit", "branch  main", "branch  next", "tag  v1", "alpha.odin", "beta.odin", "gamma.odin"}) {
 		testing.expectf(t, git_test_buttons_containing(handle.runtime, text) == 1, "one history row for %q", text)
 	}
 
-	app.git_diff_text = "diff --git a/x b/x\nindex 1..2\n@@ -1,3 +1,3 @@\n same\n-gone one\n-gone two\n+new one\n+new two\n@@ -9 +9 @@\n tail\n"
+	app.git.diff.text = "diff --git a/x b/x\nindex 1..2\n@@ -1,3 +1,3 @@\n same\n-gone one\n-gone two\n+new one\n+new two\n@@ -9 +9 @@\n tail\n"
 	git_diff_reindex(&app)
-	defer delete(app.git_diff_lines)
-	defer delete(app.git_diff_hunks)
+	defer delete(app.git.diff.lines)
+	defer delete(app.git.diff.hunks)
 	if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_Diff), "the diff opens") { return }
 	if !testing.expect_value(t, testui.refresh(&handle, "diff"), testui.Status.Ok) { return }
 	for text in ([]string{"same", "gone one", "gone two", "new one", "new two", "tail"}) {
 		screens_expect_text(t, &handle, text)
 	}
-	app.git_diff_text = ""
+	app.git.diff.text = ""
+}
+
+git_test_node_labelled :: proc(rt: ^alicorn.Runtime, label: string, parent: alicorn.Node_ID = 0) -> (node: alicorn.Node_Presentation, found: bool) {
+	order, ok := alicorn.retained_node_order(rt)
+	if !ok { return }
+	for id in order {
+		candidate, exists := alicorn.node_presentation(rt, id)
+		if !exists || candidate.label != label { continue }
+		if parent != 0 && !alicorn.node_is_within(rt, id, parent) { continue }
+		return candidate, true
+	}
+	return
+}
+
+git_test_app_prepare :: proc(t: ^testing.T, app: ^App) -> bool {
+	app.backend.started = true
+	if !testing.expect(t, scratchpad_workbench_test_initialize(app), "workbench initializes") { return false }
+	app.backend.state.has_workspace = true
+	app.backend.state.workspace_root = "C:/git-widths"
+	app.backend.state.git.available = true
+	app.backend.state.git.root = "C:/git-widths"
+	app.backend.state.git.branch = "a-rather-long-branch-name-for-a-narrow-sidebar"
+	app.git.sidebar_open = true
+	return true
+}
+
+// The sidebar can be dragged down to 180 pixels. Its actions must stay inside
+// it, apart from each other and wide enough to read.
+@(test)
+test_git_sidebar_actions_fit_every_sidebar_width :: proc(t: ^testing.T) {
+	for width in ([]f32{180, 250, 420}) {
+		app: App
+		if !git_test_app_prepare(t, &app) { return }
+		defer scratchpad_workbench_test_destroy(&app)
+		defer delete(app.git.repository_root, context.allocator)
+		app.backend.state.sidebar_width = width
+
+		handle, ok := screens_test_open(t, &app)
+		if !ok { return }
+		defer testui.close(&handle)
+		row, row_found := git_test_node_labelled(handle.runtime, "git-sidebar-actions")
+		if !testing.expect(t, row_found, "the sidebar has an action row") { continue }
+		testing.expectf(t, row.bounds.w <= width, "the row is inside a %.0f pixel sidebar: %.1f", width, row.bounds.w)
+		right := row.bounds.x
+		for label in ([]string{"Refresh", "History", "Beside"}) {
+			button, found := git_test_node_labelled(handle.runtime, label, row.id)
+			if !testing.expectf(t, found, "%q at %.0f", label, width) { continue }
+			testing.expectf(t, button.bounds.x >= right && button.bounds.x+button.bounds.w <= row.bounds.x+row.bounds.w+0.5 && button.bounds.w >= 48,
+				"%q at sidebar width %.0f: %v in %v", label, width, button.bounds, row.bounds)
+			right = button.bounds.x+button.bounds.w
+		}
+	}
+}
+
+// The history toolbar uses its full labels only where they fit.
+@(test)
+test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
+	// The editor keeps 458 pixels at a window width of 640, and 378 at 560.
+	for window_width in ([]int{1200, 560}) {
+		app: App
+		if !git_test_app_prepare(t, &app) { return }
+		defer scratchpad_workbench_test_destroy(&app)
+		defer delete(app.git.repository_root, context.allocator)
+
+		handle, status := testui.open(&app, scratchpad_render, width=window_width, height=760,
+			render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
+			interaction_update_policy=.Explicit)
+		if !testing.expect_value(t, status, testui.Status.Ok) { return }
+		defer testui.close(&handle)
+		if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }
+		if !testing.expect_value(t, testui.refresh(&handle, "history"), testui.Status.Ok) { return }
+		full := testui.find(&handle, testui.Query{role=.Button, name="Open Beside", match_role=true, match_name=true})
+		defer testui.destroy_find_result(&full)
+		offered := window_width == 1200
+		testing.expectf(t, (full.match == .Unique) == offered, "full label in a %d pixel window: %v", window_width, full.match)
+	}
 }

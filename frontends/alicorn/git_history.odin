@@ -14,7 +14,7 @@ git_select_commit :: proc(app: ^App, rt: ^alicorn.Runtime, hash: string) {
 	for commit in app.backend.state.git.commits {
 		if commit.hash == hash { found = true; break }
 	}
-	if app.git_selected_commit == hash {
+	if app.git.history.selected_commit == hash {
 		if !found {
 			response := bridge.backend_command(&app.backend, "git_history_request", git_revision=hash)
 			if !response.ok { set_error(app, response.message) }
@@ -22,8 +22,8 @@ git_select_commit :: proc(app: ^App, rt: ^alicorn.Runtime, hash: string) {
 		}
 		return
 	}
-	if len(app.git_selected_commit) > 0 { delete(app.git_selected_commit, context.allocator) }
-	app.git_selected_commit, _ = strings.clone(hash, context.allocator)
+	if len(app.git.history.selected_commit) > 0 { delete(app.git.history.selected_commit, context.allocator) }
+	app.git.history.selected_commit, _ = strings.clone(hash, context.allocator)
 	if !found {
 		response := bridge.backend_command(&app.backend, "git_history_request", git_revision=hash)
 		if !response.ok { set_error(app, response.message) }
@@ -43,25 +43,25 @@ git_history_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.App
 		return false
 	}
 	focused := alicorn.focused_node(rt)
-	if focused == 0 || focused == app.git_history_filter_node || app.git_history_list_node == 0 {
+	if focused == 0 || focused == app.git.history.filter_node || app.git.history.list_node == 0 {
 		return false
 	}
-	list := alicorn.scroll_region_state(rt, app.git_history_list_node)
+	list := alicorn.scroll_region_state(rt, app.git.history.list_node)
 	if list.id == 0 { return false }
 	visible := make([dynamic]int, 0, len(app.backend.state.git.commits), allocator=context.temp_allocator)
-	query, _ := strings.to_lower(app.git_history_filter.text, allocator=context.temp_allocator)
+	query, _ := strings.to_lower(app.git.history.filter.text, allocator=context.temp_allocator)
 	focused_position := -1
 	selected_position := -1
 	for commit, index in app.backend.state.git.commits {
 		if !git_history_commit_matches(commit, query) { continue }
-		if commit.hash == app.git_selected_commit { selected_position = len(visible) }
-		if focused != app.git_history_list_node {
+		if commit.hash == app.git.history.selected_commit { selected_position = len(visible) }
+		if focused != app.git.history.list_node {
 			row_id, found := alicorn.node_by_key(rt, gui.key_string(fmt.tprintf("git-commit-%s", commit.hash)), .Button)
 			if found && row_id == focused { focused_position = len(visible) }
 		}
 		append(&visible, index)
 	}
-	if focused != app.git_history_list_node && focused_position < 0 { return false }
+	if focused != app.git.history.list_node && focused_position < 0 { return false }
 	if len(visible) == 0 { return false }
 	position := selected_position
 	if focused_position >= 0 { position = focused_position }
@@ -85,21 +85,47 @@ git_history_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.App
 	return true
 }
 
+// Below this width the branch and the full action labels no longer fit.
+GIT_HISTORY_TOOLBAR_WIDE_WIDTH :: f32(420)
+
+// An adaptive region keeps one height and shows the first presentation that
+// fits the width its parent gives it.
+git_history_toolbar :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+	bar, bar_ok := gui.adaptive_begin(ui, gui.key_string("git-history-toolbar"),
+		style=gui.layout_style(.Row, height=42), label="git-history-toolbar")
+	if !bar_ok { return }
+	defer gui.adaptive_end(ui, bar)
+
+	branch := app.backend.state.git.branch
+	title := "Repository History"
+	if branch != "" { title = fmt.tprintf("%s · History", branch) }
+	if wide, ok := gui.adaptive_alternative_begin(ui, gui.key_string("git-history-toolbar-wide"), "Wide",
+		minimum_width=GIT_HISTORY_TOOLBAR_WIDE_WIDTH, style=gui.layout_style(.Row, gap=10, align=.Center)); ok {
+		defer gui.adaptive_alternative_end(ui, wide)
+		git_history_toolbar_contents(app, ui, rt, title, "Open Beside", beside_width=100)
+	}
+	if narrow, ok := gui.adaptive_alternative_begin(ui, gui.key_string("git-history-toolbar-narrow"), "Narrow",
+		style=gui.layout_style(.Row, gap=6, align=.Center)); ok {
+		defer gui.adaptive_alternative_end(ui, narrow)
+		git_history_toolbar_contents(app, ui, rt, "History", "Beside", beside_width=64)
+	}
+}
+
+git_history_toolbar_contents :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, title, beside: string, beside_width: f32) {
+	gui.text(ui, title, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
+	if gui.button(ui, "Refresh", key="git-history-refresh", width=76, height=30, variant=.Toolbar) {
+		git_defer_refresh(app, rt)
+	}
+	if gui.button(ui, beside, key="git-history-open-beside", width=beside_width, height=30, variant=.Toolbar) {
+		git_defer_workbench_open_beside(app, rt, .Git_History)
+	}
+}
+
 git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scale, available_width: f32) {
 	state := &app.backend.state.git
-	if gui.row(ui, label="git-history-toolbar", height=42, gap=10, align=.Center) {
-		label := "Repository History"
-		if state.branch != "" { label = fmt.tprintf("%s · History", state.branch) }
-		gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
-		if gui.button(ui, "Refresh", key="git-history-refresh", width=76, height=30, variant=.Toolbar) {
-			git_defer_refresh(app, rt)
-		}
-		if gui.button(ui, "Open Beside", key="git-history-open-beside", width=100, height=30, variant=.Toolbar) {
-			git_defer_workbench_open_beside(app, rt, .Git_History)
-		}
-	}
+	git_history_toolbar(app, ui, rt)
 	gui.text(ui, "Filter commits by subject, author, hash, or ref", text_style=alicorn.Text_Style{font_size=11})
-	app.git_history_filter_node = scratchpad_text_field(ui, rt, "Filter commits", &app.git_history_filter,
+	app.git.history.filter_node = scratchpad_text_field(ui, rt, "Filter commits", &app.git.history.filter,
 		gui.key_string("git-history-filter"), gui.layout_style(.Row, height=32)).node
 	if state.loading && !state.available { gui.text(ui, "Reading recent history…"); return }
 	if !state.available {
@@ -113,20 +139,20 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 	if state.history_error != "" { gui.text(ui, state.history_error, text_style=alicorn.Text_Style{font_size=11, overflow=.Wrap}) }
 	if len(state.commits) == 0 { gui.text(ui, "This repository has no commits yet."); return }
 	visible := make([dynamic]int, 0, len(state.commits), allocator=context.temp_allocator)
-	query, _ := strings.to_lower(app.git_history_filter.text, allocator=context.temp_allocator)
+	query, _ := strings.to_lower(app.git.history.filter.text, allocator=context.temp_allocator)
 	for commit, index in state.commits {
 		if git_history_commit_matches(commit, query) { append(&visible, index) }
 	}
 	content_row, content_open := gui.row_begin(ui, label="git-history-content", height=-1, grow=1, gap=6, align=.Stretch)
 	if !content_open { return }
 	defer gui.row_end(ui, content_row)
-	refs_initial := app.git_history_refs_split_position
+	refs_initial := app.git.history.refs_split
 	if refs_initial < 112 || refs_initial > available_width-432 { refs_initial = min(176, max(112, available_width*0.22)) }
 	refs_split, _ := gui.split_begin(ui,
 		key=gui.key_string("scratchpad-git-history-refs-split"), axis=.Horizontal,
 		initial=refs_initial, min_first=104, min_second=420,
 		style=gui.layout_style(.Row, grow=1, gap=2, clip=true), label="Git history refs and commit workspace")
-	app.git_history_refs_split_position = refs_split.position
+	app.git.history.refs_split = refs_split.position
 	if gui.split_first(ui, refs_split) {
 		if gui.layout(ui, gui.layout_style(.Column, grow=1, padding=5, gap=4, clip=true), label="git-history-refs-panel") {
 			gui.text(ui, fmt.tprintf("Refs · %d", len(state.refs)), style=gui.layout_style(.Row, height=26), text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
@@ -141,11 +167,11 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 				label := fmt.tprintf("%s  %s", prefix, ref.name)
 				if ref.head { label = fmt.tprintf("%s  · HEAD", label) }
 				if gui.button(ui, label, key=fmt.tprintf("git-ref-%s", ref.full_name), width=-1, height=28,
-					state=alicorn.Button_State{selected=ref.target != "" && app.git_selected_commit == ref.target,
+					state=alicorn.Button_State{selected=ref.target != "" && app.git.history.selected_commit == ref.target,
 						disabled=ref.target == ""},
 					content_style=gui.button_content_style(.Start, padding_x=5), variant=.Quiet,
 					text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}) {
-					if app.git_history_filter.text != "" { scratchpad_text_set(&app.git_history_filter, "") }
+					if app.git.history.filter.text != "" { scratchpad_text_set(&app.git.history.filter, "") }
 					git_defer_select_commit(app, rt, ref.target)
 				}
 			}
@@ -154,7 +180,7 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 	}
 	gui.split_divider(ui, refs_split)
 	if gui.split_second(ui, refs_split) {
-		detail_initial := app.git_history_detail_split_position
+		detail_initial := app.git.history.detail_split
 		if detail_initial < 220 || detail_initial > available_width-refs_split.position-220 {
 			detail_initial = max(240, (available_width-refs_split.position)*0.48)
 		}
@@ -162,7 +188,7 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 			key=gui.key_string("scratchpad-git-history-detail-split"), axis=.Horizontal,
 			initial=detail_initial, min_first=200, min_second=220,
 			style=gui.layout_style(.Row, grow=1, gap=2, clip=true), label="Git history commits and selected commit detail")
-		app.git_history_detail_split_position = detail_split.position
+		app.git.history.detail_split = detail_split.position
 		if gui.split_first(ui, detail_split) {
 			if gui.layout(ui, gui.layout_style(.Column, grow=1, padding=5, gap=4, clip=true), label="git-history-commit-panel") {
 				if gui.row(ui, label="git-history-commit-heading", height=26, align=.Center) {
@@ -173,13 +199,13 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 					key=gui.key_string("git-history-list"),
 					style=gui.layout_style(grow=1, padding=4, gap=2, clip=true),
 					label="Repository commits", focusable=true)
-				app.git_history_list_node = commits.scroll.id
-				app.git_history_graph_first = commits.first
-				app.git_history_graph_last = commits.last
+				app.git.history.list_node = commits.scroll.id
+				app.git.history.graph.first = commits.first
+				app.git.history.graph.last = commits.last
 				if len(visible) > 0 {
 					viewport_height := commits.scroll.viewport_height
 					if gui.layout(ui, gui.layout_style(.Row, height=viewport_height, clip=true), label="git-history-graph-and-rows") {
-						app.git_history_graph_node = gui.gpu_surface(ui,
+						app.git.history.graph.node = gui.gpu_surface(ui,
 							"scratchpad-git-history-dag",
 							gui.layout_style(.Row, width=72, height=viewport_height, clip=true),
 							dpi_scale)
@@ -193,7 +219,7 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 								label := fmt.tprintf("%s  %s  %s", marker, commit.hash[:min(7, len(commit.hash))], commit.subject)
 								if commit.refs != "" { label = fmt.tprintf("%s  ·  %s", label, commit.refs) }
 								if gui.button(ui, label, key=fmt.tprintf("git-commit-%s", commit.hash), width=-1, height=48,
-									state=alicorn.Button_State{selected=app.git_selected_commit == commit.hash},
+									state=alicorn.Button_State{selected=app.git.history.selected_commit == commit.hash},
 									content_style=gui.button_content_style(.Start, padding_x=8), variant=.Quiet,
 									text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis}) {
 									git_defer_select_commit(app, rt, commit.hash)
@@ -210,13 +236,13 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 		gui.split_divider(ui, detail_split)
 		if gui.split_second(ui, detail_split) {
 			if gui.layout(ui, gui.layout_style(.Column, grow=1, min_width=220, padding=10, gap=6, clip=true), label="git-history-detail-panel") {
-				if app.git_selected_commit == "" {
+				if app.git.history.selected_commit == "" {
 					gui.text(ui, "Select a commit to inspect its metadata and changed files.")
 				} else if state.detail_loading {
 					gui.text(ui, "Loading commit details…")
 				} else if state.detail_error != "" {
 					gui.text(ui, state.detail_error)
-				} else if state.detail_ready && state.detail.hash == app.git_selected_commit {
+				} else if state.detail_ready && state.detail.hash == app.git.history.selected_commit {
 					detail := state.detail
 					gui.text(ui, detail.subject, style=gui.layout_style(.Row, height=32), text_style=alicorn.Text_Style{font_size=18, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
 					gui.text(ui, fmt.tprintf("%s\n%s <%s>\n%s\nParents: %d", detail.hash, detail.author, detail.email, detail.date, len(detail.parents)),
@@ -254,40 +280,40 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scal
 
 git_history_finalize_geometry :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
-	if app.git_history_graph_node == 0 {
-		app.git_history_graph_payload_node = 0
-		app.git_history_graph_generation = 0
-		app.git_history_graph_first = 0
-		app.git_history_graph_last = 0
-		app.git_history_graph_payload_first = 0
-		app.git_history_graph_payload_last = 0
-		app.git_history_graph_visible_count = 0
+	if app.git.history.graph.node == 0 {
+		app.git.history.graph.payload_node = 0
+		app.git.history.graph.generation = 0
+		app.git.history.graph.first = 0
+		app.git.history.graph.last = 0
+		app.git.history.graph.payload_first = 0
+		app.git.history.graph.payload_last = 0
+		app.git.history.graph.visible_count = 0
 		return
 	}
-	ctx, ok := alicorn.gpu_surface_context(rt, app.git_history_graph_node)
+	ctx, ok := alicorn.gpu_surface_context(rt, app.git.history.graph.node)
 	if !ok {
-		app.git_history_graph_payload_node = 0
+		app.git.history.graph.payload_node = 0
 		return
 	}
 	state := &app.backend.state.git
-	query, _ := strings.to_lower(app.git_history_filter.text, allocator=context.temp_allocator)
+	query, _ := strings.to_lower(app.git.history.filter.text, allocator=context.temp_allocator)
 	visible := make([dynamic]int, 0, len(state.commits), allocator=context.temp_allocator)
 	selected_index := -1
 	for commit, index in state.commits {
-		if commit.hash == app.git_selected_commit { selected_index = index }
+		if commit.hash == app.git.history.selected_commit { selected_index = index }
 		if git_history_commit_matches(commit, query) { append(&visible, index) }
 	}
 	width_milli := int(ctx.logical_bounds.w*1000)
 	height_milli := int(ctx.logical_bounds.h*1000)
-	filter_changed := app.git_history_graph_filter != app.git_history_filter.text
-	if app.git_history_graph_payload_node == app.git_history_graph_node &&
-	   app.git_history_graph_generation == state.generation &&
-	   app.git_history_graph_payload_first == app.git_history_graph_first &&
-	   app.git_history_graph_payload_last == app.git_history_graph_last &&
-	   app.git_history_graph_visible_count == len(visible) &&
-	   app.git_history_graph_width_milli == width_milli &&
-	   app.git_history_graph_height_milli == height_milli &&
-	   app.git_history_graph_selected_index == selected_index &&
+	filter_changed := app.git.history.graph.filter != app.git.history.filter.text
+	if app.git.history.graph.payload_node == app.git.history.graph.node &&
+	   app.git.history.graph.generation == state.generation &&
+	   app.git.history.graph.payload_first == app.git.history.graph.first &&
+	   app.git.history.graph.payload_last == app.git.history.graph.last &&
+	   app.git.history.graph.visible_count == len(visible) &&
+	   app.git.history.graph.width_milli == width_milli &&
+	   app.git.history.graph.height_milli == height_milli &&
+	   app.git.history.graph.selected_index == selected_index &&
 	   !filter_changed {
 		return
 	}
@@ -295,20 +321,20 @@ git_history_finalize_geometry :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	defer git_dag_destroy(&layout)
 	segments := make([dynamic]alicorn.GPU_Surface_Line_Segment, 0, 128, allocator=context.temp_allocator)
 	circles := make([dynamic]alicorn.GPU_Surface_Filled_Circle, 0, 64, allocator=context.temp_allocator)
-	git_dag_build_geometry(layout, state.commits[:], visible[:], app.git_history_graph_first,
-		app.git_history_graph_last, 52, ctx.logical_bounds.w, selected_index, query != "", &segments, &circles)
-	if alicorn.gpu_surface_update_geometry(rt, app.git_history_graph_node, segments[:], circles[:]) {
-		app.git_history_graph_payload_node = app.git_history_graph_node
-		app.git_history_graph_generation = state.generation
-		app.git_history_graph_payload_first = app.git_history_graph_first
-		app.git_history_graph_payload_last = app.git_history_graph_last
-		app.git_history_graph_visible_count = len(visible)
-		app.git_history_graph_width_milli = width_milli
-		app.git_history_graph_height_milli = height_milli
-		app.git_history_graph_selected_index = selected_index
+	git_dag_build_geometry(layout, state.commits[:], visible[:], app.git.history.graph.first,
+		app.git.history.graph.last, 52, ctx.logical_bounds.w, selected_index, query != "", &segments, &circles)
+	if alicorn.gpu_surface_update_geometry(rt, app.git.history.graph.node, segments[:], circles[:]) {
+		app.git.history.graph.payload_node = app.git.history.graph.node
+		app.git.history.graph.generation = state.generation
+		app.git.history.graph.payload_first = app.git.history.graph.first
+		app.git.history.graph.payload_last = app.git.history.graph.last
+		app.git.history.graph.visible_count = len(visible)
+		app.git.history.graph.width_milli = width_milli
+		app.git.history.graph.height_milli = height_milli
+		app.git.history.graph.selected_index = selected_index
 		if filter_changed {
-			if len(app.git_history_graph_filter) > 0 { delete(app.git_history_graph_filter, context.allocator) }
-			app.git_history_graph_filter, _ = strings.clone(app.git_history_filter.text, context.allocator)
+			if len(app.git.history.graph.filter) > 0 { delete(app.git.history.graph.filter, context.allocator) }
+			app.git.history.graph.filter, _ = strings.clone(app.git.history.filter.text, context.allocator)
 		}
 	}
 }

@@ -451,24 +451,24 @@ application_stop :: proc(app: ^App) {
 	workspace_search_edit_clear(app)
 	delete(app.workspace_search_pointer_targets)
 	app.workspace_search_pointer_targets = {}
-	gui.text_buffer_destroy(&app.git_commit_message)
-	if len(app.git_commit_submitted_message) > 0 { delete(app.git_commit_submitted_message, context.allocator) }
-	if len(app.git_selected_commit) > 0 { delete(app.git_selected_commit, context.allocator) }
-	if len(app.git_repository_root) > 0 { delete(app.git_repository_root, context.allocator) }
-	gui.text_buffer_destroy(&app.git_history_filter)
-	if len(app.git_history_graph_filter) > 0 { delete(app.git_history_graph_filter, context.allocator) }
-	if len(app.git_diff_text) > 0 { delete(app.git_diff_text, context.allocator) }
-	delete(app.git_diff_lines)
-	delete(app.git_diff_hunks)
-	app.git_commit_submitted_message = ""
-	app.git_selected_commit = ""
-	app.git_repository_root = ""
-	app.git_history_graph_filter = ""
-	app.git_diff_text = ""
-	app.git_diff_lines = {}
-	app.git_diff_hunks = {}
-	app.git_diff_scroll_owner = 0
-	app.git_diff_content_width = 0
+	gui.text_buffer_destroy(&app.git.commit.message)
+	if len(app.git.commit.submitted) > 0 { delete(app.git.commit.submitted, context.allocator) }
+	if len(app.git.history.selected_commit) > 0 { delete(app.git.history.selected_commit, context.allocator) }
+	if len(app.git.repository_root) > 0 { delete(app.git.repository_root, context.allocator) }
+	gui.text_buffer_destroy(&app.git.history.filter)
+	if len(app.git.history.graph.filter) > 0 { delete(app.git.history.graph.filter, context.allocator) }
+	if len(app.git.diff.text) > 0 { delete(app.git.diff.text, context.allocator) }
+	delete(app.git.diff.lines)
+	delete(app.git.diff.hunks)
+	app.git.commit.submitted = ""
+	app.git.history.selected_commit = ""
+	app.git.repository_root = ""
+	app.git.history.graph.filter = ""
+	app.git.diff.text = ""
+	app.git.diff.lines = {}
+	app.git.diff.hunks = {}
+	app.git.diff.scroll_node = 0
+	app.git.diff.content_width = 0
 	app.workspace_search_context_menu_open = false
 	app.workspace_search_context_generation = 0
 	app.workspace_search_context_projection_key = 0

@@ -101,9 +101,9 @@ test_scene_git_views :: proc(t: ^testing.T) {
 	app.backend.started = true
 	if !testing.expect(t, scratchpad_workbench_test_initialize(&app), "workbench initializes") { return }
 	defer scratchpad_workbench_test_destroy(&app)
-	defer delete(app.git_repository_root, context.allocator)
-	defer delete(app.git_diff_lines)
-	defer delete(app.git_diff_hunks)
+	defer delete(app.git.repository_root, context.allocator)
+	defer delete(app.git.diff.lines)
+	defer delete(app.git.diff.hunks)
 	files := [?]bridge.Git_File{
 		{path="frontends/alicorn/main.odin", staged=true},
 		{path="docs/frontends/alicorn/BASELINE.md", unstaged=true, untracked=true},
@@ -117,8 +117,7 @@ test_scene_git_views :: proc(t: ^testing.T) {
 	app.backend.state.git.upstream = "origin/modernize/s1-architecture"
 	app.backend.state.git.ahead = 2
 	app.backend.state.git.files = files[:]
-	app.workspace_git_sidebar = true
-	app.workspace_sidebar_width = 250
+	app.git.sidebar_open = true
 
 	handle, ok := screens_test_open(t, &app)
 	if !ok { return }
@@ -136,8 +135,8 @@ test_scene_git_views :: proc(t: ^testing.T) {
 	_ = testui.refresh(&handle, "history")
 	scene_report(t, "git-history", &handle)
 
-	app.git_diff_text = "diff --git a/x b/x\n@@ -1,2 +1,2 @@\n same\n-gone\n+new\n"
-	defer app.git_diff_text = ""
+	app.git.diff.text = "diff --git a/x b/x\n@@ -1,2 +1,2 @@\n same\n-gone\n+new\n"
+	defer app.git.diff.text = ""
 	git_diff_reindex(&app)
 	if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_Diff), "the diff opens") { return }
 	_ = testui.refresh(&handle, "diff")

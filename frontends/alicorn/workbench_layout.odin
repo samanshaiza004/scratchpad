@@ -374,8 +374,8 @@ workbench_group_render :: proc(
 					gui.text(ui, "This document is no longer open.")
 				}
 			case .History:
-				app.git_history_graph_node = 0
-				app.git_history_list_node = 0
+				app.git.history.graph.node = 0
+				app.git.history.list_node = 0
 				git_history_build(app, ui, rt, dpi_scale, width)
 			case .Diff:
 				git_diff_build(app, ui, rt)

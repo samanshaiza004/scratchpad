@@ -49,3 +49,15 @@ launch command had opened no file, yet by the first screenshot two files were
 open and a folder was expanded, after the window had sat for 25 minutes, so
 manual input is the likely cause. Describing a task list arms no toggle and
 queues no edit; `test_describing_markdown_tasks_queues_no_edit` holds that.
+
+## Changes since this baseline
+
+The `main.odin` and Git file splits and the Quick Open restructuring left every
+fingerprint as recorded above. The adaptive Git sidebar and history toolbar
+change the three scenes that show them:
+
+| Scene | Nodes | Paint commands | Fingerprint |
+|---|---:|---:|---|
+| git-sidebar | 44 | 49 | `7b68f889ee6331a0` |
+| git-history | 77 | 70 | `6676d956052f5c00` |
+| git-diff | 64 | 72 | `9d223e55f0b22c21` |

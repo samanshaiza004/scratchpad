@@ -120,46 +120,46 @@ app_workbench_editor_rendered :: proc(app: ^App) -> bool {
 app_workbench_view_scroll_capture_hidden :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
 	if !app_workbench_view_kind_rendered(app, .History) {
-		if app.git_history_list_node != 0 {
-			state := alicorn.scroll_region_state(rt, app.git_history_list_node)
+		if app.git.history.list_node != 0 {
+			state := alicorn.scroll_region_state(rt, app.git.history.list_node)
 			if state.id != 0 {
-				app.git_history_scroll_y = state.offset_y
-				app.git_history_scroll_restore = true
+				app.git.history.scroll_y = state.offset_y
+				app.git.history.scroll_restore = true
 			}
 		}
-		app.git_history_list_node = 0
-		app.git_history_graph_node = 0
-		app.git_history_graph_first = 0
-		app.git_history_graph_last = 0
+		app.git.history.list_node = 0
+		app.git.history.graph.node = 0
+		app.git.history.graph.first = 0
+		app.git.history.graph.last = 0
 	}
 	if !app_workbench_view_kind_rendered(app, .Diff) {
-		if app.git_diff_scroll_owner != 0 {
-			state := alicorn.scroll_region_state(rt, app.git_diff_scroll_owner)
+		if app.git.diff.scroll_node != 0 {
+			state := alicorn.scroll_region_state(rt, app.git.diff.scroll_node)
 			if state.id != 0 {
-				app.git_diff_scroll_x = state.offset_x
-				app.git_diff_scroll_y = state.offset_y
-				app.git_diff_scroll_restore = true
+				app.git.diff.scroll_x = state.offset_x
+				app.git.diff.scroll_y = state.offset_y
+				app.git.diff.scroll_restore = true
 			}
 		}
-		app.git_diff_scroll_owner = 0
+		app.git.diff.scroll_node = 0
 	}
 }
 
 app_workbench_view_scroll_restore_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
-	if app.git_history_scroll_restore && app_workbench_view_kind_rendered(app, .History) && app.git_history_list_node != 0 {
-		state := alicorn.scroll_region_state(rt, app.git_history_list_node)
+	if app.git.history.scroll_restore && app_workbench_view_kind_rendered(app, .History) && app.git.history.list_node != 0 {
+		state := alicorn.scroll_region_state(rt, app.git.history.list_node)
 		if state.id != 0 {
-			_ = alicorn.scroll_region_set_offset(rt, app.git_history_list_node, app.git_history_scroll_y, "restore Git History view scroll")
-			app.git_history_scroll_restore = false
+			_ = alicorn.scroll_region_set_offset(rt, app.git.history.list_node, app.git.history.scroll_y, "restore Git History view scroll")
+			app.git.history.scroll_restore = false
 		}
 	}
-	if app.git_diff_scroll_restore && app_workbench_view_kind_rendered(app, .Diff) && app.git_diff_scroll_owner != 0 {
-		state := alicorn.scroll_region_state(rt, app.git_diff_scroll_owner)
+	if app.git.diff.scroll_restore && app_workbench_view_kind_rendered(app, .Diff) && app.git.diff.scroll_node != 0 {
+		state := alicorn.scroll_region_state(rt, app.git.diff.scroll_node)
 		if state.id != 0 {
-			_ = alicorn.scroll_region_set_offset_x(rt, app.git_diff_scroll_owner, app.git_diff_scroll_x, "restore Git Diff horizontal scroll")
-			_ = alicorn.scroll_region_set_offset(rt, app.git_diff_scroll_owner, app.git_diff_scroll_y, "restore Git Diff vertical scroll")
-			app.git_diff_scroll_restore = false
+			_ = alicorn.scroll_region_set_offset_x(rt, app.git.diff.scroll_node, app.git.diff.scroll_x, "restore Git Diff horizontal scroll")
+			_ = alicorn.scroll_region_set_offset(rt, app.git.diff.scroll_node, app.git.diff.scroll_y, "restore Git Diff vertical scroll")
+			app.git.diff.scroll_restore = false
 		}
 	}
 }
@@ -302,11 +302,11 @@ app_workbench_view_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		app.editor_focus_pending = true
 		app.workbench_pending_view_focus_id = {}
 	case .History:
-		owner := app.git_history_list_node
-		if owner == 0 { owner = app.git_history_filter_node }
+		owner := app.git.history.list_node
+		if owner == 0 { owner = app.git.history.filter_node }
 		if owner != 0 && alicorn.focus(rt, owner) { app.workbench_pending_view_focus_id = {} }
 	case .Diff:
-		if app.git_diff_scroll_owner != 0 && alicorn.focus(rt, app.git_diff_scroll_owner) {
+		if app.git.diff.scroll_node != 0 && alicorn.focus(rt, app.git.diff.scroll_node) {
 			app.workbench_pending_view_focus_id = {}
 		}
 	}

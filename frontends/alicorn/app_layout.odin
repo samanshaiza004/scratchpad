@@ -54,12 +54,13 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) -> ^alicorn.Runt
 	app.workspace_address_node = 0
 	app.workspace_search_results_owner = 0
 	clear(&app.workspace_search_pointer_targets)
-	app.git_commit_message_node = 0
-	app.git_history_filter_node = 0
-	app.git_history_graph_node = 0
-	app.git_history_list_node = 0
+	app.git.commit.message_node = 0
+	app.git.history.filter_node = 0
+	app.git.history.graph.node = 0
+	app.git.history.list_node = 0
 	git_workbench_sync_repository(app)
 	git_diff_sync(app)
+	git_commit_sync(app)
 	quick_open_sync(app)
 	if active, found := find_document(&app.backend.state, app.backend.state.active); found &&
 	   (active.view_kind == "image" || active.view_kind == "unsupported" || floating_window_contains(app, active.id)) {
@@ -192,7 +193,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 				}
 				if app.workspace_address_open {
 					workspace_address_suggestions_build(app, ui, rt)
-				} else if app.workspace_git_sidebar {
+				} else if app.git.sidebar_open {
 					git_sidebar_build(app, ui, rt)
 				} else if app.workspace_projection_mode {
 					projection_sidebar_build(app, ui, rt)
@@ -664,16 +665,16 @@ git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtim
 	if app == nil || ui == nil || rt == nil { return }
 	if gui.row(ui, label="workspace-sidebar-navigation", height=32, gap=4, align=.Center) {
 		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), width=62, height=28,
-			state=alicorn.Button_State{selected=!app.workspace_git_sidebar}, variant=.Quiet) {
-			if app.workspace_git_sidebar {
-				app.workspace_git_sidebar = false
+			state=alicorn.Button_State{selected=!app.git.sidebar_open}, variant=.Quiet) {
+			if app.git.sidebar_open {
+				app.git.sidebar_open = false
 				alicorn.invalidate_root(rt, "Scratchpad Files sidebar selected")
 			}
 		}
 		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=58, height=28,
-			state=alicorn.Button_State{selected=app.workspace_git_sidebar}, variant=.Quiet) {
-			if !app.workspace_git_sidebar {
-				app.workspace_git_sidebar = true
+			state=alicorn.Button_State{selected=app.git.sidebar_open}, variant=.Quiet) {
+			if !app.git.sidebar_open {
+				app.git.sidebar_open = true
 				app.workspace_projection_mode = false
 				alicorn.invalidate_root(rt, "Scratchpad Source Control sidebar selected")
 			}

@@ -2,9 +2,68 @@ package main
 
 import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 // Following the repository and opening Git views.
+
+// Git_View_State is what Scratchpad remembers about its Git views. The repository
+// itself (branch, files, commits) is Go's, in app.backend.state.git.
+Git_View_State :: struct {
+	sidebar_open:    bool,
+	// Owned. A change of repository drops everything below that named the old one.
+	repository_root: string,
+	commit:          Git_Commit_Form,
+	history:         Git_History_State,
+	diff:            Git_Diff_State,
+}
+
+Git_Commit_Form :: struct {
+	message:       gui.Text_Buffer,
+	message_node:  alicorn.Node_ID,
+	// The message sent, kept until Git reports whether it was accepted.
+	submitted:     string,
+	clear_pending: bool,
+}
+
+Git_History_State :: struct {
+	selected_commit: string,
+	filter:          gui.Text_Buffer,
+	filter_node:     alicorn.Node_ID,
+	list_node:       alicorn.Node_ID,
+	refs_split:      f32,
+	detail_split:    f32,
+	scroll_y:        f32,
+	scroll_restore:  bool,
+	graph:           Git_Graph_Cache,
+}
+
+// Git_Graph_Cache says what the DAG geometry on the GPU surface was built from,
+// so that it is rebuilt only when one of these changes.
+Git_Graph_Cache :: struct {
+	node, payload_node:          alicorn.Node_ID,
+	first, last:                 int,
+	payload_first, payload_last: int,
+	generation:                  u64,
+	visible_count:               int,
+	width_milli, height_milli:   int,
+	selected_index:              int,
+	filter:                      string,
+}
+
+Git_Diff_State :: struct {
+	text:              string,
+	loaded_generation: u64,
+	lines:             [dynamic]Git_Diff_Line,
+	hunks:             [dynamic]int,
+	selected_hunk:     int,
+	untracked:         bool,
+	content_width:     f32,
+	scroll_node:       alicorn.Node_ID,
+	scroll_x:          f32,
+	scroll_y:          f32,
+	scroll_restore:    bool,
+}
 
 git_workbench_is_document :: proc(app: ^App) -> bool {
 	if app == nil { return true }
@@ -15,10 +74,10 @@ git_workbench_is_document :: proc(app: ^App) -> bool {
 git_workbench_sync_repository :: proc(app: ^App) {
 	if app == nil { return }
 	root := app.backend.state.git.root
-	if root == app.git_repository_root { return }
-	if len(app.git_repository_root) > 0 { delete(app.git_repository_root, context.allocator) }
-	app.git_repository_root = ""
-	if root != "" { app.git_repository_root, _ = strings.clone(root, context.allocator) }
+	if root == app.git.repository_root { return }
+	if len(app.git.repository_root) > 0 { delete(app.git.repository_root, context.allocator) }
+	app.git.repository_root = ""
+	if root != "" { app.git.repository_root, _ = strings.clone(root, context.allocator) }
 	if window := app_workbench_window(app); window != nil {
 		repository_identity := app_workbench_repository_identity(app)
 		for view in window.views {
@@ -28,20 +87,20 @@ git_workbench_sync_repository :: proc(app: ^App) {
 			}
 		}
 	}
-	if len(app.git_selected_commit) > 0 { delete(app.git_selected_commit, context.allocator) }
-	app.git_selected_commit = ""
-	_ = scratchpad_text_set(&app.git_commit_message, "")
-	if len(app.git_commit_submitted_message) > 0 { delete(app.git_commit_submitted_message, context.allocator) }
-	app.git_commit_submitted_message = ""
-	app.git_commit_clear_pending = false
+	if len(app.git.history.selected_commit) > 0 { delete(app.git.history.selected_commit, context.allocator) }
+	app.git.history.selected_commit = ""
+	_ = scratchpad_text_set(&app.git.commit.message, "")
+	if len(app.git.commit.submitted) > 0 { delete(app.git.commit.submitted, context.allocator) }
+	app.git.commit.submitted = ""
+	app.git.commit.clear_pending = false
 	git_diff_clear(app)
-	app.git_history_graph_payload_node = 0
-	app.git_history_graph_generation = 0
-	app.git_history_scroll_y = 0
-	app.git_history_scroll_restore = false
-	app.git_diff_scroll_x = 0
-	app.git_diff_scroll_y = 0
-	app.git_diff_scroll_restore = false
+	app.git.history.graph.payload_node = 0
+	app.git.history.graph.generation = 0
+	app.git.history.scroll_y = 0
+	app.git.history.scroll_restore = false
+	app.git.diff.scroll_x = 0
+	app.git.diff.scroll_y = 0
+	app.git.diff.scroll_restore = false
 }
 
 git_workbench_select :: proc(app: ^App, rt: ^alicorn.Runtime, view: Workbench_Content_Kind) -> bool {
@@ -88,11 +147,11 @@ git_open_diff :: proc(app: ^App, rt: ^alicorn.Runtime, kind, path, revision: str
 	}
 	active_view, active_found := app_workbench_active_view(app)
 	if !active_found || active_view.kind != .Diff { return }
-	if app.git_diff_scroll_owner != 0 {
-		_ = alicorn.scroll_region_set_offset(rt, app.git_diff_scroll_owner, 0, "Scratchpad opened a new Git diff")
+	if app.git.diff.scroll_node != 0 {
+		_ = alicorn.scroll_region_set_offset(rt, app.git.diff.scroll_node, 0, "Scratchpad opened a new Git diff")
 	}
 	git_diff_clear(app)
-	app.git_diff_untracked = untracked
+	app.git.diff.untracked = untracked
 	response := bridge.backend_command(&app.backend, "git_diff_request", path=path,
 		git_kind=kind, git_revision=revision, git_untracked=untracked)
 	if !response.ok { set_error(app, response.message) }
