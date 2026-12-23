@@ -70,7 +70,6 @@ settings_surface_build :: proc(
 	modal_blur_enabled := !app.editor_font_picker_open
 	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-settings-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		app.settings_overlay_node = gui.current_container(ui)
 		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=panel_height, padding=padding, gap=gap, clip=true), role=.Surface, key=gui.key_string("scratchpad-settings"), label="scratchpad-settings", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt, translucent=modal_blur_enabled), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt, enabled=modal_blur_enabled)) {
 			if gui.row(ui, label="scratchpad-settings-header", height=max(48, 34*scale), align=.Center) {
 				gui.text(ui, "Settings", key="settings-heading", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=24, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
@@ -283,18 +282,10 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 	}
 }
 
-// settings_surface_show opens Settings and remembers where focus was.
+// Alicorn moves focus into the Settings modal and returns it on close.
 settings_surface_show :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if !app.settings_surface_open { app.settings_previous_focus = alicorn.focused_node(rt) }
-	app.settings_restore_pending = false
 	app.settings_surface_open = true
 	alicorn.invalidate_root(rt, "Scratchpad Settings opened")
-}
-
-settings_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if !app.settings_restore_pending || !focus_return(rt, app.settings_overlay_node, app.settings_previous_focus) { return }
-	app.settings_restore_pending = false
-	app.settings_previous_focus = 0
 }
 
 settings_surface_close :: proc(app: ^App, rt: ^alicorn.Runtime, accept_preview := true) {
@@ -308,7 +299,6 @@ settings_surface_close :: proc(app: ^App, rt: ^alicorn.Runtime, accept_preview :
 		app.theme_preview_original_id, app.theme_preview_original_name = "", ""
 	}
 	app.settings_surface_open = false
-	app.settings_restore_pending = true
 	alicorn.invalidate_root(rt, "Scratchpad Settings closed")
 }
 

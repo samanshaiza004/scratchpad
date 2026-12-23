@@ -166,4 +166,14 @@ test_closing_an_overlay_returns_focus_where_it_was :: proc(t: ^testing.T) {
 	screens_click(t, &handle, "Cancel")
 	testing.expect(t, !app.settings_surface_open, "Cancel closes Settings")
 	expect_back(t, &handle, &app, "Settings")
+
+	// Settings chosen from the palette replaces one modal with another.
+	if !focus_the_field(t, &handle, &app) { return }
+	command_palette_open_surface(&app, rt)
+	turn(&handle, "palette")
+	command_palette_close_surface(&app, rt, true)
+	settings_surface_show(&app, rt)
+	turn(&handle, "settings from palette")
+	screens_click(t, &handle, "Cancel")
+	expect_back(t, &handle, &app, "Settings opened from the palette")
 }

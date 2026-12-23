@@ -221,8 +221,6 @@ App :: struct {
 	frame_deferred_action_pending: bool,
 	show_ignored_files:     bool,
 	settings_surface_open:  bool,
-	settings_previous_focus, settings_overlay_node: alicorn.Node_ID,
-	settings_restore_pending: bool,
 	settings_category: Settings_Category,
 	recent_workspaces_open: bool,
 	workspace_address_open: bool,
