@@ -3,7 +3,9 @@
 package treesitter
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,7 +24,18 @@ type goImplementationCGo struct {
 	tree        *ts.Tree
 	revision    uint64
 	hasRevision bool
+	sizes       resultSizes
 }
+
+// resultSizes holds the previous analysis's result counts. Each edit analyzes
+// the whole file again and gives nearly the same counts, so reserving that much
+// avoids regrowing document-sized slices on every keystroke.
+type resultSizes struct {
+	highlights int
+	selections int
+}
+
+func reserve(previous int) int { return previous + previous/16 }
 
 func newGoImplementation() (goImplementation, error) {
 	language := ts.NewLanguage(treeSitterGo.Language())
@@ -73,9 +86,9 @@ func (g *goImplementationCGo) Analyze(source []byte, revision uint64, edits []ed
 }
 
 func (g *goImplementationCGo) lower(source []byte) document.CodeProjection {
-	highlights := captureHighlights(g.highlight, g.tree.RootNode(), source)
+	highlights := captureHighlights(g.highlight, g.tree.RootNode(), source, &g.sizes)
 	symbols := captureSymbols(g.tags, g.tree.RootNode(), source)
-	folds, selections := collectSyntaxRanges(g.tree.RootNode(), source)
+	folds, selections := collectSyntaxRanges(g.tree.RootNode(), source, &g.sizes)
 	projection := document.NewCodeProjection(g.revision, "go", highlights, symbols, folds)
 	projection.SelectionRanges = selections
 	return projection
@@ -99,23 +112,51 @@ func (g *goImplementationCGo) Close() {
 	}
 }
 
-func captureHighlights(query *ts.Query, root *ts.Node, source []byte) []document.HighlightSpan {
+// captureHighlights lists the query's captures in source order. Where several
+// cover the same text the order decides which color is drawn, so it follows
+// QueryCursor.Captures: an outer node before the child that fills it, then the
+// order of the patterns in the query.
+//
+// It does not use QueryCursor.Captures: in go-tree-sitter 0.25.0 every
+// QueryCaptures.Next leaks a C allocation, which adds up to megabytes per edit
+// in a large file. QueryMatches frees what it allocates.
+func captureHighlights(query *ts.Query, root *ts.Node, source []byte, sizes *resultSizes) []document.HighlightSpan {
 	cursor := ts.NewQueryCursor()
 	defer cursor.Close()
-	captures := cursor.Captures(query, root, source)
+	matches := cursor.Matches(query, root, source)
 	names := query.CaptureNames()
-	spans := make([]document.HighlightSpan, 0)
-	for {
-		match, index := captures.Next()
-		if match == nil {
-			break
+	type capturedSpan struct {
+		span        document.HighlightSpan
+		descendants uint32
+		pattern     uint32
+	}
+	captured := make([]capturedSpan, 0, reserve(sizes.highlights))
+	for match := matches.Next(); match != nil; match = matches.Next() {
+		for i := range match.Captures {
+			capture := &match.Captures[i]
+			start, end := int(capture.Node.StartByte()), int(capture.Node.EndByte())
+			if start >= end || end > len(source) {
+				continue
+			}
+			captured = append(captured, capturedSpan{
+				span:        document.HighlightSpan{StartByte: start, EndByte: end, Kind: highlightKind(names[capture.Index])},
+				descendants: uint32(capture.Node.DescendantCount()),
+				pattern:     uint32(match.PatternIndex),
+			})
 		}
-		capture := match.Captures[index]
-		start, end := int(capture.Node.StartByte()), int(capture.Node.EndByte())
-		if start >= end || end > len(source) {
-			continue
-		}
-		spans = append(spans, document.HighlightSpan{StartByte: start, EndByte: end, Kind: highlightKind(names[capture.Index])})
+	}
+	sizes.highlights = len(captured)
+	slices.SortStableFunc(captured, func(a, b capturedSpan) int {
+		return cmp.Or(
+			cmp.Compare(a.span.StartByte, b.span.StartByte),
+			cmp.Compare(a.span.EndByte, b.span.EndByte),
+			cmp.Compare(b.descendants, a.descendants),
+			cmp.Compare(a.pattern, b.pattern),
+		)
+	})
+	spans := make([]document.HighlightSpan, len(captured))
+	for i := range captured {
+		spans[i] = captured[i].span
 	}
 	return spans
 }
@@ -153,12 +194,12 @@ func captureSymbols(query *ts.Query, root *ts.Node, source []byte) []document.Sy
 
 // collectSyntaxRanges lowers the existing analysis tree to byte ranges. A
 // single cursor keeps traversal iterative, including for deeply nested syntax.
-func collectSyntaxRanges(root *ts.Node, source []byte) ([]document.LanguageFold, []document.SelectionRange) {
+func collectSyntaxRanges(root *ts.Node, source []byte, sizes *resultSizes) ([]document.LanguageFold, []document.SelectionRange) {
 	if root == nil {
 		return nil, nil
 	}
 	folds := make([]document.LanguageFold, 0)
-	var selections []document.SelectionRange
+	selections := make([]document.SelectionRange, 0, reserve(sizes.selections))
 	cursor := root.Walk()
 	defer cursor.Close()
 	for {
@@ -175,6 +216,7 @@ func collectSyntaxRanges(root *ts.Node, source []byte) ([]document.LanguageFold,
 		}
 		for !cursor.GotoNextSibling() {
 			if !cursor.GotoParent() {
+				sizes.selections = len(selections)
 				return folds, normalizeSelectionRanges(selections, len(source))
 			}
 		}

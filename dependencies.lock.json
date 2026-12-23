@@ -2,8 +2,8 @@
   "schema": 1,
   "alicorn": {
     "repository": "https://github.com/Carnival-Science/Alicorn.git",
-    "ref": "fix/issue-313-trace-format",
-    "revision": "b97e4bd5fea17188174fea4c2b7f3456e767977a"
+    "ref": "master",
+    "revision": "6edf8282f2dda107d3a9861f46652563522c4768"
   },
   "caliber": {
     "repository": "https://github.com/samanshaiza004/caliber.git",

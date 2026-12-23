@@ -21,6 +21,7 @@ type typeScriptImplementationCGo struct {
 	revision     uint64
 	hasRevision  bool
 	languageName string
+	sizes        resultSizes
 }
 
 func newTypeScriptImplementation(tsx bool) (typeScriptImplementation, error) {
@@ -79,9 +80,9 @@ func (t *typeScriptImplementationCGo) Analyze(source []byte, revision uint64, ed
 	}
 	t.revision, t.hasRevision = revision, true
 	root := t.tree.RootNode()
-	folds, selections := collectSyntaxRanges(root, source)
+	folds, selections := collectSyntaxRanges(root, source, &t.sizes)
 	projection := document.NewCodeProjection(revision, t.languageName,
-		captureHighlights(t.highlight, root, source),
+		captureHighlights(t.highlight, root, source, &t.sizes),
 		captureSymbols(t.tags, root, source),
 		folds)
 	projection.SelectionRanges = selections
