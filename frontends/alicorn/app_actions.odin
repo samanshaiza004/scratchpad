@@ -405,9 +405,19 @@ sync_menu_states :: proc(app: ^App) {
 		if item.kind != .Command { continue }
 		item.state = menu_action_state(&app.backend.state, item.command)
 	}
+	// Some commands belong to the frontend, so the backend's action list has no
+	// state for them and they must be decided here.
+	active, has_active := find_document(&app.backend.state, app.backend.state.active)
+	has_text_document := has_active && (active.view_kind == "" || active.view_kind == "text")
 	for &item in app.workspace_items {
 		if item.kind != .Command { continue }
 		switch {
+		case item.command == action_id_for(ACTION_WORKSPACE_GO_TO_SYMBOL):
+			item.state = alicorn.Action_State{enabled=app.backend.started && has_text_document}
+		case item.command == action_id_for(ACTION_WORKSPACE_ADDRESS), item.command == action_id_for(ACTION_WORKSPACE_RECENT):
+			item.state = alicorn.Action_State{enabled=app.backend.started}
+		case item.command == action_id_for(ACTION_WORKSPACE_SEARCH_OPEN):
+			item.state = alicorn.Action_State{enabled=app.backend.started && app.backend.state.has_workspace}
 		case item.command == action_id_for(ACTION_WORKSPACE_NEW_FILE), item.command == action_id_for(ACTION_WORKSPACE_NEW_FOLDER):
 			item.state = alicorn.Action_State{enabled=app.backend.started && app.backend.state.has_workspace}
 		case item.command == action_id_for(ACTION_WORKSPACE_SETTINGS):

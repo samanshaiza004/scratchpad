@@ -129,6 +129,30 @@ test_image_preview_retains_zoom_and_pan_when_switching_tabs :: proc(t: ^testing.
 		fmt.tprintf("tab restore: before=%v after=%v fit=%v zoom=%v scroll=%v", before, image_preview_test_bounds(&rt), view.fit, view.zoom, alicorn.scroll_region_state(&rt, view.scroll_owner)))
 }
 
+// These commands are the frontend's own: the backend publishes no state for
+// them, so without one decided here the menu and palette grey them out.
+@(test)
+test_frontend_commands_are_available_without_backend_actions :: proc(t: ^testing.T) {
+	document := image_preview_test_document()
+	document.view_kind = "text"
+	documents := [1]bridge.State_Document{document}
+	app := App{}
+	app.backend.started = true
+	app.backend.state.has_workspace = true
+	app.backend.state.active = document.id
+	app.backend.state.documents = documents[:]
+	init_menus(&app)
+	sync_menu_states(&app)
+	commands := [?]string{ACTION_WORKSPACE_GO_TO_SYMBOL, ACTION_WORKSPACE_ADDRESS, ACTION_WORKSPACE_SEARCH_OPEN, ACTION_WORKSPACE_RECENT}
+	for command in commands {
+		enabled := false
+		for item in app.workspace_items {
+			if item.kind == .Command && item.command == action_id_for(command) { enabled = item.state.enabled }
+		}
+		testing.expectf(t, enabled, "%s should be available", command)
+	}
+}
+
 @(test)
 test_image_preview_disables_text_only_native_menu_actions :: proc(t: ^testing.T) {
 	document := image_preview_test_document()

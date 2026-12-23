@@ -1185,6 +1185,7 @@ var shellActionIDs = []commands.ID{
 	commands.QuickOpen,
 	commands.WorkspaceOpen,
 	commands.FileSave,
+	commands.FileSaveAs,
 	commands.DocumentClose,
 	commands.EditUndo,
 	commands.EditRedo,
