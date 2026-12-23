@@ -297,3 +297,51 @@ no-op; the test now requests the focus-indicator description explicitly.
 SDL_GPU renderer no longer exist on `main` `914b1ac` (removed by `6348a50`), so
 WebGPU D3D12 is the only smoke target. `go run ./cmd/alicorn-dev build`
 reported only the pre-existing stack-reference/stack-size warnings.
+
+## Post-#313 trace-fix addendum (Alicorn `b97e4bd`, hold lifted)
+
+The held integration was completed after fixing the runtime trace-formatting
+leak flagged above. Alicorn branch `fix/issue-313-trace-format` was pinned at
+`b97e4bd` (commits: `e58c156` format trace reasons in the runtime scratch arena
+and `menu_shortcut_label` callers with explicit ownership;
+`7b6ff46` add the runtime regression
+`test_layout_trace_formatting_does_not_touch_thread_temp_allocator`, which fails
+against `c143d04` with 85 ambient allocations / 4,277 bytes on cycle 0 and passes
+after the fix; `b97e4bd` move the last runtime frame-local temporary stores in
+`visual_parts`/`tab_bar` off the ambient arena). Trace reasons are formatted in
+`rt.scratch_allocator` (reset at the next frame boundary) before the immediate
+persistent copy, deferred layout reasons are formatted directly into their
+owned persistent slot, and `context.temp_allocator` is no longer used by trace
+formatting paths.
+
+Rerunning the matrix with only the Alicorn fix still showed +67.6 MiB for
+`type-empty`, +416.5 MiB for `type-large`, +100.7 MiB for `redraw-large` and
+~9.9 MiB/cycle for open/close. The remaining thread-temporary consumption was
+in Scratchpad's own frontend callbacks: per-frame `fmt.tprintf` labels/status
+text, editor row/status formatting, workspace tree/tab lists, and temporary
+text runs were allocated on `context.temp_allocator` (the removed workaround had
+been reclaiming those too). The integration branch now directs application
+callbacks' `context.temp_allocator` to `alicorn.runtime_scratch_allocator(rt)`
+for the duration of the callback and restores the previous allocator afterward
+(`frontends/alicorn/app_scratch.odin`), covering render, overlays, after-frame,
+key/text/pointer/drag/scroll/wake/dialog/menu callbacks and floating-window
+callbacks. It never resets the host-owned thread temporary arena. The app
+workaround remains removed.
+
+Final measurements (same driver, debug build, RTX 2080 SUPER D3D12; fresh
+processes; instrumentation default-off; 640/640 keystrokes verified with 0
+retries):
+
+| Experiment | Verified workload | Go live start→end→idle | Go cumulative delta | Committed private start→end→idle | Change vs pre-fix / workaround / held |
+| --- | --- | --- | --- | --- | --- |
+| Type into empty document | 640/640 chars | 1.8→2.2→1.9 MiB | +116.6 MiB | 377.6→397.4→396.9 MiB (+19.8 end; +19.3 idle) | Pre-fix +85.9; workaround +16.6; held +69.5. A repeat of the same build measured +16.0 MiB (378.1→394.1); remaining growth is Runa shape-cache/allocator retention, not the thread arena |
+| Type into 1.4 MiB document | 640/640 chars | 18.9→28.1→19.2 MiB | +5,204.8 MiB | 488.2→844.4→858.6 MiB (+356.2 end; +370.5 idle) | Pre-fix +503.7; workaround +287.6; held +425.6. Drops by the ~69 MiB of thread-temp growth |
+| Redraw 1.4 MiB (200 PageDown) | hash/length unchanged | 18.9→19.0→18.9 MiB | +15.9 MiB | 483.1→493.7→477.7 MiB (+10.6 end; −5.5 idle) | Pre-fix +207.3; workaround −11.3; held +108.1 end / +90.4 idle. Growth eliminated; idle releases ~16 MiB of committed pages |
+| Open+close 1.4 MiB A-100 | hashes/length verified; 0 docs after close | idle 1.7 MiB flat; checkpoints 3.1–16.6 MiB | ~62 MiB/cycle (~620 MiB per 10-cycle checkpoint) | 436.5 warm→834.1 cycle-100→827.5 idle (+397.6; ~4.0 MiB/cycle) | Pre-fix +1010 (~9.8/cycle); workaround +400 (~4.0/cycle); held +985.5 (~9.9/cycle). Slope matches the workaround |
+
+Validation on the completed integration (`b97e4bd`): Go root packages green,
+Caliber bridge green, bridge tests `13/13`, frontend tests `283/283` (both
+custom-titlebar variants);
+`smoke --backend=d3d12` passed clean and recovery; `build` succeeded with only
+the pre-existing warnings. The hold on `codex/integrate-313-arena` is lifted and
+the branch is merged to Scratchpad `main`.
