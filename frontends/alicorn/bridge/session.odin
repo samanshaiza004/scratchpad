@@ -717,12 +717,30 @@ Waiter_State :: struct {
 	api:               ^Caliber_Api_V1,
 	caliber_context:   rawptr,
 	expected_sequence: u64,
+	state_revision:    u64, // last one announced; only the waiter thread uses it
 	wake:              Application_Wake_Proc,
 	wake_data:         rawptr,
 	pending:           u32,
 	exited:            u32,
 	notifications:     u64,
 	thread:            ^thread.Thread,
+}
+
+// Caliber raises one wake for commands, resources, telemetry and state alike.
+// The application adopts only state in answer to this wake, and every worker
+// that reads a resource sends a wake of its own. Passing the others on cost one
+// description for each page of a document read in the background.
+waiter_state_is_new :: proc(waiter: ^Waiter_State) -> bool {
+	publication: Caliber_State_Publication
+	read_fn := transmute(Caliber_Read_State_Proc)(waiter.api.context_read_latest_state)
+	// The normal read reports a failure, so let the application see it.
+	if read_fn(waiter.caliber_context, &publication) != .OK { return true }
+	revision := publication.revision
+	release_fn := transmute(Caliber_Release_State_Proc)(waiter.api.state_publication_release)
+	release_fn(&publication)
+	if revision == waiter.state_revision { return false }
+	waiter.state_revision = revision
+	return true
 }
 
 waiter_thread_entry :: proc(t: ^thread.Thread) {
@@ -735,6 +753,8 @@ waiter_thread_entry :: proc(t: ^thread.Thread) {
 		if status == .Stopped { break }
 		if status != .OK || woken == expected { break }
 		expected = woken
+		// State is published before its wake is raised, so this read includes it.
+		if !waiter_state_is_new(waiter) { continue }
 		if wake_coalescer_request(&waiter.pending) {
 			sync.atomic_add(&waiter.notifications, 1)
 			if waiter.wake != nil { waiter.wake(waiter.wake_data) }
@@ -757,6 +777,7 @@ waiter_start :: proc(
 	waiter.api = api
 	waiter.caliber_context = caliber_context
 	waiter.expected_sequence = expected_sequence
+	waiter.state_revision = 0
 	waiter.wake = wake
 	waiter.wake_data = wake_data
 	waiter.pending = 0
