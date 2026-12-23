@@ -315,6 +315,14 @@ settings_surface_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 
 settings_surface_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || !app.settings_surface_open { return false }
-	if key == .Escape { settings_surface_cancel(app, rt) }
-	return true
+	#partial switch key {
+	case .Escape:
+		settings_surface_cancel(app, rt)
+		return true
+	case .Return, .Toggle:
+		// Declined so the focused control activates.
+		return false
+	case:
+		return true
+	}
 }

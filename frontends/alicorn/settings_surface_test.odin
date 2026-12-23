@@ -154,3 +154,30 @@ test_settings_navigation_and_scrolling_preserve_focus_and_page_state :: proc(t: 
 	_ = settings_test_build(&app, &rt, 1)
 	testing.expect(t, alicorn.scroll_region_state(&rt, scroll).offset_y == 0 && settings_test_find_node(&rt, "settings-editor-font-family", "") == 0, "a new category should start at its top and remove the previous page's controls")
 }
+
+@(test)
+test_settings_controls_activate_with_enter_and_space :: proc(t: ^testing.T) {
+	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 900, 700})
+	defer alicorn.destroy_runtime(&rt)
+	_ = alicorn.text_engine_load_font(&rt.text_engine, ALICORN_TEST_UI_FONT_DATA)
+	_ = alicorn.text_engine_load_font_role(&rt.text_engine, .Monospace, ALICORN_TEST_MONO_FONT_DATA)
+	app: App
+	app.settings_surface_open = true
+	_ = settings_test_build(&app, &rt, 1)
+
+	// The same order as the native host: the application first, then the control.
+	press :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
+		return application_key(app, rt, key) || alicorn.application_route_focused_control_key(rt, key)
+	}
+
+	editor_category := settings_test_find_node(&rt, "settings-category-1", "")
+	testing.expect(t, alicorn.focus(&rt, editor_category) && press(&app, &rt, .Return), "Enter should activate the focused category")
+	_ = settings_test_build(&app, &rt, 1)
+	testing.expect(t, app.settings_category == .Editor, "Enter should open the Editor page")
+
+	workspace_category := settings_test_find_node(&rt, "settings-category-2", "")
+	testing.expect(t, alicorn.focus(&rt, workspace_category) && press(&app, &rt, .Toggle), "Space should activate the focused category")
+	_ = settings_test_build(&app, &rt, 1)
+	testing.expect(t, app.settings_category == .Workspace, "Space should open the Workspace page")
+	testing.expect(t, app.settings_surface_open, "activating a control must not close Settings")
+}
