@@ -81,34 +81,32 @@ test_dialog_buttons_keep_enter_and_space :: proc(t: ^testing.T) {
 }
 
 // Every picker must press a button the user has tabbed to, not its highlighted row.
+// Alicorn presses a focused button before a modal key scope sees the key, so the
+// pickers need no forwarding of their own. These guard that dependency.
 @(test)
-test_pickers_press_the_focused_button_on_enter_and_space :: proc(t: ^testing.T) {
-	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 900, 700})
-	defer alicorn.destroy_runtime(&rt)
-	_ = alicorn.text_engine_load_font(&rt.text_engine, ALICORN_TEST_UI_FONT_DATA)
-	_ = alicorn.text_engine_load_font_role(&rt.text_engine, .Monospace, ALICORN_TEST_MONO_FONT_DATA)
-	app: App
-	handlers := [2]proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool{
-		proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool { return quick_open_handle_key(app, rt, key) },
-		symbol_picker_handle_key,
-	}
-	for handler in handlers {
-		for key in ([]alicorn.Application_Key{.Return, .Toggle}) {
-			// Any described button stands in for a picker's row.
-			app.quick_open.open = false
-			app.symbol_picker_open = false
-			app.recent_workspaces_open = true
-			dialog_test_build(&app, &rt)
-			testing.expect(t, dialog_test_focus(&rt, "recent-workspaces-done"), "a button should be focused")
-			app.quick_open.open = true
-			app.symbol_picker_open = true
-			testing.expect(t, handler(&app, &rt, key), "the picker should claim the key")
-			testing.expect(t, app.quick_open.open && app.symbol_picker_open, "the highlighted row must not run")
-			app.quick_open.open = false
-			app.symbol_picker_open = false
-			dialog_test_build(&app, &rt)
-			testing.expect(t, !app.recent_workspaces_open, "the focused button should have been pressed")
-		}
+test_quick_open_runs_the_focused_row_on_enter_and_space :: proc(t: ^testing.T) {
+	paths := [?]string{"README.md", "src/main.odin", "docs/guide.md"}
+	for key in ([]alicorn.Application_Key{.Return, .Toggle}) {
+		rt := alicorn.new_runtime(alicorn.Rect{0, 0, 1000, 700})
+		defer alicorn.destroy_runtime(&rt)
+		app: App
+		defer quick_open_results_cache_clear(&app)
+		app.backend.state.workspace_root = "/workspace"
+		app.quick_open.open = true
+		app.quick_open.ready = true
+		quick_open_test_replace_index(&app, paths[:])
+		if !quick_open_test_render(t, &app, &rt) { return }
+		rows: [dynamic]alicorn.Node_ID
+		defer delete(rows)
+		for id in rt.order { if rt.nodes[id].kind == .Button { append(&rows, id) } }
+		if !testing.expect(t, len(rows) == len(paths) && alicorn.focus(&rt, rows[2]), "the third row should be focusable") { return }
+		_, _ = dialog_test_press(&app, &rt, key)
+		alicorn.invalidate_root(&rt, "Quick Open key test")
+		if !quick_open_test_render(t, &app, &rt) { return }
+		testing.expect(t, !app.quick_open.open, "running a row should close Quick Open")
+		testing.expect(t, app.frame_deferred_action_pending && strings.has_suffix(app.frame_deferred_action.value, paths[2]),
+			"the focused row should open, not the highlighted one")
+		if app.frame_deferred_action_pending { deferred_action_destroy(&app.frame_deferred_action) }
 	}
 }
 

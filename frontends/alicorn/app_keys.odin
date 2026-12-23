@@ -12,13 +12,6 @@ activates_focused_control :: proc(rt: ^alicorn.Runtime, key: alicorn.Application
 	return found && (info.kind == .Button || (info.kind == .Checkbox && key == .Toggle))
 }
 
-// picker_activate_focused presses a picker's focused button. Declining the key
-// is not enough: the pickers' key scopes see Enter before the button does.
-picker_activate_focused :: proc(rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-	if !activates_focused_control(rt, key) { return false }
-	return alicorn.activate_focused(rt, .Space if key == .Toggle else .Enter)
-}
-
 // picker_focus_query returns focus to a picker's query field when an arrow moves
 // the highlight, so Enter never acts on a row left focused by an earlier Tab.
 picker_focus_query :: proc(rt: ^alicorn.Runtime, key: alicorn.Application_Key, query_node: alicorn.Node_ID) {
