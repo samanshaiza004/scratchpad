@@ -642,8 +642,13 @@ def run_cell(name, exe, workspace, out_root, options):
                 snapshot("settled")
             text = ("abcdefghijklmnopqrstuvwxyz0123456789" * ((options.chars // 36) + 1))[:options.chars]
             # Ensure the first keystroke lands in the editor, not a palette.
-            info = runner.type_verified(text, doc_name)
-            result["steps"].append({"step": "type", "doc": doc_name, **info})
+            # Snapshots along the way show whether growth levels off.
+            chunk = options.checkpoint or len(text)
+            for start in range(0, len(text), chunk):
+                info = runner.type_verified(text[start:start + chunk], doc_name)
+                result["steps"].append({"step": "type", "doc": doc_name, **info})
+                if start + chunk < len(text):
+                    snapshot(f"typed-{start + chunk}")
             time.sleep(0.8)
             snapshot("typed-end")
             idle("typed-idle")
@@ -728,6 +733,8 @@ def main():
     parser.add_argument("--out", default="out/memory-matrix")
     parser.add_argument("--cells", default="all", help="comma-separated cell names or 'all'")
     parser.add_argument("--chars", type=int, default=640)
+    parser.add_argument("--checkpoint", type=int, default=0,
+                        help="also snapshot after every N typed characters")
     parser.add_argument("--cycles", type=int, default=100)
     parser.add_argument("--pages", type=int, default=200)
     parser.add_argument("--idle", type=float, default=5.0)
