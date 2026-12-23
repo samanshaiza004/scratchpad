@@ -5,6 +5,9 @@ import alicorn "alicorn:runtime"
 // Application key routing: which surface a key belongs to.
 
 application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if !app.command_palette_open && !app.quick_open.open && !app.symbol_picker_open &&
 	   !app.settings_surface_open && !app.go_to_line_open && app.workspace_mutation_kind == .None {
 		workbench_group_activate_from_focus(app, rt)

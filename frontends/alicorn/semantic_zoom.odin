@@ -529,6 +529,9 @@ semantic_zoom_wheel_matches :: proc(mode: Semantic_Zoom_Wheel, modifiers: alicor
 }
 
 semantic_zoom_scroll_capture :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app == nil || target == 0 || target != app.editor_scroll_owner { return false }
 	if app.command_palette_open || app.quick_open.open || app.settings_surface_open || app.go_to_line_open || app.workspace_mutation_kind != .None || app.close_document_id != "" || app.shutdown_intent != .None { return false }
 	i := editor_view_find(app.editor_views[:], app.backend.state.active)

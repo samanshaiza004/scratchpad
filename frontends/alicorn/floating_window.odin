@@ -449,6 +449,9 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 }
 
 floating_window_initialize :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if window == nil || rt == nil { return }
 	window.runtime = rt
 	_ = alicorn.font_load_bytes(rt, .UI, SCRATCHPAD_UI_FONT_DATA)
@@ -536,6 +539,9 @@ floating_window_return_to_tabs :: proc(app: ^App) {
 // window's own root, as the primary window's description does.
 floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
 	rt := ui.runtime
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)
@@ -586,6 +592,9 @@ floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
 }
 
 floating_window_after_frame :: proc(state: rawptr, rt: ^alicorn.Runtime) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	window := cast(^Floating_Window_State)state
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
@@ -650,6 +659,9 @@ floating_window_toggle_topmost :: proc(window: ^Floating_Window_State) {
 }
 
 floating_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> alicorn.Window_Chrome_Appearance {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	window := cast(^Floating_Window_State)state
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return {} }
