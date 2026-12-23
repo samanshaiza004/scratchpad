@@ -468,7 +468,6 @@ command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command
 
 command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
 	if app == nil || rt == nil || !app.command_palette_open || !app.command_palette_component.initialized { return false }
-	if activates_focused_control(rt, key) { return false }
 	picker_focus_query(rt, key, app.command_palette_component.query_node)
 	results, filtered, items := command_palette_prepare_items(app, context.temp_allocator)
 	defer delete(results)

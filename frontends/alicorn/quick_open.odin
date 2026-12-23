@@ -210,7 +210,6 @@ quick_open_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Point
 
 quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
 	if app == nil || rt == nil || !app.quick_open.open { return false }
-	if activates_focused_control(rt, key) { return false }
 	picker_focus_query(rt, key, app.quick_open.query_node)
 	#partial switch key {
 	case .Escape:

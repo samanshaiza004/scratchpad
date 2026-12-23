@@ -14,13 +14,15 @@ dialog_test_build :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	_ = build_app(app, rt, 900, 700, 1)
 }
 
-// The same order as the native host: a key scope, then the application, then
-// the focused control.
+// The same order as the native host: the Runtime and the application, then the
+// focused control. Reports whether a control was pressed; the next build reads it.
 @(private="file")
-dialog_test_press :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> (claimed, activated: bool) {
-	claimed = alicorn.application_dispatch_key(rt, rawptr(app), application_key_dispatch, key)
-	if !claimed { activated = alicorn.application_route_focused_control_key(rt, key) }
-	return
+dialog_test_press :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> (pressed: bool) {
+	rt.activation_node = 0
+	if !alicorn.application_dispatch_key(rt, rawptr(app), application_key_dispatch, key) {
+		_ = alicorn.application_route_focused_control_key(rt, key)
+	}
+	return rt.activation_node != 0
 }
 
 @(private="file")
@@ -42,8 +44,7 @@ test_dialog_buttons_keep_enter_and_space :: proc(t: ^testing.T) {
 		app.recent_workspaces_open = true
 		dialog_test_build(&app, &rt)
 		testing.expect(t, dialog_test_focus(&rt, "recent-workspaces-done"), "Done should be focusable")
-		claimed, activated := dialog_test_press(&app, &rt, key)
-		testing.expect(t, !claimed && activated, "Enter and Space should activate Done")
+		testing.expect(t, dialog_test_press(&app, &rt, key), "Enter and Space should activate Done")
 		dialog_test_build(&app, &rt)
 		testing.expect(t, !app.recent_workspaces_open, "Done should close recent workspaces")
 	}
@@ -53,8 +54,7 @@ test_dialog_buttons_keep_enter_and_space :: proc(t: ^testing.T) {
 	app.save_as_confirmation_path = strings.clone("existing.txt")
 	dialog_test_build(&app, &rt)
 	testing.expect(t, dialog_test_focus(&rt, "save-as-confirmation-cancel"), "Cancel should be focusable")
-	claimed, activated := dialog_test_press(&app, &rt, .Return)
-	testing.expect(t, !claimed && activated, "Enter should activate the focused Cancel button")
+	testing.expect(t, dialog_test_press(&app, &rt, .Return), "Enter should activate the focused Cancel button")
 	dialog_test_build(&app, &rt)
 	testing.expect(t, !app.save_as_confirmation_open, "Cancel should close the replace confirmation")
 
@@ -63,21 +63,20 @@ test_dialog_buttons_keep_enter_and_space :: proc(t: ^testing.T) {
 	dialog_test_build(&app, &rt)
 	cancel := settings_test_find_node(&rt, "workspace-trash-cancel", "")
 	testing.expect(t, cancel != 0 && alicorn.focused_node(&rt) == cancel, "Trash should open with Cancel focused")
-	claimed, activated = dialog_test_press(&app, &rt, .Toggle)
-	testing.expect(t, !claimed && activated, "Space should activate the focused Cancel button")
+	testing.expect(t, dialog_test_press(&app, &rt, .Toggle), "Space should activate the focused Cancel button")
 	dialog_test_build(&app, &rt)
 	testing.expect(t, app.workspace_mutation_kind == .None, "Cancel should close the Trash dialog")
 
 	app.close_document_id = "unsaved"
 	dialog_test_build(&app, &rt)
 	testing.expect(t, dialog_test_focus(&rt, "dirty-close-cancel"), "Cancel should be focusable")
-	testing.expect(t, !application_key(&app, &rt, .Toggle), "Space should reach the unsaved-changes buttons")
+	testing.expect(t, dialog_test_press(&app, &rt, .Toggle), "Space should reach the unsaved-changes buttons")
 	app.close_document_id = ""
 
 	app.shutdown_intent = .Quit_Application
 	dialog_test_build(&app, &rt)
 	testing.expect(t, dialog_test_focus(&rt, "shutdown-cancel"), "Cancel should be focusable")
-	testing.expect(t, !application_key(&app, &rt, .Toggle), "Space should reach the quit dialog buttons")
+	testing.expect(t, dialog_test_press(&app, &rt, .Toggle), "Space should reach the quit dialog buttons")
 }
 
 // Every picker must press a button the user has tabbed to, not its highlighted row.
@@ -100,7 +99,7 @@ test_quick_open_runs_the_focused_row_on_enter_and_space :: proc(t: ^testing.T) {
 		defer delete(rows)
 		for id in rt.order { if rt.nodes[id].kind == .Button { append(&rows, id) } }
 		if !testing.expect(t, len(rows) == len(paths) && alicorn.focus(&rt, rows[2]), "the third row should be focusable") { return }
-		_, _ = dialog_test_press(&app, &rt, key)
+		_ = dialog_test_press(&app, &rt, key)
 		alicorn.invalidate_root(&rt, "Quick Open key test")
 		if !quick_open_test_render(t, &app, &rt) { return }
 		testing.expect(t, !app.quick_open.open, "running a row should close Quick Open")
@@ -165,8 +164,7 @@ test_cancelling_an_overwrite_with_enter_leaves_the_file_unchanged :: proc(t: ^te
 		cancel := settings_test_find_node(&rt, "save-as-confirmation-cancel", "")
 		testing.expect(t, cancel != 0 && alicorn.focused_node(&rt) == cancel, "the replace confirmation should open with Cancel focused")
 		testing.expect(t, dialog_test_focus(&rt, button), "the confirmation button should be focusable")
-		_, activated := dialog_test_press(&app, &rt, .Return)
-		testing.expect(t, activated, "Enter should activate the focused button")
+		testing.expect(t, dialog_test_press(&app, &rt, .Return), "Enter should activate the focused button")
 		dialog_test_build(&app, &rt)
 		content, read_error := os.read_entire_file(destination, context.temp_allocator)
 		testing.expect(t, read_error == nil && string(content) == expected[index], fmt.tprintf("%s left %q", button, string(content)))
@@ -184,10 +182,9 @@ test_rename_dialog_buttons_keep_enter_and_space :: proc(t: ^testing.T) {
 		app.workspace_mutation_source = strings.clone("notes.md")
 		dialog_test_build(&app, &rt)
 		testing.expect(t, dialog_test_focus(&rt, "workspace-mutation-confirm"), "Rename should be focusable")
-		testing.expect(t, !application_key(&app, &rt, key), "Enter and Space should reach the Rename button")
+		testing.expect(t, dialog_test_press(&app, &rt, key), "Enter and Space should reach the Rename button")
 		testing.expect(t, dialog_test_focus(&rt, "workspace-mutation-cancel"), "Cancel should be focusable")
-		claimed, activated := dialog_test_press(&app, &rt, key)
-		testing.expect(t, !claimed && activated, "Enter and Space should activate Cancel")
+		testing.expect(t, dialog_test_press(&app, &rt, key), "Enter and Space should activate Cancel")
 		dialog_test_build(&app, &rt)
 		testing.expect(t, app.workspace_mutation_kind == .None, "Cancel should close the Rename dialog")
 	}
@@ -211,7 +208,7 @@ test_palette_runs_the_focused_command_on_enter :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, row != 0 && alicorn.focus(&rt, row), "a command below the highlighted one should be focusable")
 	// Through the host's order: the palette's key scope receives Enter first.
-	_, _ = dialog_test_press(&app, &rt, .Return)
+	_ = dialog_test_press(&app, &rt, .Return)
 	dialog_test_build(&app, &rt)
 	testing.expect(t, !app.command_palette_open, "running the focused command should close the palette")
 	testing.expect(t, app.command_palette_recent_count == 1 && app.command_palette_recent[0] == action_id_for(ACTION_VIEW_THEME_COOL_LIGHT),
