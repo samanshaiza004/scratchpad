@@ -25,6 +25,9 @@ editor_text_input :: proc(
 	owner: alicorn.Node_ID,
 	event: alicorn.Hosted_Text_Input_Event,
 ) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app == nil { return }
 	if app.command_palette_open && owner != app.command_palette_component.query_node {
 		if event.kind == .Commit {

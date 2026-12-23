@@ -199,6 +199,9 @@ application_selection_diagnostic_revision_advance :: proc(app: ^App) {
 
 application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 	rt := cast(^alicorn.Runtime)ctx
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if !app.backend.started { return }
 	app.smoke_wake_observed = true
 	if candidate, found := scratchpad_theme_compiler_take(&app.theme_compiler); found {
@@ -348,6 +351,9 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 }
 
 application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app != nil { scene_fixture_scheduled_wake(app, rt) }
 	if class != .Frequent { return }
 	if app == nil || !app.backend.started { return }

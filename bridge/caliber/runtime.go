@@ -296,6 +296,7 @@ func (r *Runtime) Start(input []byte) []byte {
 	}
 	r.caliber = caliber
 	r.app = app
+	memProfAttach(r)
 	r.watcher = watcher
 	r.recoveryProfileLock = recoveryProfileLock
 	r.recoveryDir = recoveryDir
@@ -402,6 +403,7 @@ func (r *Runtime) Stop(input []byte) []byte {
 		_ = r.watcher.Close()
 		r.watcher = nil
 	}
+	memProfDetach(r)
 	r.caliber.close()
 	r.caliber = nil
 	r.app = nil
@@ -559,7 +561,15 @@ func (r *Runtime) Pump() []byte {
 		}
 	}
 	recentWorkspacesBefore := r.app.RecentWorkspaces()
+	profOn := memProfActive()
+	var commandBefore memStatsValues
+	if profOn {
+		commandBefore = readMemStats()
+	}
 	response = r.applyCommand(request)
+	if profOn {
+		memProfRecordCommand(request.Command, commandBefore, readMemStats(), "")
+	}
 	if request.Command == "clear_recent_workspaces" || !sameWorkspacePathLists(recentWorkspacesBefore, r.app.RecentWorkspaces()) {
 		if err := r.persistRecentWorkspaces(request.Command == "clear_recent_workspaces"); err != nil {
 			r.asyncError = joinStartupNotice(r.asyncError, fmt.Sprintf("Could not save recent workspace history: %v.", err))

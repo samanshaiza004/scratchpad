@@ -5,8 +5,11 @@ import "core:os"
 import "core:strings"
 
 main :: proc() {
+	mem_track_install()
+	context.allocator = mem_track_startup_allocator(context.allocator)
 	context.assertion_failure_proc = scratchpad_consumer_diagnostics_begin()
 	defer scratchpad_consumer_diagnostics_end()
+	defer mem_track_finish()
 	app: App
 	app.tree_directories = make([dynamic]Tree_Directory, 0, allocator=context.allocator)
 	app.retired_brand_marks = make([dynamic]Scratchpad_Image_Retirement, 0, allocator=context.allocator)

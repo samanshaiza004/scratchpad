@@ -765,7 +765,10 @@ func (d *Document) InvalidateDerived() {
 	}
 	if d.hasDisplayCode && d.DisplayCode.Revision != d.Revision() {
 		edits, ok := d.Editor.EditsSince(d.DisplayCode.Revision)
-		if !ok {
+		if !ok || len(d.DisplayCode.Highlights) > maxDisplayCodeRebaseHighlights {
+			// Rebasing clones every span, which is O(document) per edit. Above
+			// this cap, wait for the next derived projection instead of
+			// allocating a new document-sized highlight slice on each key.
 			d.DisplayCode = CodeProjection{}
 			d.hasDisplayCode = false
 		} else {
@@ -776,6 +779,8 @@ func (d *Document) InvalidateDerived() {
 	d.Injected = nil
 	d.Projections.Valid = false
 }
+
+const maxDisplayCodeRebaseHighlights = 64 * 1024
 
 func rebaseDisplayCode(code CodeProjection, edits []editor.SourceEdit, revision uint64) CodeProjection {
 	highlights := code.Highlights
@@ -796,7 +801,21 @@ func rebaseDisplayCode(code CodeProjection, edits []editor.SourceEdit, revision 
 		}
 		highlights = next
 	}
-	return NewCodeProjection(revision, code.Language, highlights, nil, nil)
+	// Spans remain sorted after a monotonic shift/filter; build the projection
+	// directly instead of sorting and copying the slice a second time.
+	maxEnds := make([]int, len(highlights))
+	for i, span := range highlights {
+		maxEnds[i] = span.EndByte
+		if i > 0 && maxEnds[i-1] > maxEnds[i] {
+			maxEnds[i] = maxEnds[i-1]
+		}
+	}
+	return CodeProjection{
+		Revision:   revision,
+		Language:   code.Language,
+		Highlights: highlights,
+		maxEnds:    maxEnds,
+	}
 }
 
 // DerivedCurrent reports whether disposable projections match current text.
@@ -819,7 +838,10 @@ func (d *Document) SetDerived(injected []InjectedRegion, projections Projections
 	d.Injected = injected
 	d.Projections = projections
 	if projections.Code.Language != "" {
-		d.DisplayCode = NewCodeProjection(projections.Code.Revision, projections.Code.Language, projections.Code.Highlights, nil, nil)
+		// Published projection slices are immutable; sharing them avoids a
+		// second full-document highlight copy until the next edit needs a
+		// rebased display projection.
+		d.DisplayCode = projections.Code
 		d.hasDisplayCode = true
 	} else {
 		d.DisplayCode = CodeProjection{}

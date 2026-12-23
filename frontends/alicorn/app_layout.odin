@@ -20,7 +20,12 @@ SCRATCHPAD_CONTENT_TITLEBAR_DRAG_WIDTH :: f32(48)
 // all call it inside the host-owned root. Post-layout work registers with
 // gui.after_frame, so it runs after this same description pass on every host.
 scratchpad_render :: proc(app: ^App, ctx: ^gui.UI) {
+	// The host owns the thread temporary arena; applications must not reset it
+	// because unrelated temporaries may live across a description pass (#313).
 	rt := ctx.runtime
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if !scratchpad_build_prepare(app, rt) { return }
 	app.after_frame_previous_ui_description_runtime = scratchpad_frame_adopt(app, rt)
 	scratchpad_workbench_describe(app, ctx)
@@ -28,6 +33,9 @@ scratchpad_render :: proc(app: ^App, ctx: ^gui.UI) {
 }
 
 scratchpad_after_frame :: proc(state: rawptr, rt: ^alicorn.Runtime) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	app := cast(^App)state
 	if app == nil || rt == nil { return }
 	scratchpad_frame_after(app, rt)
@@ -346,6 +354,9 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 // opened on the root, so this pass opens no style scope of its own.
 scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	rt := ctx.runtime
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app.backend.started && !app.workbench_model_ready { return }
 	ui := ctx
 

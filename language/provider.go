@@ -33,18 +33,20 @@ func (r Registry) SupportsCommentToggle(id ID) bool {
 	return ok && provider.SupportsCommentToggle && provider.LineComment != ""
 }
 
+var defaultRegistry = NewRegistry(
+	Provider{ID: Markdown},
+	Provider{ID: PlainText},
+	Provider{ID: Go, LineComment: "//", SupportsCommentToggle: true},
+	Provider{ID: Rust, LineComment: "//"},
+	Provider{ID: JavaScript, LineComment: "//", SupportsCommentToggle: true},
+	Provider{ID: TypeScript, LineComment: "//", SupportsCommentToggle: true},
+	Provider{ID: TSX, LineComment: "//", SupportsCommentToggle: true},
+	Provider{ID: Python, LineComment: "#"},
+	Provider{ID: Shell, LineComment: "#"},
+	Provider{ID: JSON},
+	Provider{ID: YAML},
+)
+
 func DefaultRegistry() Registry {
-	return NewRegistry(
-		Provider{ID: Markdown},
-		Provider{ID: PlainText},
-		Provider{ID: Go, LineComment: "//", SupportsCommentToggle: true},
-		Provider{ID: Rust, LineComment: "//"},
-		Provider{ID: JavaScript, LineComment: "//", SupportsCommentToggle: true},
-		Provider{ID: TypeScript, LineComment: "//", SupportsCommentToggle: true},
-		Provider{ID: TSX, LineComment: "//", SupportsCommentToggle: true},
-		Provider{ID: Python, LineComment: "#"},
-		Provider{ID: Shell, LineComment: "#"},
-		Provider{ID: JSON},
-		Provider{ID: YAML},
-	)
+	return defaultRegistry
 }

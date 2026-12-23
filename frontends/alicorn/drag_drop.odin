@@ -23,6 +23,9 @@ document_tab_semantic_id :: proc(document_id: string) -> alicorn.Semantic_ID {
 }
 
 application_drag :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Drag_Event) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app == nil || rt == nil { return }
 	switch event.kind {
 	case .Started:

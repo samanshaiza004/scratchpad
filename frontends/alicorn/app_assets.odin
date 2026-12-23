@@ -18,8 +18,12 @@ Scratchpad_Image_Retirement :: struct {
 // Load Scratchpad's bundled faces through Alicorn's public app boundary. The
 // native host owns optional system fallback discovery after this callback.
 scratchpad_application_initialize :: proc(app: ^App, rt: ^alicorn.Runtime) {
+    previous_temp := context.temp_allocator
+    context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+    defer context.temp_allocator = previous_temp
     if app == nil || rt == nil { return }
     if app.primary_runtime == nil { app.primary_runtime = rt }
+    mem_track_bind_runtime(rt)
     _ = alicorn.font_load_bytes(rt, .UI, SCRATCHPAD_UI_FONT_DATA)
     _ = alicorn.font_load_italic_bytes(rt, .UI, SCRATCHPAD_UI_ITALIC_FONT_DATA)
     _ = alicorn.font_load_bytes(rt, .Monospace, SCRATCHPAD_MONO_FONT_DATA)

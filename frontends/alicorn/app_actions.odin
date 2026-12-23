@@ -5,6 +5,9 @@ import alicorn "alicorn:runtime"
 import bridge "./bridge"
 
 application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if manual_folding_action(app, rt, string_for_action_id(command)) { return }
 	if command == action_id_for(ACTION_PIN_SELECTION) { pinned_command(app, rt, "add"); return }
 	if command == action_id_for(ACTION_PINNED_FOCUS) { pinned_focus_request(app, rt); return }

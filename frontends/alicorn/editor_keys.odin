@@ -13,6 +13,9 @@ editor_text_key :: proc(
 	owner: alicorn.Node_ID,
 	event: alicorn.Application_Text_Key_Event,
 ) -> bool {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app != nil && app.command_palette_open && owner != app.command_palette_component.query_node {
 		// The command palette takes ownership immediately, even before its field
 		// has been described and focused. Never let a key edit the underlying file.

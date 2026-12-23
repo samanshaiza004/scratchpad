@@ -176,6 +176,9 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtim
 }
 
 application_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app.editor_font_picker_open {
 		_ = scratchpad_editor_font_picker_pointer(app, rt, event, target)
 		return

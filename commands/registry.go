@@ -102,7 +102,16 @@ func (r Registry) Match(key string, ctx CommandContext) (ID, bool) {
 	return "", false
 }
 
+// defaultRegistry is immutable after construction and safe for concurrent
+// reads. Building it once avoids reallocating its descriptor slices, maps, and
+// closures on every state publication (issue #292).
+var defaultRegistry = buildDefaultRegistry()
+
 func DefaultRegistry() Registry {
+	return defaultRegistry
+}
+
+func buildDefaultRegistry() Registry {
 	markdown := func(ctx CommandContext) bool {
 		return ctx.ActiveDocument && ctx.Markdown && ctx.EditorFocused && !ctx.InFence
 	}

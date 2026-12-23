@@ -90,6 +90,10 @@ settings_style_work_sample :: proc(t: ^testing.T, scale: f32, change: Settings_S
 	owner := settings_test_find_node(&rt, "settings-category-0", "")
 	if !testing.expect(t, owner != 0 && alicorn.focus(&rt, owner)) { return }
 	alicorn.focus_indicator_set(&rt, true)
+	// Alicorn focuses the modal's first control when the overlay opens, so
+	// focusing it again is a no-op; request the description that shows the
+	// keyboard focus indicator as the host does after a focus change.
+	alicorn.invalidate_root(&rt, "settings style study focus indicator")
 	if !testing.expect(t, settings_style_study_build(&app, &rt, style)) { return }
 	settings_style_study_flush(&rt)
 	label_found := false
@@ -187,6 +191,9 @@ settings_style_compare_fresh :: proc(
 	owner := settings_test_find_node(&fresh, "settings-category-0", "")
 	if !testing.expect(t, owner != 0 && alicorn.focus(&fresh, owner)) { return }
 	alicorn.focus_indicator_set(&fresh, true)
+	// The modal already focused its first control; request the description
+	// that shows the keyboard focus indicator.
+	alicorn.invalidate_root(&fresh, "settings style study focus indicator")
 	if !testing.expect(t, settings_style_study_build(&app, &fresh, style)) { return }
 
 	a, a_ok := alicorn.paint_display_list(retained)

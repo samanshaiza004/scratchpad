@@ -40,6 +40,9 @@ shutdown_begin :: proc(app: ^App, rt: ^alicorn.Runtime, intent: Shutdown_Intent)
 }
 
 application_close_requested :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.Hosted_Close_Result {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if app == nil || !app.backend.started { return .Allow }
 	if app.shutdown_intent != .None { return .Defer }
 	if !shutdown_has_uncommitted_work(app) { return .Allow }
@@ -173,6 +176,9 @@ build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 }
 
 application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^alicorn.File_Dialog_Result) {
+	previous_temp := context.temp_allocator
+	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
+	defer context.temp_allocator = previous_temp
 	if result == nil { return }
 	if result.status == .Error {
 		was_theme_import := app.dialog_action == ACTION_THEME_IMPORT
