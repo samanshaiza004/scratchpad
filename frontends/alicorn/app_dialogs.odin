@@ -171,6 +171,8 @@ build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			if gui.button(ui, "Cancel", key="shutdown-cancel", width=90, height=34, variant=.Quiet) {
 				shutdown_cancel(app, rt)
 			}
+			// Without Save All, the first button would be one that loses work.
+			if app.shutdown_edit_failed && shutdown_dirty_document_count(app) == 0 { _ = gui.initial_focus(ui) }
 		}
 	}
 }

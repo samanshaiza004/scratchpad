@@ -273,6 +273,7 @@ scratchpad_editor_font_picker_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, e
 
 scratchpad_editor_font_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || !app.editor_font_picker_open { return false }
+	picker_focus_query(rt, key, app.editor_font_picker_query_node)
 	#partial switch key {
 	case .Escape:
 		scratchpad_editor_font_picker_close(app, rt)

@@ -438,6 +438,8 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 				if gui.button(ui, "Cancel", key="save-as-confirmation-cancel", width=90, height=34, variant=.Quiet) {
 					save_as_cancel_overwrite(app, rt)
 				}
+				// Replacing destroys the file's contents, so Cancel takes focus.
+				_ = gui.initial_focus(ui)
 			}
 		}
 	} else if app.workspace_mutation_kind != .None {

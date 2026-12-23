@@ -468,6 +468,8 @@ command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command
 
 command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
 	if app == nil || rt == nil || !app.command_palette_open || !app.command_palette_component.initialized { return false }
+	if picker_activate_focused(rt, key) { return true }
+	picker_focus_query(rt, key, app.command_palette_component.query_node)
 	results, filtered, items := command_palette_prepare_items(app, context.temp_allocator)
 	defer delete(results)
 	defer delete(filtered)
@@ -513,6 +515,16 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	defer delete(results)
 	defer delete(filtered)
 	defer delete(items)
+	// Keys are read before the rows are described: a focused row that Enter
+	// presses here reports its activation later in this same description.
+	for app.command_palette_panel_node != 0 {
+		scoped_event, found := gui.interaction_event_next(ui, app.command_palette_panel_node)
+		if !found { break }
+		if scoped_event.kind == .Key {
+			_ = command_palette_handle_key(app, rt, scoped_event.key, from_build=true)
+		}
+	}
+	if !app.command_palette_open { return }
 	event := alikit.build(
 		ui,
 		&app.command_palette_component,
@@ -555,13 +567,6 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			modal=true,
 			on_text_change=command_palette_scope_text_change,
 		})
-		for {
-			scoped_event, found := gui.interaction_event_next(ui, app.command_palette_panel_node)
-			if !found { break }
-			if scoped_event.kind == .Key {
-				_ = command_palette_handle_key(app, rt, scoped_event.key, from_build=true)
-			}
-		}
 	}
 	if event.kind == .Activated {
 		if result, found := command_palette_find_result(filtered[:], event.item_id); found {

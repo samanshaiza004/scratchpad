@@ -224,6 +224,8 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 
 symbol_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || !app.symbol_picker_open { return false }
+	if picker_activate_focused(rt, key) { return true }
+	picker_focus_query(rt, key, app.symbol_picker_query_node)
 	filtered := symbol_picker_filter_indices(app, context.temp_allocator)
 	defer delete(filtered)
 	#partial switch key {
