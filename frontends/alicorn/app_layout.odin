@@ -550,6 +550,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 	editor_reveal_after_frame(app, rt)
 	pinned_after_frame(app,rt)
+	editor_focus_cue_after_frame(app, rt)
 	if app.smoke && app.backend.started && app.backend.state.revision > 0 { app.smoke_rendered = true }
 	session_ui_after_frame(app, rt)
 	scratchpad_application_assets_build_completed(app)

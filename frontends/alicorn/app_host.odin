@@ -7,6 +7,11 @@ package main
 import alicorn "alicorn:runtime"
 import webgpu "alicorn:ui/webgpu"
 
+// The update policies for the main window. Tests open the application with the
+// same values.
+SCRATCHPAD_INTERACTION_UPDATE_POLICY :: alicorn.Interaction_Update_Policy.Explicit
+SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Explicit
+
 // Scratchpad wakes often from its worker lanes and invalidates only what each
 // wake changed, so both update policies are explicit.
 run_scratchpad_application :: proc(app: ^App) {
@@ -49,8 +54,8 @@ run_scratchpad_application :: proc(app: ^App) {
 		on_menu_command=application_menu_command,
 		on_close_requested=application_close_requested,
 		on_dialog=application_dialog,
-		interaction_update_policy=.Explicit,
-		wake_update_policy=.Explicit,
+		interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY,
+		wake_update_policy=SCRATCHPAD_WAKE_UPDATE_POLICY,
 		menus=menus, menu_presentation=menu_presentation,
 		window_decorations=window_decorations,
 		window_chrome_height=window_chrome_height,

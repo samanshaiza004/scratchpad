@@ -607,6 +607,10 @@ test_read_only_editor_emits_only_realized_monospace_rows :: proc(t: ^testing.T) 
 	view_index := editor_view_find(app.editor_views[:], active.id)
 	view_saved := view_index >= 0 && app.editor_views[view_index].scroll_y == 1_000 && app.editor_views[view_index].scroll_x == 300
 	testing.expect(t, view_saved, "ordinary description rebuilds must preserve live vertical and horizontal offsets")
+	// The scroll moved the caret off screen, which the status bar shows in one
+	// more description. A host runs it before it presents the drag below.
+	if rt.invalidated { _ = build_app(rawptr(&app), &rt, 1100, 720, 1) }
+	testing.expect(t, !rt.invalidated, "the workbench should have settled before the drag")
 
 	workspace_split_id := alicorn.Node_ID(0)
 	for node_id in rt.order {

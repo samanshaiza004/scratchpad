@@ -135,6 +135,8 @@ App :: struct {
 	editor_restore_y:       f32,
 	editor_presented_document_id: string,
 	editor_input_anchor_node: alicorn.Node_ID,
+	// Whether the status bar shows "Editor focused", as decided after layout.
+	editor_focus_cue: bool,
 	editor_input_anchor_byte: int,
 	editor_input_anchor_affinity: alicorn.Text_Affinity,
 	editor_window_error:    string,

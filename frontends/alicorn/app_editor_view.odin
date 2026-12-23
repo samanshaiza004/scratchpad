@@ -1087,6 +1087,8 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 
 // The caret and active line identify the editing destination. If the caret
 // has scrolled away, the status strip supplies a small persistent focus cue.
+// Ask only after layout: caret geometry comes from the last layout, so while
+// describing, a row that is new has none and a scroll has not yet moved any.
 editor_focus_needs_status_cue :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app==nil || rt==nil || app.editor_scroll_owner==0 || alicorn.focused_node(rt)!=app.editor_scroll_owner { return false }
 	if app.editor_input_anchor_node==0 { return true }
@@ -1096,6 +1098,17 @@ editor_focus_needs_status_cue :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	viewport := alicorn.scroll_region_state(rt,app.editor_scroll_owner).viewport_bounds
 	return caret.rect.x+caret.rect.w<=viewport.x || caret.rect.x>=viewport.x+viewport.w ||
 		caret.rect.y+caret.rect.h<=viewport.y || caret.rect.y>=viewport.y+viewport.h
+}
+
+// Describes again only when the answer changes. A description that is already
+// pending will lay out again, so this waits for it instead of judging a layout
+// that is about to be replaced.
+editor_focus_cue_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if app == nil || rt == nil || rt.invalidated { return }
+	cue := editor_focus_needs_status_cue(app, rt)
+	if cue == app.editor_focus_cue { return }
+	app.editor_focus_cue = cue
+	alicorn.invalidate_root(rt, "Scratchpad editor focus cue changed")
 }
 
 build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
@@ -1143,7 +1156,7 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	case .Auto: wrap_label = "Auto"
 	}
 	wrap := fmt.tprintf("Wrap: %s", wrap_label)
-	focused := editor_focus_needs_status_cue(app, rt)
+	focused := app.editor_focus_cue
 	muted := gui.style_color(ui, .Muted_Text)
 	text_style := alicorn.Text_Style{font_size=13, overflow=.Ellipsis}
 	text_slot := gui.layout_style(.Row, compress_weight=1)

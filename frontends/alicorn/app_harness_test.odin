@@ -44,6 +44,8 @@ app_harness_open :: proc(
 	files: []App_Harness_File,
 	interaction_update_policy: alicorn.Interaction_Update_Policy,
 	wake_update_policy: alicorn.Wake_Update_Policy,
+	// Fail any turn that leaves the screen different from a fresh description.
+	check_stale := false,
 ) -> bool {
 	h.t = t
 	current_harness = h
@@ -108,7 +110,8 @@ app_harness_open :: proc(
 		on_command=application_menu_command,
 		bindings=alicorn.Binding_Table{bindings=h.bindings[:]},
 		interaction_update_policy=interaction_update_policy,
-		wake_update_policy=wake_update_policy)
+		wake_update_policy=wake_update_policy,
+		check_stale=check_stale)
 	return app_harness_expect_ok(h, "open Scratchpad", status) && app_harness_settle(h, "startup")
 }
 
