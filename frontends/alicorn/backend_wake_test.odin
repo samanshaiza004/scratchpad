@@ -30,14 +30,16 @@ test_background_reads_do_not_wake_the_application :: proc(t: ^testing.T) {
 	   !app_harness_open_file(&h, "notes.md") { return }
 	backend := &h.app.backend
 
-	// The first command after the parser finishes also publishes that it has.
-	if !backend_wake_read_page(&h) || !app_harness_settle(&h, "first page") { return }
-	wakes := h.wakes
+	announced, revision := sync.atomic_load(&backend.waiter.notifications), backend.state_revision
 	for _ in 0..<20 {
 		if !backend_wake_read_page(&h) || !app_harness_settle(&h, "a page", quiet=5*time.Millisecond) { return }
 	}
 	if !app_harness_settle(&h, "every page") { return }
-	testing.expect_value(t, h.wakes-wakes, 0)
+	// The parser can finish meanwhile, which is a state change of its own. Wakes
+	// that workers send for their results are not counted here.
+	announced = sync.atomic_load(&backend.waiter.notifications)-announced
+	changes := backend.state_revision-revision
+	testing.expectf(t, announced <= changes, "20 reads announced %d state changes, but there were %d", announced, changes)
 
 	// A state change that only the wake can announce must still arrive.
 	document, _ := find_document(&backend.state, backend.state.active)
