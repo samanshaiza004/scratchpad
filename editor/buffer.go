@@ -158,20 +158,27 @@ func (s BufferSnapshot) Materialize() []byte {
 	return out
 }
 
+// originalPieceBytes bounds the pieces a loaded file starts with. Finding a line
+// reads one piece, so a file kept as a single piece would be read from its start
+// for every page and every edit.
+const originalPieceBytes = 64 * 1024
+
 func NewBuffer(source []byte) Buffer {
 	b := Buffer{
 		original: append([]byte(nil), source...),
 		byteLen:  len(source),
 		seed:     0x9e3779b97f4a7c15,
 	}
-	if len(source) > 0 {
-		b.root = b.newNode(piece{
+	for start := 0; start < len(source); start += originalPieceBytes {
+		length := min(originalPieceBytes, len(source)-start)
+		b.root = merge(b.root, b.newNode(piece{
 			source:   originalSource,
-			length:   len(source),
-			newlines: bytes.Count(source, []byte{'\n'}),
-		})
-		b.newlines = b.root.newlines
+			start:    start,
+			length:   length,
+			newlines: bytes.Count(source[start:start+length], []byte{'\n'}),
+		}))
 	}
+	b.newlines = nodeNewlines(b.root)
 	return b
 }
 
@@ -210,13 +217,7 @@ func (b *Buffer) LineAt(offset int) (int, bool) {
 			if node.piece.newlines == 0 {
 				return line, true
 			}
-			data := b.pieceBytes(node.piece)
-			for _, c := range data[:offset] {
-				if c == '\n' {
-					line++
-				}
-			}
-			return line, true
+			return line + bytes.Count(b.pieceBytes(node.piece)[:offset], []byte{'\n'}), true
 		}
 		offset -= node.piece.length
 		line += node.piece.newlines
@@ -831,15 +832,12 @@ func (b *Buffer) newlineOffset(want int) int {
 		}
 		want -= leftNewlines
 		if want < node.piece.newlines {
-			seen := 0
-			for i, c := range b.pieceBytes(node.piece) {
-				if c == '\n' {
-					if seen == want {
-						return base + leftBytes + i
-					}
-					seen++
-				}
+			data := b.pieceBytes(node.piece)
+			at := bytes.IndexByte(data, '\n')
+			for ; want > 0; want-- {
+				at += 1 + bytes.IndexByte(data[at+1:], '\n')
 			}
+			return base + leftBytes + at
 		}
 		want -= node.piece.newlines
 		base += leftBytes + node.piece.length

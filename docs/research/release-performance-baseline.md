@@ -60,8 +60,8 @@ that each one finishes before the next.
 
 CPU per key covers all of the process's threads. In the 1.4 MB file it is five
 times that of a small file, while the character still shows within 10 ms: the
-extra time is spent after the frame or beside it. What it is spent on was not
-measured here.
+extra time is spent after the frame or beside it. See
+[CPU per key](#where-the-cpu-per-key-goes).
 
 ## Wheel scrolling
 
@@ -73,7 +73,8 @@ presents of frames that handled a wheel event; at 164 Hz a refresh is 6.1 ms.
 | 1.4 MB Go file | 600 | 6.1 | 6.3 | 11.8 | 18.1 |
 | 8 MB log | 530 | 17.8 | 20.4 | 25.1 | 26.4 |
 
-The log was the same in nine runs, about 56 FPS. The cause is not known yet.
+The log was the same in nine runs, about 56 FPS. See
+[why the log scrolled slowly](#why-the-log-scrolled-slowly).
 
 ## Idle and repeated opening
 
@@ -125,6 +126,64 @@ when it runs.
 | `test_optimistic_replacements_converge_and_stale_chain_recovers`, repeated | 3 of 72 failed | 0 of 160 failed |
 
 The last one is issue #85, which had the same cause.
+
+`test_closing_right_after_typing_never_loses_text` closes the window at 40
+different moments after a key. It always stopped to ask, and the saved file always
+held every key. It passed without a further change.
+
+## Why the log scrolled slowly
+
+Moving three lines cost work in proportion to the document. The time was not in
+Scratchpad's frame, the renderer or the GPU: the log's frames took less CPU than
+the Go file's. It was in the host's accessibility sync after each frame. Every
+scrolled frame changes the accessible scroll position, and the sync then copied
+all of the document's accessible text twice and compared it.
+
+A headless probe scrolled 60 steps of three lines in a release-optimized build:
+
+| Document | Frame P50 | Sync P50 before | Sync P50 after |
+| --- | ---: | ---: | ---: |
+| 10,000 lines of 95 bytes | 0.7 ms | 1.5 ms | 0.10 ms |
+| 20,000 lines of 95 bytes | 0.6 ms | 2.8 ms | 0.11 ms |
+| 40,000 lines of 95 bytes | 0.6 ms | 5.7 ms | 0.14 ms |
+| 84,000 lines of 95 bytes (8 MB) | 0.7 ms | 12.5 ms | 0.20 ms |
+| 160,000 lines of 95 bytes | 0.7 ms | 24.9 ms | 0.34 ms |
+| 20,000 lines of 40 bytes | 0.9 ms | 1.2 ms | 0.14 ms |
+| 20,000 lines of 250 bytes | 0.5 ms | 7.5 ms | 0.14 ms |
+| 8,000 lines of 1,000 bytes (8 MB) | 0.3 ms | 12.5 ms | 0.14 ms |
+| 13,000 lines of Go, highlighted | 1.2 ms | 1.9 ms | 0.19 ms |
+
+Bytes decide the cost, not lines or highlighting. Shaping and layout stay the
+same at every size. Alicorn `b9651fea` fixes the sync. The probe has no platform
+adapter, so it does not include what Windows does with the update.
+
+A second cost grew with the square of the size. Finding a line read the file
+from its start, because an unedited file was one piece of the buffer. A page
+near the end of 8 MB took 3.5 ms and now takes 0.01 ms. Waiting for an opened
+file's accessible text went from 1.1 s to 0.01 s at 84,000 lines, and from 4.4 s
+to 0.46 s at 160,000.
+
+The table under [Wheel scrolling](#wheel-scrolling) is from before these
+changes. The window itself has not been measured again yet.
+
+## Where the CPU per key goes
+
+A headless probe typed 60 keys, 60 ms apart, and read CPU time per thread and a
+Go profile. Its totals are close to the ones measured in the window.
+
+| Document | Syntax analysis | Accessible text | Everything else |
+| --- | ---: | ---: | ---: |
+| 300-line Go file | 18 ms | under 1 ms | about 18 ms |
+| 1.4 MB Go file | 73 ms | 56 ms | about 5 ms |
+| 8 MB log | none | 75 ms | about 5 ms |
+
+- **Syntax analysis.** Parsing is already incremental and is under 3% of it. The
+  rest walks the whole new tree again for highlights, symbols and syntax ranges.
+- **Accessible text.** Each accepted edit reads the whole document again and
+  finds every grapheme boundary in it. For 8 MB that takes 291 ms, of which
+  269 ms is the boundaries. A newer key cancels the older pass.
+
+Neither delays the character. Nothing was changed here yet.
 
 ## Not covered
 

@@ -69,6 +69,11 @@ as separate entries.
   editor-bearing group, and pane placement is not yet persisted.
 
 ### Fixed
+- Scrolling a large file no longer slows down with its size. While an
+  accessibility client was active, each scrolled frame copied the whole
+  document's text.
+- Reading a page near the end of a large file, and preparing an 8 MB file for
+  assistive technology, no longer reads the file from its start each time.
 - Typing, pasting and saving no longer fail when parsing, Git or another file
   changes something in the background at the same moment. Save could be refused,
   leaving the last typed text out of the file, and typed text could be set aside

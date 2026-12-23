@@ -131,3 +131,37 @@ test_save_never_leaves_out_held_text :: proc(t: ^testing.T) {
 	if !app_harness_settle(&h, "second save") { return }
 	_ = save_integrity_expect(&h, "after the lines load", "held.go", fmt.tprintf("abc%s", source))
 }
+
+// Closing the window right after a key must always stop to ask, however far the
+// workers got: the key may be waiting, just accepted, or not yet in the state.
+@(test)
+test_closing_right_after_typing_never_loses_text :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	source := save_integrity_source(1)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !app_harness_open(&h, t, {{"typed.go", source}, {"other.go", save_integrity_source(2)}}, SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) { return }
+	if !app_harness_open_file(&h, "other.go") || !app_harness_open_file(&h, "typed.go") { return }
+	view := save_integrity_view(&h)
+	view.caret_byte, view.selection_anchor = 0, 0
+
+	typed := strings.builder_make(context.temp_allocator)
+	for round in 0..<40 {
+		character := fmt.tprintf("%c", 'a'+round%26)
+		save_integrity_type(&h, character)
+		strings.write_string(&typed, character)
+		if round%4 == 3 && !save_integrity_advance_application(&h) { return }
+		time.sleep(time.Duration(round%10)*300*time.Microsecond)
+		if round%3 == 1 && !app_harness_deliver_wakes(&h) { return }
+		result := application_close_requested(h.app, h.ui.runtime)
+		if !testing.expectf(t, result == .Defer, "round %d: closing after a key should ask about the unsaved text", round) { return }
+		if !app_harness_settle(&h, "close after a key") { return }
+		if !testing.expectf(t, h.app.shutdown_intent == .Quit_Application, "round %d: Scratchpad quit with unsaved text", round) { return }
+		shutdown_save_all(h.app, h.ui.runtime)
+		if !testing.expectf(t, h.app.shutdown_intent == .None, "round %d: saving everything should finish closing: %s", round, h.app.error_message) { return }
+		expected := fmt.tprintf("%s%s", strings.to_string(typed), source)
+		written, _ := os.read_entire_file(fmt.tprintf("%s/typed.go", h.workspace), context.temp_allocator)
+		if !testing.expectf(t, string(written) == expected, "round %d: the file has %d bytes and should have %d", round, len(written), len(expected)) { return }
+	}
+}
