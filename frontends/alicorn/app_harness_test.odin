@@ -162,6 +162,20 @@ app_harness_backend_commands :: proc(h: ^App_Harness) -> u64 {
 	return h.app.backend.request_id
 }
 
+// Expects an application that has settled to do nothing at all.
+app_harness_expect_idle :: proc(h: ^App_Harness, what: string, period := 400*time.Millisecond) {
+	wakes, descriptions, commands := h.wakes, h.descriptions, app_harness_backend_commands(h)
+	started := time.tick_now()
+	for time.tick_since(started) < period {
+		delivered, ok := app_harness_deliver_wake(h)
+		if !ok { return }
+		if !delivered { time.sleep(time.Millisecond) }
+	}
+	wakes, descriptions, commands = h.wakes-wakes, h.descriptions-descriptions, app_harness_backend_commands(h)-commands
+	testing.expectf(h.t, wakes == 0 && descriptions == 0 && commands == 0,
+		"%s: %d wakes, %d descriptions and %d backend commands in %v without any input", what, wakes, descriptions, commands, period)
+}
+
 @(private="file")
 app_harness_deliver_wake :: proc(h: ^App_Harness) -> (delivered, ok: bool) {
 	if sync.atomic_exchange(&h.pending_wakes, 0) == 0 { return false, true }

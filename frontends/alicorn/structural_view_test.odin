@@ -125,3 +125,30 @@ test_structural_view_pages_and_failures_are_read_once :: proc(t: ^testing.T) {
 	if !app_harness_describe(&h) || !app_harness_settle(&h, "after a failed read") { return }
 	structural_expect_loaded(&h, "after a failed read", total)
 }
+
+// When every wake is described, a description that sends a command each time
+// would wake the application, which would describe again, without end. Wakes are
+// automatic here whatever the host uses, because that is the stricter case.
+@(test)
+test_opening_a_structural_view_returns_to_idle :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	for fixture in structural_cases {
+		h: App_Harness
+		defer app_harness_close(&h)
+		files := [?]App_Harness_File{{"notes.md", STRUCTURAL_NOTES}}
+		if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, .Invalidate_Root) ||
+		   !app_harness_open_file(&h, "notes.md") { return }
+		opened := fmt.tprintf("%s in an unedited document", fixture.name)
+		if app_harness_key(&h, fixture.key) && app_harness_settle(&h, opened) {
+			structural_expect_loaded(&h, opened, fixture.total)
+			app_harness_expect_idle(&h, opened)
+		}
+
+		edited := fmt.tprintf("%s in an edited document", fixture.name)
+		if structural_insert(&h, fixture.addition) && app_harness_settle(&h, edited) {
+			structural_expect_loaded(&h, edited, fixture.total+1)
+			app_harness_expect_idle(&h, edited)
+		}
+	}
+}

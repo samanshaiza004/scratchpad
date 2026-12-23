@@ -58,11 +58,19 @@ procedures.
   is saved, then memory is released (`application_stop`, `stop_backend`).
 
 They are passed to `webgpu.run`, the only renderer Scratchpad has (see
-[WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)). Both
-`interaction_update_policy=.Explicit` and `wake_update_policy=.Explicit` are
-set, so a frame is described only when the application or Alicorn has a reason.
+[WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)).
 
-Checked by the clean and recovery runs of `alicorn.ps1 smoke`.
+The main window sets `interaction_update_policy=.Correct_After_Interaction`, so
+Alicorn describes it again after every interaction it consumed. It keeps
+`wake_update_policy=.Explicit`: call `alicorn.invalidate_root` for anything a
+worker result, dialog, timer, drag or scroll changes.
+
+Describing has to be safe to repeat. A description that starts backend work must
+remember that it did, whatever the answer. See `projection_sidebar_prepare`.
+
+Checked by the clean and recovery runs of `alicorn.ps1 smoke`, and by
+[`structural_view_test.odin`](../../../frontends/alicorn/structural_view_test.odin)
+(opening a view returns to idle).
 
 ## 2. Composing the workbench
 

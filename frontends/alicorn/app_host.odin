@@ -12,7 +12,9 @@ import webgpu "alicorn:ui/webgpu"
 SCRATCHPAD_INTERACTION_UPDATE_POLICY :: alicorn.Interaction_Update_Policy.Correct_After_Interaction
 SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Explicit
 
-// Worker wakes stay explicit to isolate interaction updates in typing benchmarks.
+// A consumed interaction is described again automatically. Wakes stay explicit:
+// Alicorn presents a frame for every description, even one that changed nothing,
+// and describing after each wake more than doubled typing latency.
 run_scratchpad_application :: proc(app: ^App) {
 	window_decorations := alicorn.Window_Decoration_Mode.System
 	window_chrome_height: f32

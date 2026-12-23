@@ -9,6 +9,9 @@ as separate entries.
 ## [Unreleased]
 
 ### Changed
+- The main window is described again after every interaction it handles, so a
+  change no longer depends on each callback asking for an update. Results from
+  background work still ask for one.
 - Scratchpad draws only with WebGPU. The SDL_GPU renderer, `--renderer` and
   `SCRATCHPAD_RENDERER` are gone; SDL3 still opens windows and handles input.
   `--backend=d3d12` or `--backend=vulkan` picks the graphics API on Windows. See
