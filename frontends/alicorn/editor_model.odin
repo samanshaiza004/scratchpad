@@ -603,23 +603,30 @@ editor_display_to_source :: proc(line: ^Editor_Display_Line, display_byte: int) 
 	return next_source
 }
 
+// Display boundaries never decrease, so a position is found by binary search.
+// A line is searched once for each colored span, which makes a full scan
+// quadratic in a long line. Returns the first boundary at or after source_byte.
+editor_display_boundary_lower_bound :: proc(line: ^Editor_Display_Line, source_byte: u64) -> int {
+	low, high := 0, len(line.display_bytes)
+	for low < high {
+		middle := (low+high)/2
+		if line.display_bytes[middle] < source_byte { low = middle+1 } else { high = middle }
+	}
+	return low
+}
+
 // editor_source_to_display returns the first visible display boundary for a
 // source position. If the source boundary is omitted (e.g. inside a BOM), it
 // chooses the nearest visible boundary, preferring the leading side on ties.
 editor_source_to_display :: proc(line: ^Editor_Display_Line, source_byte: u64) -> int {
 	if line == nil || len(line.display_bytes) == 0 { return 0 }
-	best_index := 0
-	first_boundary := line.display_bytes[0]
-	best_distance := first_boundary-source_byte if first_boundary >= source_byte else source_byte-first_boundary
-	for boundary, index in line.display_bytes {
-		if boundary == source_byte { return index }
-		distance := boundary-source_byte if boundary >= source_byte else source_byte-boundary
-		if distance < best_distance {
-			best_distance = distance
-			best_index = index
-		}
+	index := editor_display_boundary_lower_bound(line, source_byte)
+	if index == 0 { return 0 }
+	if index < len(line.display_bytes) {
+		boundary := line.display_bytes[index]
+		if boundary == source_byte || boundary-source_byte < source_byte-line.display_bytes[index-1] { return index }
 	}
-	return best_index
+	return editor_display_boundary_lower_bound(line, line.display_bytes[index-1])
 }
 
 // editor_normalize_source_position maps an arbitrary byte coordinate onto a
@@ -634,22 +641,10 @@ editor_normalize_source_position :: proc(line: ^Editor_Display_Line, source_byte
 // boundary used to spell tabs and malformed bytes visibly.
 editor_source_range_to_display :: proc(line: ^Editor_Display_Line, start_byte, end_byte: u64) -> (start, end: int, ok: bool) {
 	if line == nil || end_byte <= start_byte || len(line.display_bytes) < 2 { return }
-	first := len(line.display)
-	last := 0
-	for index in 0..<len(line.display_bytes)-1 {
-		left := line.display_bytes[index]
-		right := line.display_bytes[index+1]
-		covered := false
-		if left == right {
-			covered = left >= start_byte && left < end_byte
-		} else {
-			covered = min(left, right) < end_byte && max(left, right) > start_byte
-		}
-		if covered {
-			first = min(first, index)
-			last = max(last, index+1)
-		}
-	}
+	first := editor_display_boundary_lower_bound(line, start_byte)
+	// The byte before the first later boundary also covers part of the range.
+	if first == len(line.display_bytes) || line.display_bytes[first] > start_byte { first = max(first-1, 0) }
+	last := min(editor_display_boundary_lower_bound(line, end_byte), len(line.display))
 	if first >= last { return }
 	return first, last, true
 }
