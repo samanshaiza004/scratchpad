@@ -72,6 +72,8 @@ as separate entries.
   per edit in a 1.4 MB file.
 - Updated the Alicorn pin so typing in one long line no longer keeps a shaped
   copy of the line for every key.
+- Updated the Alicorn pin so redrawing highlighted text no longer leaves a little
+  memory behind each time.
 - Page Up, Page Down and held arrow keys keep every press in a large file. Presses
   that came before the next lines had loaded used to scroll without moving the
   caret or extending the selection.
