@@ -395,8 +395,13 @@ while reopening.
 - **Allocation churn.** A syntax pass still allocates tens of MiB of Go memory:
   it rebuilds every highlight, fold, symbol and selection range of the document
   for each edit. This costs CPU and does not accumulate.
-- **Long lines are slow.** In the 2,560-character run the time per key rose from
-  33 ms to about 500 ms as the line grew (debug build), which also let more
-  syntax passes run per key.
+- **Long lines: fixed after this run.** In the 2,560-character run the time per
+  key rose from 33 ms to about 500 ms as the line grew (debug build). Shaping,
+  caret lookup and the source-to-display mapping were quadratic in the line's
+  length; they are now linear (Alicorn `594f9c1`, Scratchpad `7f3d1f8`). Median
+  time per key, one run each: 29 ms before and after in the first 160
+  characters, 118 ms before and 49 ms after at 960 to 1,120, and 212 ms before
+  and 56 ms after at 1,440 to 1,600. Private memory was 534 MiB at 1,600 and 519
+  idle.
 - Not measured: idle beyond 30 s, sessions of hours, other document sizes,
   release builds, other platforms.
