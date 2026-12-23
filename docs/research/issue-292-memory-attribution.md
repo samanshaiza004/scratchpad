@@ -213,3 +213,87 @@ green, the Caliber bridge package green, bridge tests `13/13`, and frontend
 behavior tests `283/283` successful (with the existing memory-tracking leak
 warnings only). Only `out/` artifacts and this research note were produced; no
 Alicorn or Caliber dependency source was modified.
+
+## Post-#313 integration addendum (Alicorn `9636cbd`, app workaround removed)
+
+Integration branch `codex/integrate-313-arena` (based on Scratchpad `main`
+`914b1ac`) pinned Alicorn to `9636cbd` (the merge of the #313 owned
+accessibility sync arena and host temp-allocator audit) and removed the
+application-side `free_all(context.temp_allocator)` workaround from
+`frontends/alicorn/app_layout.odin`. The instrumentation and the registry /
+projection fixes from `research/issue-292-memory` were retained. Measurements
+below used the same driver, diagnostics, debug build and RTX 2080 SUPER
+(D3D12), with `SCRATCHPAD_MEM_PROF` plus the opt-in frontend tracking cells.
+The #313 build's startup private baseline is lower (~372 MiB vs ~433 MiB), so
+compare slopes from opened/settled, as before.
+
+| Experiment | Verified workload | Go live start→end→idle | Go cumulative delta | Committed private start→end→idle | Change vs pre-fix / vs workaround |
+| --- | --- | --- | --- | --- | --- |
+| Type into empty document | 640/640 chars, 0 retries | 1.8→2.0→1.9 MiB | +110.6 MiB | 376.6→446.1→446.1 MiB (+69.5) | Pre-fix +85.9; workaround +16.6. Worse than expected; only ~19 MiB better than pre-fix |
+| Type into 1.4 MiB document | 640/640 chars, 0 retries | 18.9→30.6→19.2 MiB | +5,233.7 MiB | 491.6→917.2→919.8 MiB (+425.6) | Pre-fix +503.7; workaround +287.6. Worse than workaround by 138 MiB |
+| Redraw 1.4 MiB (200 PageDown) | hash/length unchanged | 18.9→19.0→18.9 MiB | +16.4 MiB | 490.9→599.0→581.3 MiB (+108.1 end; +90.4 idle) | Pre-fix +207.3; workaround −11.3. Not flat |
+| Open+close 1.4 MiB ×100 | hashes/length verified; 0 docs after close | idle 1.7 MiB flat; checkpoints 3.1–16.6 MiB | ~620 MiB/cycle | 444.8 warm→1430.3 end→1440.2 idle (+985.5; ~9.9 MiB/cycle) | Pre-fix +1010 (~9.8/cycle); workaround +400 (~4.0/cycle). Back to pre-fix slope |
+
+Idle behavior: Go live returned to its baseline after GC (1.9 MiB empty,
+19.2 MiB large, 18.9 MiB redraw, 1.7 MiB open/close); the redraw cell released
+~18 MiB of committed private memory by idle, while the others stayed flat or
+slightly higher. Odin tracking cells (`type-empty-odintrack`,
+`type-large-odintrack`, `redraw-large-odintrack`,
+`open-close-large-odintrack`) showed bounded tracked live heaps of 18.2, 32.9,
+30.8 and 10.7 MiB respectively, and runtime scratch peak stayed ≤ 2.3 MiB.
+Alicorn's `persistent_requested_bytes_live` plateaued during the workload and
+idle samples (144.5 MB empty, 132.1 MB large, 21.7 MB redraw, 27.7 MB
+open-close; still drifting from the 18.2/32.9/30.8/10.7 MiB tracking oracle as
+noted above), so alicorn persistent bytes stayed bounded; the growth is in the
+thread temporary arena.
+
+### Attribution of the remaining growth (hold)
+
+Temporarily binding Scratchpad's own callbacks (`scratchpad_render`,
+`scratchpad_render_overlays`, `scratchpad_after_frame`, `editor_text_input`,
+`application_wake`, `application_key`, `editor_text_key`,
+`application_scheduled_wake`) to `alicorn.runtime_scratch_allocator(rt)` did
+not change the matrix (type-empty stayed at +69.5 MiB; runtime scratch calls
+rose by only ~91 total), so Scratchpad's application temporaries are not the
+source. A temporary `free_all(context.temp_allocator)` at any periodic point in
+the per-keystroke cycle (start or end of `scratchpad_render`, end of
+`host/sdl3` `sdl3_webgpu_application_handle_event`, end of
+`sdl3_webgpu_application_key_down`) dropped type-empty to +14–18 MiB and
+redraw to ~+9 MiB, confirming the remaining growth is the thread
+`context.temp_allocator` arena.
+
+The remaining allocator is Alicorn runtime trace-reason formatting:
+`record_trace(rt, ..., fmt.tprintf(...))` in `runtime/layout.odin`,
+`runtime/layout_grid.odin` and `runtime/layout_measure.odin` (plus
+`trace_layout_reason_format` in `runtime/runtime_state.odin` and
+`menu_shortcut_label` in `runtime/menus.odin`) formats reasons on
+`context.temp_allocator`, then `record_trace` copies the string into
+`rt.persistent_allocator` and the temporary is never reclaimed. The #313
+validation note recorded this as an out-of-scope residual (~86 B/revision in
+the minimal probe); in Scratchpad's larger workbench it is ~50–55 MiB over 640
+keystrokes (~86 KiB/frame) and ~100 MiB over 200 scroll frames. Passing
+`runtime_scratch_allocator` to the WebGPU presenter's `Compositor_Prepare` was
+also tested and did not change the numbers, ruling out the compositor default
+scratch.
+
+Because removing the application workaround regresses the committed-memory
+matrix against the founder's expectations, the integration branch is **held,
+not merged to `main`**. The #313 accessibility-sync fix itself holds (the
+tracking oracle and scratch peak are bounded and the host snapshot no longer
+accumulates), but a follow-up Alicorn fix is needed for runtime trace formatting
+before Scratchpad can drop the thread-arena workaround: format trace reasons
+with `rt.scratch_allocator` (which is reset at the frame boundary) or directly
+into the owned persistent string, rather than `context.temp_allocator`.
+
+### Validation on the held branch
+
+`go run ./cmd/alicorn-dev test` (Alicorn `9636cbd`) passed all root Go
+packages, the Caliber bridge, bridge tests `13/13` and frontend tests
+`283/283`; `settings_navigation_style_test.odin` was updated because Alicorn's
+modal-focus change (`8dcb332`, included in `9636cbd`) now focuses the first
+modal control when the overlay opens, making the test's second `focus` call a
+no-op; the test now requests the focus-indicator description explicitly.
+`smoke --backend=d3d12` passed clean and recovery; the `--renderer` flag and
+SDL_GPU renderer no longer exist on `main` `914b1ac` (removed by `6348a50`), so
+WebGPU D3D12 is the only smoke target. `go run ./cmd/alicorn-dev build`
+reported only the pre-existing stack-reference/stack-size warnings.
