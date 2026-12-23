@@ -76,10 +76,7 @@ editor_font_picker_roving_view :: proc(data: ^Editor_Font_Roving_Context) -> ali
 scratchpad_editor_font_picker_open :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil || app.editor_font_picker_open { return }
 	scratchpad_editor_font_catalog_ensure(app)
-	app.editor_font_picker_previous_focus = alicorn.focused_node(rt)
 	app.editor_font_picker_open = true
-	app.editor_font_picker_focus_pending = true
-	app.editor_font_picker_restore_pending = false
 	app.editor_font_picker_overlay_node = 0
 	app.editor_font_picker_query_node = 0
 	app.editor_font_picker_results_owner = 0
@@ -88,31 +85,13 @@ scratchpad_editor_font_picker_open :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	alicorn.invalidate_root(rt, "Scratchpad editor font picker opened")
 }
 
-scratchpad_editor_font_picker_close :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
+scratchpad_editor_font_picker_close :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil { return }
 	app.editor_font_picker_open = false
-	app.editor_font_picker_focus_pending = false
-	app.editor_font_picker_restore_pending = restore_focus
 	app.editor_font_picker_query_node = 0
 	app.editor_font_picker_results_owner = 0
 	scratchpad_text_set(&app.editor_font_picker_query, "")
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad editor font picker closed") }
-}
-
-scratchpad_editor_font_picker_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil { return }
-	if app.editor_font_picker_open && app.editor_font_picker_focus_pending && app.editor_font_picker_query_node != 0 {
-		if alicorn.focus(rt, app.editor_font_picker_query_node) {
-			app.editor_font_picker_focus_pending = false
-			if text, found := alicorn.text_field_value(rt, app.editor_font_picker_query_node); found {
-				_ = alicorn.set_text_selection(rt, app.editor_font_picker_query_node, 0, len(text))
-			}
-		}
-	}
-	if !app.editor_font_picker_restore_pending ||
-	   !focus_return(rt, app.editor_font_picker_overlay_node, app.editor_font_picker_previous_focus) { return }
-	app.editor_font_picker_restore_pending = false
-	app.editor_font_picker_previous_focus = 0
 }
 
 scratchpad_editor_font_picker_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change, invalidate := true) {
@@ -134,13 +113,13 @@ scratchpad_editor_font_picker_choose :: proc(app: ^App, rt: ^alicorn.Runtime, ca
 	if app == nil || rt == nil || catalog_index < 0 || catalog_index >= len(app.editor_font_catalog) { return false }
 	family := app.editor_font_catalog[catalog_index]
 	if family.unsupported_reason != "" { return false }
-	scratchpad_editor_font_picker_close(app, rt, true)
+	scratchpad_editor_font_picker_close(app, rt)
 	return scratchpad_editor_font_request(app, rt, family.family, scratchpad_editor_font_size(app))
 }
 
 scratchpad_editor_font_picker_choose_default :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app == nil || rt == nil { return false }
-	scratchpad_editor_font_picker_close(app, rt, true)
+	scratchpad_editor_font_picker_close(app, rt)
 	return scratchpad_editor_font_request(app, rt, "", scratchpad_editor_font_size(app))
 }
 
@@ -239,6 +218,7 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn
 		) {
 			gui.text(ui, "Choose editor font", style=gui.layout_style(.Row, height=28), text_style=alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
 			app.editor_font_picker_query_node = scratchpad_text_field(ui, rt, "Filter fonts", &app.editor_font_picker_query, gui.key_string("scratchpad-editor-font-picker-query"), gui.layout_style(.Row, height=44), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			_ = gui.initial_focus(ui, app.editor_font_picker_query_node)
 			monospaced_count := 0
 			for catalog_index in results {
 				if app.editor_font_catalog[catalog_index].monospaced { monospaced_count += 1 }
@@ -285,7 +265,7 @@ scratchpad_editor_font_picker_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, e
 		panel, found := alicorn.node_info(rt, panel_id)
 		found = found && panel_key_found
 		inside := found && event.x >= panel.bounds.x && event.x < panel.bounds.x+panel.bounds.w && event.y >= panel.bounds.y && event.y < panel.bounds.y+panel.bounds.h
-		if !inside { scratchpad_editor_font_picker_close(app, rt, true) }
+		if !inside { scratchpad_editor_font_picker_close(app, rt) }
 		return true
 	}
 	return true
@@ -295,7 +275,7 @@ scratchpad_editor_font_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime
 	if app == nil || rt == nil || !app.editor_font_picker_open { return false }
 	#partial switch key {
 	case .Escape:
-		scratchpad_editor_font_picker_close(app, rt, true)
+		scratchpad_editor_font_picker_close(app, rt)
 		return true
 	case .Return:
 		return scratchpad_editor_font_picker_execute_selected(app, rt)

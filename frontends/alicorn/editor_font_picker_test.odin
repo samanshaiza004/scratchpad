@@ -166,7 +166,6 @@ editor_font_picker_dual_modal_test_build :: proc(t: ^testing.T, app: ^App, rt: ^
 	if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, &ui, rt) }
 	alicorn.style_environment_pop(&ui, scope)
 	alicorn.end_frame(&ui)
-	scratchpad_editor_font_picker_restore_focus_after_frame(app, rt)
 	return true
 }
 
