@@ -1,0 +1,104 @@
+# Release-build performance baseline
+
+Measured 2026-12-23. How quickly a key shows, how smoothly large files scroll,
+and what the window costs at rest, in the optimized build people would run.
+
+## Summary
+
+| Target | Result | Met |
+| --- | --- | --- |
+| Ordinary typing under 8 ms | 95% of keys within 4.0 ms | yes |
+| Typing in a 1.4 MB file under 16 ms | 7.0 ms | yes |
+| 1,600-character line under 16 ms | 3.9 ms | yes |
+| 10,000-character line under 33 ms | 18.9 ms | yes |
+| Large files scroll at 60 FPS | 1.4 MB Go file about 164 FPS; 8 MB log about 56 FPS | **not the log** |
+| Opening and closing files keeps memory bounded | 465 MiB at cycle 10, 469 MiB at cycle 100 | yes |
+| Idle under 0.1% CPU | at most 0.08% of one core | yes |
+
+Where a target has several workloads, the slowest is shown. Every typing result
+is the 95th percentile.
+
+Shaping only the changed part of a line is not needed to meet these targets.
+
+## What was measured
+
+- Scratchpad `5240cf2`, Alicorn `43993fa`, `alicorn-dev build --release`, no
+  profiler attached. The timing records come from `--timings`, which stores
+  counters while running and prints them at exit.
+- Windows 10, Ryzen 5 7600X, RTX 2080 SUPER, D3D12, 164 Hz display. One machine.
+- `tools/measure_latency.py`: three runs per workload, each with 80 keys, 60 ms
+  apart, in a fresh process with an empty profile. Each run saves the file and
+  checks that every character arrived in the right place.
+
+Latency runs from just before the driver posts a key to the return of the first
+present after it. That frame shows the character; syntax colors come later. The
+display adds its own delay, which this does not see. Keys are posted to the
+window, so keyboard hardware and driver time is not included either.
+
+Fast typing by a script is a different question. Keys here are far enough apart
+that each one finishes before the next.
+
+## Typing
+
+| Workload | P50 ms | P95 ms | P99 ms | max ms | CPU per key ms | private MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 200-line Go file | 3.2 | 4.0 | 4.3 | 4.7 | 27 | 392 |
+| 1.4 MB Go file, top | 5.0 | 6.7 | 9.2 | 9.8 | 133 | 509 |
+| 1.4 MB Go file, page 40 | 5.0 | 7.0 | 7.6 | 7.8 | 135 | 521 |
+| 8 MB log | 4.2 | 5.0 | 5.5 | 5.8 | 70 | 435 |
+| 1,600-character code line, start | 2.6 | 3.4 | 3.6 | 3.7 | 14 | 388 |
+| 1,600-character code line, middle | 3.1 | 3.9 | 5.0 | 5.1 | 14 | 389 |
+| 1,600-character code line, end | 2.6 | 3.5 | 3.6 | 3.8 | 13 | 386 |
+| 1,600-character mixed-direction line, end | 2.3 | 3.2 | 3.2 | 4.1 | 6 | 380 |
+| 10,000-character code line, start | 11.7 | 15.0 | 16.9 | 16.9 | 55 | 401 |
+| 10,000-character code line, middle | 14.6 | 18.9 | 20.1 | 20.3 | 64 | 402 |
+| 10,000-character code line, end | 13.2 | 15.8 | 18.1 | 21.9 | 64 | 400 |
+| 10,000-character unbroken word, end | 11.8 | 13.4 | 15.1 | 17.4 | 21 | 397 |
+| 10,000-character minified JSON, end | 11.4 | 12.3 | 12.7 | 16.3 | 19 | 394 |
+| 300 KB minified JSON on one line, start | 17.6 | 19.0 | 19.6 | 20.3 | 39 | 402 |
+| 300 KB minified JavaScript on one line, start | 17.9 | 19.6 | 22.0 | 23.2 | 41 | 405 |
+
+CPU per key covers all of the process's threads. In the 1.4 MB file it is five
+times that of a small file, while the character still shows within 10 ms: the
+extra time is spent after the frame or beside it. What it is spent on was not
+measured here.
+
+## Wheel scrolling
+
+The driver sends a notch every 4 ms for three seconds. Times are between
+presents of frames that handled a wheel event; at 164 Hz a refresh is 6.1 ms.
+
+| Workload | frames | P50 ms | P95 ms | P99 ms | max ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1.4 MB Go file | 600 | 6.1 | 6.3 | 11.8 | 18.1 |
+| 8 MB log | 530 | 17.8 | 20.4 | 25.1 | 26.4 |
+
+The log was the same in nine runs, about 56 FPS. The cause is not known yet.
+
+## Idle and repeated opening
+
+| Idle, 20 s | CPU, % of one core | private MiB |
+| --- | ---: | ---: |
+| 200-line Go file | 0.00 | 388 |
+| 1.4 MB Go file | 0.00 and 0.08 | 475 |
+
+`tools/memory_matrix.py --cells open-close-large --cycles 100` on the same build:
+private memory was 403 MiB after cycle 1, 465 after 10, 471 after 50, 469 after
+100 and 473 once idle. The live Go heap returned to 1.7 MiB.
+
+## Runs that were thrown out
+
+- Another program was compiling during part of the second full set. Keys took up
+  to 305 ms in those workloads, and one saved file did not match what was typed.
+  The driver did not keep that file, so whether the save was only slow is not
+  known. All those workloads were repeated on a quiet machine, and every file
+  matched. The driver now repeats a run when other programs use more than one
+  core, waits up to five seconds for a save, and keeps a file that does not match.
+- In the first set, before the pin moved to `5240cf2`, one key at the end of the
+  1,600-character line took 143 ms and the next 35 ms. Six later runs did not
+  repeat it.
+
+## Not covered
+
+Other GPUs, displays, and macOS or Linux; the delay of the display itself;
+sessions of several hours; and changes on `main` after `5240cf2`.

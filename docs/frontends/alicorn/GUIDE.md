@@ -310,6 +310,9 @@ To investigate a running application:
   `--capture-after=N` and `--capture-dir=PATH` control it.
 - `python tools/measure_frontend.py` measures launch, typing, paging, memory and
   idle use of a build from outside the process (Windows).
+- `python tools/measure_latency.py` measures the time from a key to the frame
+  that shows it, wheel scrolling and idle CPU of a release build (Windows). See
+  the [baseline](../../research/release-performance-baseline.md).
 - `SCRATCHPAD_EDITOR_ROW_TRACE_PATH` records which editor rows changed and why
   ([`editor_row_trace.odin`](../../../frontends/alicorn/editor_row_trace.odin)).
 
