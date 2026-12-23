@@ -94,6 +94,16 @@ test_symbol_picker_tabs_straight_to_its_rows :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, named, 3)
 
+	// Enter and Space activate the focused row, not the highlighted one.
+	for key, offset in ([]alicorn.Application_Key{.Return, .Toggle}) {
+		build(&app, &rt)
+		_ = alicorn.focus(&rt, app.symbol_picker_query_node)
+		for _ in 0..<3-offset { _ = alicorn.application_dispatch_tab_focus(&rt, false) }
+		testing.expect(t, dialog_test_press(&app, &rt, key), "the focused row should take the key")
+		build(&app, &rt)
+		testing.expect_value(t, app.symbol_picker_selected_index, 2-offset)
+	}
+
 	// With no match there is nothing to tab to but the query field.
 	scratchpad_text_set(&app.symbol_picker_query, "zzz")
 	build(&app, &rt)

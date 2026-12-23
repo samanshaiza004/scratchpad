@@ -16,7 +16,6 @@ dialog_test_build :: proc(app: ^App, rt: ^alicorn.Runtime) {
 
 // The same order as the native host: the Runtime and the application, then the
 // focused control. Reports whether a control was pressed; the next build reads it.
-@(private="file")
 dialog_test_press :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> (pressed: bool) {
 	rt.activation_node = 0
 	if !alicorn.application_dispatch_key(rt, rawptr(app), application_key_dispatch, key) {
