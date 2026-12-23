@@ -643,6 +643,7 @@ floating_window_document_heading :: proc(app: ^App, document: bridge.State_Docum
 
 floating_window_save :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
 	if app == nil || !app.backend.started || !document_is_open(&app.backend.state, document_id) { return }
+	if !editor_held_text_settle_before_save(app, rt, document_id) { return }
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Save_Document, value=document_id) { set_error(app, "Could not queue the floating document save.") }
 		return

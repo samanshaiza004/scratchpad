@@ -69,6 +69,12 @@ as separate entries.
   editor-bearing group, and pane placement is not yet persisted.
 
 ### Fixed
+- Typing, pasting and saving no longer fail when parsing, Git or another file
+  changes something in the background at the same moment. Save could be refused,
+  leaving the last typed text out of the file, and typed text could be set aside
+  instead of entering the document.
+- Save no longer writes a document without text that is on screen but still
+  waiting to enter it. It adds the text first, or says that it did not save.
 - Typing in a very long line is much faster: at 1,500 characters a key took about
   210 ms in a debug build and now takes 56 ms. Finding the caret and placing
   syntax colours compared each character with the others.

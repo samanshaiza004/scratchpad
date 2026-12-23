@@ -179,6 +179,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 			&app.backend,
 			"paste_document",
 			document_id=document_id,
+			source_instance=document.instance_id,
 			editor_revision=document_revision,
 			start_byte=start_byte,
 			end_byte=end_byte,

@@ -2348,3 +2348,85 @@ func stringFromInts(values []int) string {
 	}
 	return string(bytes)
 }
+
+// Background work advances the application revision between two keys. That must
+// not reject text typed into a document that has not changed.
+func TestEditsAndSavesSurviveUnrelatedApplicationChanges(t *testing.T) {
+	root := t.TempDir()
+	path, other := filepath.Join(root, "typed.txt"), filepath.Join(root, "other.txt")
+	writeFile(t, path, "one")
+	writeFile(t, other, "two")
+	runtime := newStartedRuntime(t, root)
+	defer stopRuntime(t, runtime)
+
+	requestID := uint64(500)
+	send := func(request CommandRequest) Response {
+		t.Helper()
+		requestID++
+		request.Version, request.RequestID = ProtocolVersion, requestID
+		dispatchForTest(t, runtime, mustJSON(t, request))
+		return decodeResponse(t, runtime.Pump())
+	}
+	if opened := send(CommandRequest{Command: "open_path", Path: path}); !opened.OK {
+		t.Fatalf("open response = %+v", opened)
+	}
+	before := latestStateForTest(t, runtime)
+	document := before.Documents[0]
+	edit := func(command string, revision, instance uint64, text byte) CommandRequest {
+		return CommandRequest{
+			BasedOnRevision: before.ApplicationRev, Command: command, DocumentID: document.ID,
+			SourceInstance: instance, EditorRevision: revision, Replacement: []int{int(text)},
+			HasSelectionState: true, AfterAnchorByte: 1, AfterCursorByte: 1,
+		}
+	}
+	source := func() string {
+		return string(runtime.app.Documents[application.DocumentID(document.ID)].Editor.Buffer.Text())
+	}
+
+	if opened := send(CommandRequest{Command: "open_path", Path: other}); !opened.OK {
+		t.Fatalf("open response = %+v", opened)
+	}
+	if now := latestStateForTest(t, runtime); now.ApplicationRev == before.ApplicationRev {
+		t.Fatal("opening another file should advance the application revision")
+	}
+	typed := send(edit("replace_document", document.EditorRevision, document.InstanceID, 'a'))
+	if !typed.OK || source() != "aone" {
+		t.Fatalf("typed text was rejected: %+v, source %q", typed, source())
+	}
+	pasted := send(edit("paste_document", typed.Edit.EditorRevision, document.InstanceID, 'b'))
+	if !pasted.OK || source() != "baone" {
+		t.Fatalf("pasted text was rejected: %+v, source %q", pasted, source())
+	}
+	if saved := send(CommandRequest{BasedOnRevision: before.ApplicationRev, Command: "save_document", DocumentID: document.ID}); !saved.OK {
+		t.Fatalf("save was rejected: %+v", saved)
+	}
+	if written, err := os.ReadFile(path); err != nil || string(written) != "baone" {
+		t.Fatalf("saved file = %q, %v", written, err)
+	}
+
+	// The document itself still guards the edit.
+	for name, request := range map[string]CommandRequest{
+		"older text":        edit("replace_document", document.EditorRevision, document.InstanceID, '!'),
+		"another instance":  edit("replace_document", pasted.Edit.EditorRevision, document.InstanceID+1, '!'),
+		"unknown instance":  edit("replace_document", pasted.Edit.EditorRevision, 0, '!'),
+		"older text, paste": edit("paste_document", document.EditorRevision, document.InstanceID, '!'),
+	} {
+		if response := send(request); response.OK || source() != "baone" {
+			t.Fatalf("%s: response = %+v, source %q", name, response, source())
+		}
+	}
+
+	// Undo returns to an earlier revision number, which always means the same
+	// bytes. New text gets a number that was never used, so an edit from before
+	// the undo cannot match it.
+	if undo := send(CommandRequest{Command: string(commands.EditUndo), DocumentID: document.ID}); !undo.OK {
+		t.Fatalf("undo response = %+v", undo)
+	}
+	retyped := send(edit("replace_document", typed.Edit.EditorRevision, document.InstanceID, 'c'))
+	if !retyped.OK || retyped.Edit.EditorRevision == pasted.Edit.EditorRevision {
+		t.Fatalf("typing after undo = %+v, must not reuse revision %d", retyped, pasted.Edit.EditorRevision)
+	}
+	if late := send(edit("replace_document", pasted.Edit.EditorRevision, document.InstanceID, '!')); late.OK || source() != "caone" {
+		t.Fatalf("an edit from before the undo was applied: %+v, source %q", late, source())
+	}
+}

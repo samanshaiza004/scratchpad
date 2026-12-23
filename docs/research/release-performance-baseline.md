@@ -90,13 +90,41 @@ private memory was 403 MiB after cycle 1, 465 after 10, 471 after 50, 469 after
 
 - Another program was compiling during part of the second full set. Keys took up
   to 305 ms in those workloads, and one saved file did not match what was typed.
-  The driver did not keep that file, so whether the save was only slow is not
-  known. All those workloads were repeated on a quiet machine, and every file
-  matched. The driver now repeats a run when other programs use more than one
+  All those workloads were repeated on a quiet machine, and every file matched.
+  See [the saved file that did not match](#the-saved-file-that-did-not-match).
+  The driver now repeats a run when other programs use more than one
   core, waits up to five seconds for a save, and keeps a file that does not match.
 - In the first set, before the pin moved to `5240cf2`, one key at the end of the
   1,600-character line took 143 ms and the next 35 ms. Six later runs did not
   repeat it.
+
+## The saved file that did not match
+
+Scratchpad had a fault that explains it. The backend refused any command based
+on an older application state, including Save and typed text. Parsing, Git and
+file watching change that state by themselves, so one of them finishing between
+the last key and Save was enough: Save failed with "based_on_revision 55 does
+not match current application revision 56" and the file lacked the last keys. The
+same refusal in the middle of typing set the text aside instead of adding it to
+the document. A loaded machine makes the overlap more likely.
+
+The driver did not keep the file or a picture, so this cannot be proven to be
+what happened in that run. The driver had a fault of its own that could do the
+same: it posted the S of Ctrl+S, which a busy window can receive before Control.
+Both are fixed.
+
+An edit now depends on its own document only. A document revision is never
+reused for different bytes, so the document's instance and revision are enough
+to reject an edit made against other text. Save writes what the document holds
+when it runs.
+
+| Check | Before | After |
+| --- | --- | --- |
+| `TestEditsAndSavesSurviveUnrelatedApplicationChanges` | edit refused | passes |
+| `test_typing_then_saving_at_once_writes_every_character` | 20 bytes missing from the file | passes |
+| `test_optimistic_replacements_converge_and_stale_chain_recovers`, repeated | 3 of 72 failed | 0 of 160 failed |
+
+The last one is issue #85, which had the same cause.
 
 ## Not covered
 

@@ -643,6 +643,11 @@ workspace_mutation_save_and_trash :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		append(&ids, id)
 	}
 	for id in ids {
+		if editor_document_has_recoverable_preedit(app, id) {
+			workspace_mutation_set_error(app, "Some typed text is not in an affected document yet. Use Edit > Copy or Discard Recovery first.")
+			alicorn.invalidate_root(rt, "Scratchpad stopped save-before-trash to keep held text")
+			return
+		}
 		response := bridge.backend_command(&app.backend, "save_document", document_id=id)
 		if !response.ok {
 			workspace_mutation_set_error(app, response.message if response.message != "" else "Could not save an affected document.")

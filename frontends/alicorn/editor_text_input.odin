@@ -130,7 +130,6 @@ editor_text_input :: proc(
 		// A later text-input commit must not replace (and lose) the earlier OS
 		// commit that could not be applied. Append in place to the preallocated
 		// bounded recovery buffer and retry the original source span.
-		start_byte, end_byte = view.preedit_replace_start, view.preedit_replace_end
 		if !editor_preedit_append_recovery(view, event.text) {
 			set_error(app, "Committed input was refused because the recovery buffer is full. Earlier text remains available; use Edit > Copy or Discard Recovery.")
 			sync_menu_states(app)
@@ -141,15 +140,7 @@ editor_text_input :: proc(
 			}
 			return
 		}
-		replacement := view.preedit_text
-		resulting_caret := start_byte+u64(len(replacement))
-		if editor_apply_local_typing_replace(app, rt, start_byte, end_byte, replacement, resulting_caret, resulting_caret,
-			recoverable_ime_commit=true) {
-			editor_preedit_clear(view)
-			editor_resume_text_input_target(app, rt, document.id)
-			sync_menu_states(app)
-			sync_runtime_actions(app, rt)
-		} else {
+		if !editor_held_text_apply(app, rt, view, document.id) {
 			failure_reason := app.error_message
 			set_error(app, fmt.tprintf("Committed input was appended to the recovery text, but the combined edit was rejected (%s). Use Edit > Copy to recover the text.", failure_reason))
 			sync_menu_states(app)
@@ -262,6 +253,35 @@ editor_document_has_recoverable_preedit :: proc(app: ^App, document_id: string) 
 	if index := editor_view_find(app.editor_views[:], document_id); index >= 0 {
 		return app.editor_views[index].preedit_active && app.editor_views[index].preedit_recoverable
 	}
+	return false
+}
+
+// Puts text that an earlier edit could not take into the document again.
+editor_held_text_apply :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Editor_View_State, document_id: string) -> bool {
+	replacement := view.preedit_text
+	resulting_caret := view.preedit_replace_start+u64(len(replacement))
+	if !editor_apply_local_typing_replace(app, rt, view.preedit_replace_start, view.preedit_replace_end, replacement,
+		resulting_caret, resulting_caret, recoverable_ime_commit=true) { return false }
+	editor_preedit_clear(view)
+	editor_resume_text_input_target(app, rt, document_id)
+	sync_menu_states(app)
+	sync_runtime_actions(app, rt)
+	return true
+}
+
+// Call before writing a document to disk. Held text is on screen but not in the
+// document, so saving without it would leave out what the reader can see.
+editor_held_text_settle_before_save :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) -> bool {
+	if !editor_document_has_recoverable_preedit(app, document_id) { return true }
+	view := &app.editor_views[editor_view_find(app.editor_views[:], document_id)]
+	document, found := find_document(&app.backend.state, document_id)
+	if found && rt != nil && !view.preedit_recovery_copy_only && !app.pinned.editing && app.backend.state.active == document_id &&
+	   (view.preedit_document_instance_id == 0 || view.preedit_document_instance_id == document.instance_id) &&
+	   editor_held_text_apply(app, rt, view, document_id) {
+		return true
+	}
+	set_error(app, "Not saved: some typed text is not in the document yet. Save again, or use Edit > Copy or Discard Recovery first.")
+	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad stopped a save that would leave out held text") }
 	return false
 }
 

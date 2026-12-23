@@ -183,6 +183,14 @@ app_harness_deliver_wake :: proc(h: ^App_Harness) -> (delivered, ok: bool) {
 	return true, app_harness_expect_ok(h, "wake", testui.wake(&h.ui))
 }
 
+// Delivers the wakes that have already arrived, without waiting for more.
+app_harness_deliver_wakes :: proc(h: ^App_Harness) -> bool {
+	for {
+		delivered, ok := app_harness_deliver_wake(h)
+		if !delivered || !ok { return ok }
+	}
+}
+
 // Delivers wakes as a host does until none has arrived for a while and no
 // structural view is waiting for the parser. An application that keeps waking
 // itself, or waits for ever, fails here instead of hanging.

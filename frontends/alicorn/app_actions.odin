@@ -233,6 +233,8 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 	} else if !entry.enabled && app.editor_visible_window_lane_override == nil {
 		return
 	}
+	if (action_id == ACTION_FILE_SAVE || action_id == ACTION_FILE_SAVE_AS) &&
+	   !editor_held_text_settle_before_save(app, rt, app.backend.state.active) { return }
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Action, value=action_id, document_id=app.backend.state.active) {
 			set_error(app, "Could not queue the command behind pending editor edits.")
