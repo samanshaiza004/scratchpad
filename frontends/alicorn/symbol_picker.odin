@@ -148,7 +148,6 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 					key=gui.key_string("scratchpad-symbol-picker-results"),
 					style=gui.layout_style(grow=1, clip=true),
 					label="Symbols in current document",
-					focusable=true,
 				)
 				app.symbol_picker_results_owner = list.scroll.id
 				for result_index := list.first; result_index < list.last; result_index += 1 {
