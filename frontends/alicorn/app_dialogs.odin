@@ -36,7 +36,6 @@ shutdown_begin :: proc(app: ^App, rt: ^alicorn.Runtime, intent: Shutdown_Intent)
 	if app == nil || intent == .None { return }
 	app.shutdown_intent = intent
 	app.shutdown_edit_failed = false
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad deferred shutdown for unsaved editor work") }
 }
 
 application_close_requested :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.Hosted_Close_Result {
@@ -54,7 +53,6 @@ shutdown_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil { return }
 	app.shutdown_intent = .None
 	app.shutdown_edit_failed = false
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad shutdown request cancelled") }
 }
 
 shutdown_finish :: proc(app: ^App) {
@@ -83,7 +81,6 @@ shutdown_save_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			for owned_id in document_ids { delete(owned_id, context.allocator) }
 			delete(document_ids)
 			set_error(app, "Could not retain document identities while saving before shutdown.")
-			if rt != nil { alicorn.invalidate_root(rt, "Scratchpad could not prepare save-all shutdown") }
 			return
 		}
 		append(&document_ids, id)
@@ -103,7 +100,6 @@ shutdown_save_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	delete(document_ids)
 	set_error(app, "")
 	shutdown_advance(app, rt)
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad saved modified documents before shutdown") }
 }
 
 shutdown_discard_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -188,7 +184,6 @@ application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^alicorn.Fil
 		clear_dialog_document(app)
 		set_error(app, result.error)
 		if was_theme_import { scratchpad_theme_compile_error_set(app, result.error) }
-		alicorn.invalidate_root(rt, "Scratchpad native dialog failed")
 		deferred_actions_run(app, rt)
 		return
 	}
@@ -208,7 +203,6 @@ application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^alicorn.Fil
 		} else {
 			set_error(app, "")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad imported color theme selected")
 		return
 	}
 	if app.dialog_action == ACTION_FILE_SAVE_AS {
@@ -239,7 +233,6 @@ application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^alicorn.Fil
 		open_path, clone_error := strings.clone(path, context.allocator)
 		if clone_error != nil {
 			set_error(app, "Could not retain the selected file path.")
-			alicorn.invalidate_root(rt, "Scratchpad could not retain selected dialog path")
 		} else {
 			open_path_from_dialog(app, rt, open_path)
 		}
@@ -270,7 +263,6 @@ save_as_to_path :: proc(app: ^App, rt: ^alicorn.Runtime, document_id, path: stri
 			save_as_confirmation_clear(app)
 			set_error(app, "Could not retain the Save As overwrite confirmation.")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad requested Save As overwrite confirmation")
 	} else {
 		if response.ok { editor_migrate_after_save_as(app, rt, document_id) }
 		handle_command_result(app, rt, &response)
@@ -303,7 +295,6 @@ save_as_cancel_overwrite :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	bridge.backend_command_result_destroy(&response, context.allocator)
 	save_as_confirmation_clear(app)
 	deferred_actions_run(app, rt)
-	alicorn.invalidate_root(rt, "Scratchpad cancelled Save As overwrite")
 }
 
 save_as_confirmation_clear :: proc(app: ^App) {
@@ -339,7 +330,6 @@ editor_migrate_after_save_as :: proc(app: ^App, rt: ^alicorn.Runtime, old_id: st
 		app.editor_window_ready = false
 		app.editor_request_generation += 1
 		editor_window_rejection_clear(app)
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad reloaded editor projection after Save As identity change") }
 	}
 }
 
@@ -347,7 +337,6 @@ open_path_from_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 	defer delete(path, context.allocator)
 	if app.workspace_search_mode && !workspace_search_deactivate(app, rt) {
 		set_error(app, "Finish the current Search edit before opening another file.")
-		alicorn.invalidate_root(rt, "Scratchpad could not leave Search before opening a file")
 		return
 	}
 	if action, found := find_action(&app.backend.state, app.dialog_action); found {
@@ -359,7 +348,6 @@ open_path_from_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 		alicorn.cause_end(rt, cause)
 	} else {
 		set_error(app, "The file dialog completed without a matching Scratchpad action.")
-		alicorn.invalidate_root(rt, "Scratchpad dialog action was unavailable")
 	}
 }
 
@@ -374,7 +362,6 @@ request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alicorn.File_
 		if clone_error != nil {
 			app.dialog_action = ""
 			set_error(app, "Could not retain the active document for Save As.")
-			alicorn.invalidate_root(rt, "Scratchpad could not retain the Save As document identity")
 			return
 		}
 		app.dialog_document_id = copy
@@ -390,7 +377,6 @@ request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alicorn.File_
 		app.dialog_action = ""
 		clear_dialog_document(app)
 		set_error(app, "The native file dialog could not be opened.")
-		alicorn.invalidate_root(rt, "Scratchpad native dialog request failed")
 		deferred_actions_run(app, rt)
 	}
 }
@@ -411,7 +397,6 @@ request_theme_import_dialog :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		message := "The native theme import dialog could not be opened."
 		set_error(app, message)
 		scratchpad_theme_compile_error_set(app, message)
-		alicorn.invalidate_root(rt, "Scratchpad theme dialog request failed")
 	}
 }
 
@@ -423,13 +408,11 @@ request_close_document :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: str
 			app.close_document_id, _ = strings.clone(document_id, context.allocator)
 		}
 		set_error(app, "Copy or explicitly discard the committed IME recovery text before closing this document.")
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad blocked close to preserve committed IME text") }
 		return
 	}
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Close_Document, value=document_id) {
 			set_error(app, "Could not queue the document close behind pending edits.")
-			alicorn.invalidate_root(rt, "Scratchpad document close queue is full")
 		}
 		return
 	}
@@ -441,13 +424,11 @@ request_close_document :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: str
 close_after_save :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if editor_document_has_recoverable_preedit(app, app.close_document_id) {
 		set_error(app, "Copy the committed IME recovery text with Edit > Copy before closing this document.")
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad blocked save-and-close to preserve committed IME text") }
 		return
 	}
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Close_After_Save) {
 			set_error(app, "Could not queue save-and-close behind pending edits.")
-			alicorn.invalidate_root(rt, "Scratchpad save-and-close queue is full")
 		}
 		return
 	}
@@ -471,13 +452,11 @@ close_after_save :: proc(app: ^App, rt: ^alicorn.Runtime) {
 close_with_discard :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if editor_document_has_recoverable_preedit(app, app.close_document_id) {
 		set_error(app, "Copy the committed IME recovery text with Edit > Copy before closing this document.")
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad blocked discard-and-close to preserve committed IME text") }
 		return
 	}
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Close_With_Discard) {
 			set_error(app, "Could not queue discard-and-close behind pending edits.")
-			alicorn.invalidate_root(rt, "Scratchpad discard-and-close queue is full")
 		}
 		return
 	}

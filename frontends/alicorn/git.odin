@@ -117,7 +117,6 @@ git_workbench_select :: proc(app: ^App, rt: ^alicorn.Runtime, view: Workbench_Co
 			git_defer_refresh(app, rt)
 		}
 	}
-	alicorn.invalidate_root(rt, "Scratchpad Git workbench view selected")
 	return true
 }
 
@@ -134,7 +133,6 @@ git_workbench_open_beside :: proc(app: ^App, rt: ^alicorn.Runtime, view: Workben
 			git_defer_refresh(app, rt)
 		}
 	}
-	alicorn.invalidate_root(rt, "Scratchpad opened a workbench view beside the current view")
 	return true
 }
 
@@ -156,13 +154,11 @@ git_open_diff :: proc(app: ^App, rt: ^alicorn.Runtime, kind, path, revision: str
 		git_kind=kind, git_revision=revision, git_untracked=untracked)
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad Git diff requested")
 }
 
 git_defer_refresh :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if !frame_deferred_action_schedule(app, .Git_Refresh) {
 		set_error(app, "Could not queue the Git refresh until the current view finishes rendering.")
-		alicorn.invalidate_root(rt, "Scratchpad could not queue a Git refresh")
 	}
 }
 
@@ -171,13 +167,11 @@ git_refresh :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	response := bridge.backend_command(&app.backend, "git_refresh")
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad Git state refreshed")
 }
 
 git_defer_select_commit :: proc(app: ^App, rt: ^alicorn.Runtime, hash: string) {
 	if !frame_deferred_action_schedule(app, .Git_Select_Commit, value=hash) {
 		set_error(app, "Could not queue the selected Git commit.")
-		alicorn.invalidate_root(rt, "Scratchpad could not queue Git commit selection")
 	}
 }
 
@@ -189,7 +183,6 @@ git_defer_workbench_open_beside :: proc(
 	if !frame_deferred_action_schedule(app, .Workbench_Open_Beside,
 		workbench_content_kind=view) {
 		set_error(app, "Could not queue the pane split until the current view finishes rendering.")
-		alicorn.invalidate_root(rt, "Scratchpad could not queue a pane split")
 	}
 }
 
@@ -204,7 +197,6 @@ git_defer_open_diff :: proc(
 		document_id=app_workbench_repository_identity(app),
 		path=path, git_kind=kind, git_untracked=untracked, git_beside=beside) {
 		set_error(app, "Could not queue the Git diff until the current view finishes rendering.")
-		alicorn.invalidate_root(rt, "Scratchpad could not queue a Git diff")
 		return false
 	}
 	return true

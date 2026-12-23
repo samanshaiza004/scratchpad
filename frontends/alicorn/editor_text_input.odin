@@ -49,7 +49,6 @@ editor_text_input :: proc(
 			sync_menu_states(app)
 			if rt != nil {
 				sync_runtime_actions(app, rt)
-				alicorn.invalidate_root(rt, "Scratchpad IME composition canceled")
 			}
 		}
 		return
@@ -65,7 +64,6 @@ editor_text_input :: proc(
 	view := &app.editor_views[view_index]
 	if view.document_instance_id != 0 && view.document_instance_id != document.instance_id {
 		set_error(app, "The source document changed before text input could be applied. Re-focus its editor and retry.")
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad rejected text input for a stale document instance") }
 		return
 	}
 	view.document_instance_id = document.instance_id
@@ -75,7 +73,6 @@ editor_text_input :: proc(
 		sync_menu_states(app)
 		if rt != nil {
 			sync_runtime_actions(app, rt)
-			alicorn.invalidate_root(rt, "Scratchpad kept prior-instance IME recovery separate from reopened source")
 		}
 		return
 	}
@@ -86,7 +83,6 @@ editor_text_input :: proc(
 			sync_menu_states(app)
 			if rt != nil {
 				sync_runtime_actions(app, rt)
-				alicorn.invalidate_root(rt, "Scratchpad preserved committed IME text during a new preedit")
 			}
 			return
 		}
@@ -96,7 +92,6 @@ editor_text_input :: proc(
 		sync_menu_states(app)
 		if rt != nil {
 			sync_runtime_actions(app, rt)
-			alicorn.invalidate_root(rt, "Scratchpad IME preedit updated")
 		}
 		return
 	}
@@ -108,7 +103,6 @@ editor_text_input :: proc(
 			sync_menu_states(app)
 			if rt != nil {
 				sync_runtime_actions(app, rt)
-				alicorn.invalidate_root(rt, "Scratchpad IME composition ended without committed text")
 			}
 		}
 		return
@@ -124,7 +118,6 @@ editor_text_input :: proc(
 			}
 			sync_menu_states(app)
 			sync_runtime_actions(app, rt)
-			if rt != nil { alicorn.invalidate_root(rt, "Scratchpad kept additional committed input in manual recovery mode") }
 			return
 		}
 		// A later text-input commit must not replace (and lose) the earlier OS
@@ -136,7 +129,6 @@ editor_text_input :: proc(
 			sync_runtime_actions(app, rt)
 			if rt != nil {
 				_ = alicorn.text_input_target_set_suspended(rt, owner, true)
-				alicorn.invalidate_root(rt, "Scratchpad refused an IME commit beyond the recovery limit")
 			}
 			return
 		}
@@ -147,7 +139,6 @@ editor_text_input :: proc(
 			sync_runtime_actions(app, rt)
 			if rt != nil {
 				if editor_preedit_recovery_is_full(view) { _ = alicorn.text_input_target_set_suspended(rt, owner, true) }
-				alicorn.invalidate_root(rt, "Scratchpad retained rejected combined IME text")
 			}
 		}
 		return
@@ -172,7 +163,6 @@ editor_text_input :: proc(
 				view.preferred_x_set = false
 				view.auto_pair_valid = false
 				editor_undo_group_break(view)
-				alicorn.invalidate_root(rt, "Scratchpad skipped the matching auto-pair closer")
 				return
 			}
 		}
@@ -221,7 +211,6 @@ editor_text_input :: proc(
 		}
 		sync_menu_states(app)
 		sync_runtime_actions(app, rt)
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad could not apply committed IME text") }
 	}
 }
 
@@ -281,7 +270,6 @@ editor_held_text_settle_before_save :: proc(app: ^App, rt: ^alicorn.Runtime, doc
 		return true
 	}
 	set_error(app, "Not saved: some typed text is not in the document yet. Save again, or use Edit > Copy or Discard Recovery first.")
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad stopped a save that would leave out held text") }
 	return false
 }
 
@@ -308,12 +296,10 @@ editor_copy_recoverable_preedit :: proc(app: ^App, rt: ^alicorn.Runtime, documen
 	if !view.preedit_active || !view.preedit_recoverable || len(view.preedit_text) == 0 { return false }
 	if !editor_source_bytes_valid_utf8(view.preedit_text) {
 		set_error(app, "The committed recovery text is not valid UTF-8; it was not copied or discarded.")
-		alicorn.invalidate_root(rt, "Scratchpad refused invalid recovery text for the UTF-8 clipboard")
 		return false
 	}
 	if !alicorn.ClipboardSetText(app.services.clipboard_text, string(view.preedit_text)) {
 		set_error(app, "Could not copy the committed recovery text. It remains available in this document.")
-		alicorn.invalidate_root(rt, "Scratchpad clipboard write failed during IME recovery")
 		return false
 	}
 	editor_preedit_clear(view)
@@ -321,7 +307,6 @@ editor_copy_recoverable_preedit :: proc(app: ^App, rt: ^alicorn.Runtime, documen
 	sync_menu_states(app)
 	sync_runtime_actions(app, rt)
 	set_error(app, "Committed composition copied to the clipboard; the document was left unchanged.")
-	alicorn.invalidate_root(rt, "Scratchpad copied committed IME recovery text")
 	return true
 }
 
@@ -336,6 +321,5 @@ editor_discard_recoverable_preedit :: proc(app: ^App, rt: ^alicorn.Runtime, docu
 	sync_menu_states(app)
 	sync_runtime_actions(app, rt)
 	set_error(app, "Committed composition recovery text was explicitly discarded; the document source was left unchanged.")
-	alicorn.invalidate_root(rt, "Scratchpad explicitly discarded committed IME recovery text")
 	return true
 }

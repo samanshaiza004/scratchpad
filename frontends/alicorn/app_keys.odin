@@ -33,7 +33,6 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 		if key == .Escape {
 			clear_close_prompt(app)
 			deferred_actions_run(app, rt)
-			alicorn.invalidate_root(rt, "dirty close cancelled by Escape")
 			return true
 		}
 		return key != .Return
@@ -41,7 +40,6 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 	if app.recent_workspaces_open {
 		if key == .Escape {
 			app.recent_workspaces_open = false
-			alicorn.invalidate_root(rt, "Scratchpad closed recent workspaces with Escape")
 		}
 		return true
 	}
@@ -78,7 +76,6 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 				}
 				sync_menu_states(app)
 				sync_runtime_actions(app, rt)
-				alicorn.invalidate_root(rt, "Scratchpad handled Escape during pinned text composition")
 				return true
 			}
 		}
@@ -114,7 +111,6 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 		case .Find:
 			if document, found := find_document(&app.backend.state, app.backend.state.active); found && (document.view_kind == "image" || document.view_kind == "unsupported") { return true }
 			find_open_surface(app)
-			alicorn.invalidate_root(rt, "Scratchpad Find opened")
 			return true
 		case .Workspace_Search:
 			workspace_search_open_surface(app, rt)
@@ -150,7 +146,6 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 	}
 	if key == .Escape && app.find_open {
 		find_close_surface(app)
-		alicorn.invalidate_root(rt, "Scratchpad Find closed")
 		return true
 	}
 	if key == .Escape && app.workspace_search_mode {

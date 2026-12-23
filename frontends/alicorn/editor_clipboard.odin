@@ -13,7 +13,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 	if pinned_owner { selection_document_id = app.pinned.edit_document_id }
 	if action_id==ACTION_EDIT_CUT && app.pinned.editing && pinned_edit_has_pending_paste(app) {
 		set_error(app,"Wait for the current pinned paste to finish before using Cut.")
-		alicorn.invalidate_root(rt,"Scratchpad refused Cut while a pinned paste is pending")
 		return
 	}
 	if index := editor_view_find(app.editor_views[:], selection_document_id); index >= 0 {
@@ -29,18 +28,15 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 				if len(view.preedit_text) == 0 { return }
 				if !editor_source_bytes_valid_utf8(view.preedit_text) {
 					set_error(app, "The active text composition is not valid UTF-8; it was not copied.")
-					alicorn.invalidate_root(rt, "Scratchpad refused invalid IME text for the UTF-8 clipboard")
 					return
 				}
 				if !alicorn.ClipboardSetText(app.services.clipboard_text, string(view.preedit_text)) {
 					set_error(app, "Could not copy the active text composition to the system clipboard.")
-					alicorn.invalidate_root(rt, "Scratchpad clipboard write failed during IME composition")
 					return
 				}
 				return
 			case ACTION_EDIT_CUT, ACTION_EDIT_PASTE, ACTION_EDIT_SELECT_ALL:
 				set_error(app, "Finish or cancel the active text composition before using Cut, Paste, or Select All.")
-				alicorn.invalidate_root(rt, "Scratchpad clipboard command refused during IME composition")
 				return
 			}
 		}
@@ -49,7 +45,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 		if !deferred_action_enqueue(app, .Action, value=action_id) {
 			set_error(app, "Could not queue Paste behind pending editor edits.")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad queued Paste behind pending editor edits")
 		return
 	}
 	document, view, window, ready := active_editor_context(app)
@@ -65,7 +60,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 	semantic_copy := !pinned_owner && action_id == ACTION_EDIT_COPY && semantic_zoom_active(view)
 	if view == nil || (!ready && !semantic_copy) || (ready && window == nil) {
 		set_error(app, "The active document's bounded source window is not ready for this Edit command.")
-		alicorn.invalidate_root(rt, "Scratchpad Edit command needs a bounded source window")
 		return
 	}
 	switch action_id {
@@ -80,7 +74,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 		} else {
 			editor_select_all(view, editor_current_byte_length(app, document))
 		}
-		alicorn.invalidate_root(rt, "Scratchpad Select All updated the local editor selection")
 	case ACTION_EDIT_COPY, ACTION_EDIT_CUT:
 		start_byte := min(view.selection_anchor, view.caret_byte)
 		end_byte := max(view.selection_anchor, view.caret_byte)
@@ -93,7 +86,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 			)
 			if crosses_hidden {
 				set_error(app, "Expand collapsed content before copying across it; Copy was not performed.")
-				alicorn.invalidate_root(rt, "Scratchpad refused Copy across hidden semantic source")
 				return
 			}
 		}
@@ -103,48 +95,40 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 			} else {
 				set_error(app, "The full selection is outside the loaded source window; copy and cut were not performed.")
 			}
-			alicorn.invalidate_root(rt, "Scratchpad refused a partial bounded-window clipboard operation")
 			return
 		}
 		if !editor_source_bytes_valid_utf8(bytes) {
 			set_error(app, "The selected source contains invalid UTF-8 bytes; copy and cut were not performed.")
-			alicorn.invalidate_root(rt, "Scratchpad refused to send invalid source bytes to the UTF-8 clipboard")
 			return
 		}
 		if action_id == ACTION_EDIT_CUT && editor_pending_replacement_bytes(app) > int(bridge.MAX_EDIT_BYTES) {
 			set_error(app, "Pending local edits reached the bounded 128 KiB queue limit; Cut was not performed.")
-			alicorn.invalidate_root(rt, "Scratchpad refused Cut before clipboard write because the edit queue is full")
 			return
 		}
 		if action_id==ACTION_EDIT_CUT && app.pinned.editing {
 			if valid,_:=pinned_edit_validate_replacement(app,document.id,start_byte,end_byte,0,
 				view.selection_anchor,view.caret_byte,start_byte,start_byte);!valid {
 				set_error(app,"Cut would cross the selected pinned passage boundary; the clipboard and source were left unchanged.")
-				alicorn.invalidate_root(rt,"Scratchpad refused a pinned cut outside its source segment")
 				return
 			}
 		}
 		if !alicorn.ClipboardSetText(app.services.clipboard_text, string(bytes)) {
 			set_error(app, "Could not copy text to the system clipboard.")
-			alicorn.invalidate_root(rt, "Scratchpad clipboard write failed")
 			return
 		}
 		if action_id == ACTION_EDIT_CUT && !editor_apply_local_replace(app, rt, start_byte, end_byte, {}, start_byte, start_byte) {
 			set_error(app, "The selected text was copied, but Cut could not queue the document edit. The document was not changed.")
-			alicorn.invalidate_root(rt, "Scratchpad document Cut failed after clipboard copy")
 		}
 	case ACTION_EDIT_PASTE:
 		text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
 		if !clipboard_ok {
 			set_error(app, "Could not read text from the system clipboard.")
-			alicorn.invalidate_root(rt, "Scratchpad clipboard read failed")
 			return
 		}
 		defer delete(text, context.allocator)
 		if len(text) == 0 { return }
 		if len(text) > int(bridge.MAX_EDIT_BYTES) {
 			set_error(app, "Clipboard text exceeds the 128 KiB per-edit limit.")
-			alicorn.invalidate_root(rt, "Scratchpad rejected oversized clipboard text")
 			return
 		}
 		start_byte := min(view.selection_anchor, view.caret_byte)
@@ -152,7 +136,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 		window_end := window.start_byte+u64(len(window.source))
 		if start_byte < window.start_byte || end_byte > window_end {
 			set_error(app, "The replacement range is outside the loaded source window; paste was not performed.")
-			alicorn.invalidate_root(rt, "Scratchpad refused a paste across the bounded source-window edge")
 			return
 		}
 		if app.pinned.editing {
@@ -165,7 +148,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 		wire_replacement, conversion_ok := string_bytes_to_wire(text)
 		if !conversion_ok {
 			set_error(app, "Could not prepare clipboard text for Scratchpad.")
-			alicorn.invalidate_root(rt, "Scratchpad could not encode clipboard bytes")
 			return
 		}
 		document_id, id_error := strings.clone(document.id, context.temp_allocator)

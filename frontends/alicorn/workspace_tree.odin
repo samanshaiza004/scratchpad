@@ -316,12 +316,11 @@ workspace_tree_apply_event :: proc(
 		tree_activate_row(app, rt, row)
 	case .Expand_Requested:
 		tree_set_focused_row(app, rt, row, index)
-		if tree_load_directory(app, row.path, true) { alicorn.invalidate_root(rt, "Scratchpad workspace tree expanded") }
+		_ = tree_load_directory(app, row.path, true)
 	case .Collapse_Requested:
 		tree_set_focused_row(app, rt, row, index)
 		if directory_index := tree_directory_index(app, row.path); directory_index >= 0 {
 			app.tree_directories[directory_index].expanded = false
-			alicorn.invalidate_root(rt, "Scratchpad workspace tree collapsed")
 		}
 	case .Parent_Focus_Requested:
 		tree_set_focused_row(app, rt, row, index)
@@ -471,7 +470,6 @@ tree_set_show_ignored_files :: proc(app: ^App, rt: ^alicorn.Runtime, enabled: bo
 		tree_clear_focused_path(app)
 		_ = alicorn.semantic_focus_clear(rt)
 	}
-	alicorn.invalidate_root(rt, "Scratchpad ignored-file visibility changed")
 }
 
 tree_parent_relative_path :: proc(path: string) -> string {
@@ -613,13 +611,11 @@ tree_activate_row :: proc(app: ^App, rt: ^alicorn.Runtime, row: Tree_Row) {
 		} else {
 			_ = tree_load_directory(app, row.path, true)
 		}
-		alicorn.invalidate_root(rt, "Scratchpad workspace directory toggled")
 		return
 	}
 	absolute_path, path_error := os.join_path({app.tree_root_path, row.path}, context.allocator)
 	if path_error != nil {
 		set_error(app, "Could not resolve the workspace file path.")
-		alicorn.invalidate_root(rt, "Scratchpad workspace path resolution failed")
 		return
 	}
 	if app.workspace_search_mode {
@@ -632,7 +628,6 @@ tree_activate_row :: proc(app: ^App, rt: ^alicorn.Runtime, row: Tree_Row) {
 		queued := deferred_action_enqueue(app, .Open_Path, path=absolute_path, disposition="preview")
 		delete(absolute_path, context.allocator)
 		if !queued { set_error(app, "Could not queue the file open behind pending edits.") }
-		alicorn.invalidate_root(rt, "workspace file open queued behind editor edits")
 		return
 	}
 	response := bridge.backend_command(&app.backend, "open_path", path=absolute_path, disposition="preview")

@@ -87,7 +87,6 @@ editor_accessibility_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		app.accessibility_source_error_instance_id = document.instance_id
 		app.accessibility_source_error_revision = document.editor_revision
 	}
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad accessible document projection completed") }
 }
 
 editor_accessibility_document_has_pending_edit :: proc(app: ^App, document_id: string) -> bool {
@@ -265,7 +264,6 @@ editor_accessibility_requests_drain :: proc(app: ^App, rt: ^alicorn.Runtime) {
 					_ = editor_reveal_request_set(view, document.id, document.editor_revision,
 					                             caret_byte, caret_byte, logical_line, .Nearest)
 				}
-				alicorn.invalidate_root(rt, "Scratchpad applied an accessible text selection")
 			}
 		} else if event.action == .Replace_Selected_Text && len(event.text_value) <= int(bridge.MAX_EDIT_BYTES) {
 			start_byte := min(view.selection_anchor, view.caret_byte)

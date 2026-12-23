@@ -166,7 +166,7 @@ test_controlled_find_commits_submit_reopen_and_programmatic_query :: proc(t: ^te
 	testing.expect(t, committed.changed && app.find_query.text == "needle" &&
 		app.find_presentation.query == "needle" && len(app.find_presentation.matches) == 2,
 		"one description must adopt the committed query and refresh real backend matches")
-	testing.expect(t, rt.invalidated, "adopting a query must explicitly schedule the final description")
+	test_host_describes_next(&rt)
 	settled := controlled_find_test_render(&app, &rt)
 	testing.expect(t, !settled.changed && !settled.submitted, "the corrective description must not replay the edit")
 	active := app.find_presentation.active_match

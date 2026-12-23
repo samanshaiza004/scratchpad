@@ -85,7 +85,6 @@ quick_open_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		if clone_error != nil {
 			quick_open_cache_clear(app)
 			find_set_message(&app.quick_open.error, "Could not retain the workspace identity for Quick Open results.")
-			if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Quick Open result identity allocation failed") }
 			return
 		}
 		quick_open_cache_clear(app)
@@ -101,7 +100,6 @@ quick_open_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	} else {
 		find_set_message(&app.quick_open.error, "Scratchpad returned an invalid Quick Open path index.")
 	}
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Quick Open path index completed") }
 }
 
 // quick_open_results_get keeps the ranked results until the query or the index

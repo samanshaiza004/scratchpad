@@ -128,7 +128,6 @@ git_diff_navigate_hunk :: proc(app: ^App, rt: ^alicorn.Runtime, delta: int) {
 		_ = alicorn.virtual_list_ensure_visible(rt, app.git.diff.scroll_node,
 			app.git.diff.hunks[app.git.diff.selected_hunk], "navigate Git diff hunk")
 	}
-	alicorn.invalidate_root(rt, "Scratchpad navigated to a Git diff hunk")
 }
 
 // The title shares a row with the hunk controls until the text is too large for

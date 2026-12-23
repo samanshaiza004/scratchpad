@@ -409,7 +409,6 @@ command_palette_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.command_palette_previous_focus = app.command_palette_component.previous_focus
 	app.command_palette_node = 0
 	app.command_palette_results_scroll_node = 0
-	alicorn.invalidate_root(rt, "Scratchpad command palette opened")
 }
 
 command_palette_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
@@ -421,7 +420,6 @@ command_palette_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_f
 	app.command_palette_open = false
 	app.command_palette_node = 0
 	app.command_palette_results_scroll_node = 0
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad command palette closed") }
 }
 
 command_palette_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -450,12 +448,12 @@ command_palette_recent_add :: proc(app: ^App, id: alicorn.Action_ID) {
 	app.command_palette_recent_count = count
 }
 
-command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command_Palette_Result, from_build := false) -> bool {
+command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command_Palette_Result) -> bool {
 	if app == nil || rt == nil || !result.enabled { return false }
 	id := action_id_for(result.action_id)
 	command_palette_recent_add(app, id)
 	command_palette_close_surface(app, rt, true)
-	if from_build {
+	if alicorn.description_is_open(rt) {
 		if !frame_deferred_action_schedule(app, .Action, result.action_id) {
 			set_error(app, "Could not queue the command palette action until this frame completes.")
 			return false
@@ -466,7 +464,7 @@ command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command
 	return true
 }
 
-command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
+command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || !app.command_palette_open || !app.command_palette_component.initialized { return false }
 	picker_focus_query(rt, key, app.command_palette_component.query_node)
 	results, filtered, items := command_palette_prepare_items(app, context.temp_allocator)
@@ -478,7 +476,7 @@ command_palette_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn
 	app.command_palette_previous_focus = app.command_palette_component.previous_focus
 	if event.kind == .Activated {
 		if result, found := command_palette_find_result(filtered[:], event.item_id); found {
-			_ = command_palette_execute(app, rt, result, from_build)
+			_ = command_palette_execute(app, rt, result)
 		}
 	}
 	return handled
@@ -560,13 +558,13 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			scoped_event, found := gui.interaction_event_next(ui, app.command_palette_panel_node)
 			if !found { break }
 			if scoped_event.kind == .Key {
-				_ = command_palette_handle_key(app, rt, scoped_event.key, from_build=true)
+				_ = command_palette_handle_key(app, rt, scoped_event.key)
 			}
 		}
 	}
 	if event.kind == .Activated {
 		if result, found := command_palette_find_result(filtered[:], event.item_id); found {
-			_ = command_palette_execute(app, rt, result, true)
+			_ = command_palette_execute(app, rt, result)
 		}
 	}
 }

@@ -252,7 +252,6 @@ frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	case .Cancel_Close_Prompt:
 		clear_close_prompt(app)
 		deferred_actions_run(app, rt)
-		alicorn.invalidate_root(rt, "dirty close cancelled")
 	case .Action:
 		if !manual_folding_run_action(app, rt, action.value, action.document_id,
 			action.source_instance_id, action.editor_revision) {
@@ -260,9 +259,10 @@ frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		}
 	case:
 		set_error(app, "Scratchpad received an unsupported deferred frame action.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected an unsupported deferred frame action")
 	}
 	deferred_action_destroy(&action)
+	// The finished frame still shows the state from before the action.
+	alicorn.invalidate_root(rt, "Scratchpad ran an action after the frame")
 }
 
 deferred_actions_clear :: proc(app: ^App) {
@@ -306,6 +306,7 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			if floating := app.floating_window; floating != nil && action.document_id == floating.document_id {
 				floating_app, scope := floating_editor_scope_enter(floating, floating.runtime)
 				if floating_app != nil { dispatch_action(floating_app, floating.runtime, action.value); floating_editor_scope_leave(floating, floating_app, &scope) }
+				alicorn.invalidate_root(floating.runtime, "Scratchpad ran a queued action for the floating window")
 			} else {
 				if action.document_id != "" && document_is_open(&app.backend.state, action.document_id) && action.document_id != app.backend.state.active { select_document(app, rt, action.document_id) }
 				dispatch_action(app, rt, action.value)
@@ -379,7 +380,6 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			close_with_discard(app, rt)
 		case .Cancel_Close_Prompt:
 			clear_close_prompt(app)
-			alicorn.invalidate_root(rt, "dirty close cancelled")
 		}
 		deferred_action_destroy(&action)
 		if app.dialog_action != "" || app.close_document_id != "" || app.save_as_confirmation_open || app.workspace_mutation_kind != .None { break }

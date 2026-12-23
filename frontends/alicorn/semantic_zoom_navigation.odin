@@ -270,7 +270,6 @@ semantic_zoom_navigation_key :: proc(
 		application_selection_diagnostic_revision_advance(app)
 		alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision)
 	}
-	alicorn.invalidate_root(rt, "Scratchpad moved the caret through semantic zoom")
 	return true
 }
 

@@ -33,7 +33,6 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.structural_projection_kind = "symbols"
 	app.structural_view_scroll_owner = 0
 	projection_sidebar_window_clear(app)
-	alicorn.invalidate_root(rt, "Scratchpad Go to Symbol opened")
 }
 
 symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
@@ -51,7 +50,6 @@ symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_foc
 	if restore_focus && app.symbol_picker_refocus_search { app.workspace_search_focus_pending = true }
 	app.symbol_picker_refocus_search = false
 	app.symbol_picker_previous_projection_kind = ""
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Go to Symbol closed") }
 }
 
 symbol_picker_filter_indices :: proc(app: ^App, allocator := context.temp_allocator) -> [dynamic]int {
@@ -87,7 +85,6 @@ symbol_picker_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, direction:
 		_ = alicorn.virtual_list_ensure_visible(rt, app.symbol_picker_results_owner,
 			app.symbol_picker_selected_index, "Scratchpad Go to Symbol selection visibility")
 	}
-	alicorn.invalidate_root(rt, "Scratchpad Go to Symbol selection moved")
 }
 
 symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
@@ -206,7 +203,6 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 					app.symbol_picker_selected_index = 0
 					app.structural_view_scroll_owner = 0
 					projection_sidebar_window_clear(app)
-					alicorn.invalidate_root(rt, "Scratchpad Go to Symbol previous page")
 				}
 				if window.total > page_count && button_named(ui, gui.button(ui, "›", key="symbol-picker-next-page", width=28, height=24,
 					state=alicorn.Button_State{disabled=!next_enabled}, variant=.Toolbar), "Next page of symbols", alicorn.Button_State{disabled=!next_enabled}) {
@@ -214,7 +210,6 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 					app.symbol_picker_selected_index = 0
 					app.structural_view_scroll_owner = 0
 					projection_sidebar_window_clear(app)
-					alicorn.invalidate_root(rt, "Scratchpad Go to Symbol next page")
 				}
 			}
 		}
@@ -240,14 +235,12 @@ symbol_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.A
 		app.symbol_picker_page_first = max(app.symbol_picker_page_first-bridge.MAX_PROJECTION_WINDOW, 0)
 		app.structural_view_scroll_owner = 0
 		projection_sidebar_window_clear(app)
-		alicorn.invalidate_root(rt, "Scratchpad Go to Symbol previous page")
 		return true
 	case .Page_Down:
 		if app.structural_view_owned && app.structural_view_window.first+len(app.structural_view_window.segments) < app.structural_view_window.total {
 			app.symbol_picker_page_first = app.structural_view_window.first+bridge.MAX_PROJECTION_WINDOW
 			app.structural_view_scroll_owner = 0
 			projection_sidebar_window_clear(app)
-			alicorn.invalidate_root(rt, "Scratchpad Go to Symbol next page")
 		}
 		return true
 	case .Return:
@@ -279,21 +272,14 @@ symbol_picker_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Po
 	return true
 }
 
-symbol_picker_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change, invalidate := true) {
+symbol_picker_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
 	app := cast(^App)state
-	if app == nil || rt == nil || !app.symbol_picker_open || change.node != app.symbol_picker_query_node || !change.changed { return }
+	if app == nil || rt == nil || !app.symbol_picker_open || change.node != app.symbol_picker_query_node || !change.changed { return false }
 	scratchpad_text_set(&app.symbol_picker_query, change.text)
 	app.symbol_picker_selected_index = 0
 	if app.symbol_picker_results_owner != 0 {
 		_ = alicorn.virtual_list_ensure_visible(rt, app.symbol_picker_results_owner, 0,
 			"Scratchpad Go to Symbol query reset visibility")
 	}
-	if invalidate { alicorn.invalidate_root(rt, "Scratchpad Go to Symbol query changed") }
-}
-
-symbol_picker_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
-	app := cast(^App)state
-	if app == nil || rt == nil || !app.symbol_picker_open || change.node != app.symbol_picker_query_node || !change.changed { return false }
-	symbol_picker_text_change(state, rt, change, invalidate=false)
 	return true
 }

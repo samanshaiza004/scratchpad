@@ -120,7 +120,6 @@ editor_typography_set :: proc(app: ^App, rt: ^alicorn.Runtime, next: f32, force 
 	}
 	app.editor_window.table_plan_cache_valid = false
 
-	alicorn.invalidate_root(rt, "Scratchpad editor text scale changed")
 	if app.primary_runtime != nil && app.primary_runtime != rt {
 		alicorn.invalidate_root(app.primary_runtime, "Scratchpad shared editor typography changed")
 	}

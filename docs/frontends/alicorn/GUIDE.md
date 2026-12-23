@@ -60,12 +60,29 @@ procedures.
 They are passed to `webgpu.run`, the only renderer Scratchpad has (see
 [WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)).
 
-The main window sets `interaction_update_policy=.Correct_After_Interaction` and
+Both windows set `interaction_update_policy=.Correct_After_Interaction` and
 `wake_update_policy=.Invalidate_Root`. Alicorn describes it again after every
 interaction it consumed and after every wake, timer, dialog result and deferred
-close request. A description that changes nothing draws no frame. Call
-`alicorn.invalidate_root` for anything a drag, a scroll or pointer movement
-changes.
+close request. A description that changes nothing draws no frame.
+
+So a handler changes state and returns. Do not call `alicorn.invalidate_root`
+from one. The calls that remain cover what no policy does:
+
+| State changed by | Where |
+| --- | --- |
+| Work that runs after a frame | `frame_deferred_action_run`, `workspace_search_transition_after_frame`, `editor_focus_cue_after_frame`, `pinned_after_frame`, the scene fixture |
+| A drag, pointer movement or the wheel | `application_drag`, the sidebar resize in `application_pointer`, the two selection drags, `semantic_zoom_scroll_capture` |
+| The other window | `application_wake`, `set_error`, editor zoom, themes, opening and closing the floating window |
+| Measuring or loading text while describing | folded, zoomed and pinned source |
+
+[`screen_currency_test.odin`](../../../frontends/alicorn/screen_currency_test.odin)
+walks commands, controls and pointer gestures and fails when describing once more
+would change the screen. Add a step there when you add a surface.
+
+A command chosen while describing waits for the frame to finish
+(`frame_deferred_action_schedule`). The queue holds one command, runs it once and
+asks for a description. `alicorn.description_is_open` tells a shared handler which
+case it is in.
 
 Describing has to be safe to repeat. A description that starts backend work must
 remember that it did, whatever the answer: the answer wakes the application, and

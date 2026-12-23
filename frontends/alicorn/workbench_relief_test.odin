@@ -62,6 +62,7 @@ test_workbench_relief_retains_settings_semantics_geometry_and_measurements :: pr
 		flat := alicorn.semantic_snapshot(&rt)
 		flat_done := rt.nodes[done]^
 		_ = scratchpad_theme_select(&app, &rt, .Workbench_Relief)
+		test_host_describes_next(&rt)
 		_ = settings_test_build(&app, &rt, scale)
 		relief := alicorn.semantic_snapshot(&rt)
 		testing.expect(t, settings_test_find_node(&rt, "settings-done", "") == done && rt.nodes[done].bounds == flat_done.bounds && rt.nodes[done].hit_bounds == flat_done.hit_bounds && alicorn.focused_node(&rt) == field, "Flat and Relief retain identity, bounds, hits and focus")
@@ -82,6 +83,7 @@ test_workbench_relief_retains_settings_semantics_geometry_and_measurements :: pr
 		alicorn.invalidate_root(&rt, "accessible relief variant")
 		_ = settings_test_build(&app, &rt, scale)
 		_ = scratchpad_theme_select(&app, &rt, .Flat)
+		test_host_describes_next(&rt)
 		_ = settings_test_build(&app, &rt, scale)
 		paint, found = rt.nodes[done].paint[0].payload.(alicorn.Surface_Paint)
 		testing.expect(t, found && paint.material == alicorn.MATERIAL_FLAT, "switching back restores the canonical flat Button")

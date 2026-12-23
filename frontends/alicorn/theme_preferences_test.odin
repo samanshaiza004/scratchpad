@@ -398,7 +398,8 @@ test_theme_switch_is_paint_only_and_preserves_focus_and_identity :: proc(t: ^tes
 		title="Use Cool Light Theme",
 		category="View",
 		enabled=true,
-	}, false)
+	})
+	test_host_describes_next(&rt)
 	if !palette_selected || app.theme_choice != .Cool_Light {
 		testing.expect(t, false, "the command palette should select and persist the Cool Light theme")
 		return
@@ -449,6 +450,7 @@ test_theme_switch_is_paint_only_and_preserves_focus_and_identity :: proc(t: ^tes
 	delete(preferences.surface_treatment, context.temp_allocator)
 	delete(preferences.editor_font_family, context.temp_allocator)
 	_ = scratchpad_theme_select(&app, &rt, .Warm)
+	test_host_describes_next(&rt)
 	third := theme_switch_test_render(&app, &rt)
 	warm_chrome := scratchpad_window_chrome_appearance(rawptr(&app), &rt)
 	testing.expect(t, alicorn.focused_node(&rt) == first.field && third.field == first.field &&

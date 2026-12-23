@@ -33,7 +33,6 @@ scratchpad_editor_font_request :: proc(app: ^App, rt: ^alicorn.Runtime, family: 
 	app.editor_font_pending_size = size
 	app.editor_font_pending_persist = true
 	app.editor_font_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad editor font choice queued")
 	return true
 }
 

@@ -242,7 +242,6 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 		if len(app.theme_compile_requested_id) > 0 { delete(app.theme_compile_requested_id, context.allocator) }
 		app.theme_compile_requested_id = ""
 		scratchpad_theme_candidate_destroy(&candidate, odin_runtime.heap_allocator())
-		alicorn.invalidate_root(rt, "Scratchpad theme compilation completed")
 	}
 	if app.live_theme.path != "" {
 		scratchpad_live_theme_adopt(&app.live_theme)
@@ -273,7 +272,7 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 			before_projection_signature = application_projection_diagnostic_signature(&app.backend.state)
 		}
 		changed, ok, message := bridge.backend_consume_wake(&app.backend)
-		if !ok { set_error(app, message); alicorn.invalidate_root(rt, "Scratchpad backend state read failed"); return }
+		if !ok { set_error(app, message); return }
 		if changed {
 			when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 				if before_application_revision != app.backend.state.application_rev {
@@ -304,7 +303,6 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 			tree_sync_workspace(app, rt)
 			editor_views_prune(app)
 			editor_window_rejection_clear(app)
-			alicorn.invalidate_root(rt, "Scratchpad Caliber state publication")
 			when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 				alicorn.application_mutation_end(rt, &projection_scope, app.backend.state.revision)
 				alicorn.application_mutation_end(rt, &application_scope, app.backend.state.application_rev)
@@ -343,11 +341,14 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 			}
 		} else { editor_handle_edit_result(app, rt, &edit_result) }
 		bridge.editor_edit_lane_result_destroy(&edit_result, app.editor_edit_lane.allocator)
-		alicorn.invalidate_root(rt, "Scratchpad optimistic editor edit acknowledged")
 	}
 	editor_accessibility_take_completion(app, rt)
 	editor_accessibility_requests_drain(app, rt)
 	shutdown_advance(app, rt)
+	// The host describes only the window that was woken.
+	if floating := app.floating_window; floating != nil && floating.runtime != nil {
+		alicorn.invalidate_root(floating.runtime, "Scratchpad wake reached the floating window")
+	}
 }
 
 application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
@@ -381,10 +382,13 @@ application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alico
 }
 
 set_error :: proc(app: ^App, message: string) {
-	if app == nil { return }
+	if app == nil || app.error_message == message { return }
 	if len(app.error_message) > 0 { delete(app.error_message, context.allocator) }
 	app.error_message = ""
 	if len(message) > 0 { app.error_message, _ = strings.clone(message, context.allocator) }
+	// An error can be the only result of input that nothing handled, or of work
+	// that runs after a frame.
+	if app.primary_runtime != nil { alicorn.invalidate_root(app.primary_runtime, "Scratchpad error message changed") }
 }
 
 set_startup_error :: proc(app: ^App, message: string) {

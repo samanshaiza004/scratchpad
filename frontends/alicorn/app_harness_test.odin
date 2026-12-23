@@ -101,6 +101,18 @@ app_harness_open :: proc(
 		on_text_key=proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
 			return editor_text_key(cast(^App)state, rt, owner, event)
 		},
+		on_text_input=proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Input_Event) {
+			editor_text_input(cast(^App)state, rt, owner, {
+				kind=alicorn.Hosted_Text_Input_Kind(int(event.kind)), text=event.text,
+				selection_start_byte=event.selection_start_byte, selection_end_byte=event.selection_end_byte,
+			})
+		},
+		on_scroll_capture=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
+			return semantic_zoom_scroll_capture(cast(^App)state, rt, event, target)
+		},
+		on_drag=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Drag_Event) {
+			application_drag(cast(^App)state, rt, event)
+		},
 		on_pointer=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
 			application_pointer(cast(^App)state, rt, event, target)
 		},
@@ -211,4 +223,26 @@ app_harness_settle :: proc(h: ^App_Harness, what: string, quiet := 150*time.Mill
 		if delivered { last = time.tick_now() } else { time.sleep(time.Millisecond) }
 	}
 	return true
+}
+
+// Tests that build their own runtime call the host callbacks directly. A host
+// describes the window after each of these, so they request that here.
+test_host_describes_next :: proc(rt: ^alicorn.Runtime) {
+	alicorn.invalidate_root(rt, "the host describes after a callback")
+}
+
+test_host_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
+	handled := application_key(app, rt, key)
+	if handled { test_host_describes_next(rt) }
+	return handled
+}
+
+test_host_text_input :: proc(app: ^App, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Hosted_Text_Input_Event) {
+	editor_text_input(app, rt, owner, event)
+	test_host_describes_next(rt)
+}
+
+test_host_wake :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	application_wake(app, gui.Application_Context(rt))
+	test_host_describes_next(rt)
 }

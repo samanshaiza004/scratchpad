@@ -69,7 +69,6 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	quick_open_results_cache_clear(app)
 	find_set_message(&app.quick_open.error, "")
 	quick_open_request_index(app)
-	alicorn.invalidate_root(rt, "Scratchpad Quick Open opened")
 }
 
 quick_open_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -80,7 +79,6 @@ quick_open_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	scratchpad_text_set(&app.quick_open.query, "")
 	// Keep the result array alive through the current description: a row can
 	// activate Quick Open while the view is still iterating that array.
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Quick Open closed") }
 }
 
 quick_open_workspace_path :: proc(workspace_root, relative_path: string, allocator := context.temp_allocator) -> (string, bool) {
@@ -95,7 +93,6 @@ quick_open_open_path :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Open_Path, path=path) {
 			set_error(app, "Could not queue the selected file behind pending editor edits.")
-			alicorn.invalidate_root(rt, "Scratchpad could not defer Quick Open selection")
 		}
 		return
 	}
@@ -107,7 +104,7 @@ quick_open_open_path :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 
 // quick_open_execute opens a result. From inside a description it defers the
 // backend command until the frame is complete.
-quick_open_execute :: proc(app: ^App, rt: ^alicorn.Runtime, path: string, from_build := false) -> bool {
+quick_open_execute :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) -> bool {
 	if app == nil || rt == nil || path == "" { return false }
 	resolved_path, path_ok := quick_open_workspace_path(
 		app.backend.state.workspace_root,
@@ -116,7 +113,6 @@ quick_open_execute :: proc(app: ^App, rt: ^alicorn.Runtime, path: string, from_b
 	)
 	if !path_ok {
 		find_set_message(&app.quick_open.error, "Could not resolve the selected file path under the current workspace.")
-		alicorn.invalidate_root(rt, "Scratchpad could not resolve a Quick Open workspace path")
 		return false
 	}
 	defer delete(resolved_path, context.temp_allocator)
@@ -125,7 +121,7 @@ quick_open_execute :: proc(app: ^App, rt: ^alicorn.Runtime, path: string, from_b
 		app.editor_focus_pending = true
 	}
 	quick_open_close_surface(app, rt)
-	if from_build {
+	if alicorn.description_is_open(rt) {
 		if !frame_deferred_action_schedule(app, .Open_Path, resolved_path) {
 			set_error(app, "Could not queue the selected Quick Open file until this frame completes.")
 			return false
@@ -140,7 +136,6 @@ quick_open_move_selection :: proc(
 	app: ^App,
 	rt: ^alicorn.Runtime,
 	direction: int,
-	during_description := false,
 ) -> bool {
 	if app == nil || rt == nil || !app.quick_open.open { return false }
 	results, results_ok := quick_open_results_get(app)
@@ -157,11 +152,10 @@ quick_open_move_selection :: proc(
 			_ = alicorn.virtual_list_ensure_visible(rt, app.quick_open.results_node, app.quick_open.selected, "Scratchpad Quick Open selection visibility")
 		}
 	}
-	if !during_description { alicorn.invalidate_root(rt, "Scratchpad Quick Open selection moved") }
 	return true
 }
 
-quick_open_execute_selected :: proc(app: ^App, rt: ^alicorn.Runtime, from_build := false) -> bool {
+quick_open_execute_selected :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app == nil || rt == nil || !app.quick_open.open { return false }
 	results, results_ok := quick_open_results_get(app)
 	if !results_ok { return true }
@@ -170,30 +164,18 @@ quick_open_execute_selected :: proc(app: ^App, rt: ^alicorn.Runtime, from_build 
 		app.quick_open.selected,
 	)
 	if app.quick_open.selected < 0 { app.quick_open.selected = 0; return true }
-	return quick_open_execute(app, rt, results[app.quick_open.selected].path, from_build)
+	return quick_open_execute(app, rt, results[app.quick_open.selected].path)
 }
 
-quick_open_text_change :: proc(
-	state: rawptr,
-	rt: ^alicorn.Runtime,
-	change: alicorn.Text_Change,
-	invalidate := true,
-) {
+quick_open_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
 	app := cast(^App)state
-	if app == nil || rt == nil || !app.quick_open.open || change.node != app.quick_open.query_node || !change.changed { return }
+	if app == nil || !app.quick_open.open || change.node != app.quick_open.query_node || !change.changed { return false }
 	scratchpad_text_set(&app.quick_open.query, change.text)
 	quick_open_results_cache_clear(app)
 	app.quick_open.selected = 0
 	if app.quick_open.error == QUICK_OPEN_RESULTS_ERROR {
 		find_set_message(&app.quick_open.error, "")
 	}
-	if invalidate { alicorn.invalidate_root(rt, "Scratchpad Quick Open query changed") }
-}
-
-quick_open_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
-	app := cast(^App)state
-	if app == nil || !app.quick_open.open || change.node != app.quick_open.query_node || !change.changed { return false }
-	quick_open_text_change(state, rt, change, invalidate=false)
 	return true
 }
 
@@ -208,7 +190,7 @@ quick_open_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Point
 	return true
 }
 
-quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key, from_build := false) -> bool {
+quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || !app.quick_open.open { return false }
 	picker_focus_query(rt, key, app.quick_open.query_node)
 	#partial switch key {
@@ -216,12 +198,12 @@ quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Appl
 		quick_open_close_surface(app, rt)
 		return true
 	case .Return:
-		if !app.quick_open.loading || app.quick_open.ready { return quick_open_execute_selected(app, rt, from_build) }
+		if !app.quick_open.loading || app.quick_open.ready { return quick_open_execute_selected(app, rt) }
 		return true
 	case .Up:
-		return quick_open_move_selection(app, rt, -1, from_build)
+		return quick_open_move_selection(app, rt, -1)
 	case .Down:
-		return quick_open_move_selection(app, rt, 1, from_build)
+		return quick_open_move_selection(app, rt, 1)
 	case:
 		return true
 	}

@@ -312,7 +312,6 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 						if gui.button(ui,"Show Pinned",key="pinned-show-from-source",width=112,height=26,variant=.Toolbar) {
 							app.pinned.narrow_source=false
 							app.pinned.focus_pending=true
-							alicorn.invalidate_root(rt,"Opened Pinned beside source")
 						}
 					}
 				}
@@ -406,20 +405,17 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 					if gui.button(ui, "Save & Close", key="dirty-close-save", width=130, height=34, variant=.Primary) {
 						if !frame_deferred_action_schedule(app, .Close_After_Save) {
 							set_error(app, "Could not queue save-and-close until the current frame is complete.")
-							alicorn.invalidate_root(rt, "Scratchpad could not defer save-and-close")
 						}
 					}
 					if gui.button(ui, "Discard", key="dirty-close-discard", width=100, height=34) {
 						if !frame_deferred_action_schedule(app, .Close_With_Discard) {
 							set_error(app, "Could not queue discard-and-close until the current frame is complete.")
-							alicorn.invalidate_root(rt, "Scratchpad could not defer discard-and-close")
 						}
 					}
 				}
 				if gui.button(ui, "Cancel", key="dirty-close-cancel", width=90, height=34, variant=.Quiet) {
 					if !frame_deferred_action_schedule(app, .Cancel_Close_Prompt) {
 						set_error(app, "Could not queue close cancellation until the current frame is complete.")
-						alicorn.invalidate_root(rt, "Scratchpad could not defer close cancellation")
 					}
 				}
 			}
@@ -564,7 +560,6 @@ build_startup_notice :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		gui.text(ui, app.backend.state.startup_notice, style=gui.layout_style(.Row, height=42), text_style=alicorn.Text_Style{overflow=.Wrap})
 		if gui.button(ui, "Dismiss", key="scratchpad-startup-notice-dismiss", width=82, height=24) {
 			app.recovery_notice_dismissed = true
-			alicorn.invalidate_root(rt, "Scratchpad recovery notice dismissed")
 		}
 	}
 }
@@ -684,7 +679,6 @@ git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtim
 			state=alicorn.Button_State{selected=!app.git.sidebar_open}, variant=.Quiet) {
 			if app.git.sidebar_open {
 				app.git.sidebar_open = false
-				alicorn.invalidate_root(rt, "Scratchpad Files sidebar selected")
 			}
 		}
 		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=scaled(rt, 58), height=scaled(rt, 28),
@@ -692,7 +686,6 @@ git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtim
 			if !app.git.sidebar_open {
 				app.git.sidebar_open = true
 				app.workspace_projection_mode = false
-				alicorn.invalidate_root(rt, "Scratchpad Source Control sidebar selected")
 			}
 		}
 		_ = gui.tooltip(ui, "Local Source Control")
@@ -711,7 +704,6 @@ workspace_projection_select :: proc(app: ^App, rt: ^alicorn.Runtime, kind: strin
 		app.structural_view_scroll_owner = 0
 		projection_sidebar_window_clear(app)
 	}
-	if changed { alicorn.invalidate_root(rt, "Scratchpad structural projection selected") }
 }
 
 scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {

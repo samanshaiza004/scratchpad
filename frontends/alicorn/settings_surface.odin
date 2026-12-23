@@ -42,7 +42,6 @@ settings_category_select :: proc(app: ^App, rt: ^alicorn.Runtime, category: Sett
 	if scroll, found := alicorn.node_by_key(rt, gui.key_string("scratchpad-settings-scroll"), .Scroll_Region); found {
 		_ = alicorn.scroll_region_set_offset(rt, scroll, 0, "Scratchpad Settings category changed")
 	}
-	alicorn.invalidate_root(rt, "Scratchpad Settings category changed")
 }
 
 settings_surface_build :: proc(
@@ -182,8 +181,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		if ui != nil {
 			if gui.row(ui, label="settings-theme-actions", height=control_height, gap=8, align=.Start) {
 				if gui.button(ui, "Reload themes", key="settings-theme-reload", height=control_height) {
-					if scratchpad_theme_catalog_reload(app) { alicorn.invalidate_root(rt, "Scratchpad installed theme catalog reloaded") }
-					else { set_error(app, "Could not reload the local theme folder.") }
+					if !scratchpad_theme_catalog_reload(app) { set_error(app, "Could not reload the local theme folder.") }
 				}
 				if gui.button(ui, "Import…", key="settings-theme-import", height=control_height) {
 					if !frame_deferred_action_schedule(app, .Theme_Import) { set_error(app, "Could not open the theme import dialog.") }
@@ -201,7 +199,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		if ui != nil {
 			options := [?]alicorn.Select_Option{{key=1, label="Ctrl/Cmd + Alt/Option + wheel"}, {key=2, label="Ctrl/Cmd + Shift + wheel"}, {key=3, label="Disabled"}}
 			choice := gui.select(ui, "Semantic zoom wheel gesture", options[:], u64(app.semantic_zoom_wheel)+1, gui.key_string("settings-semantic-zoom-wheel"), style=zoom_style)
-			if choice.changed { app.semantic_zoom_wheel = Semantic_Zoom_Wheel(choice.selected_key-1); scratchpad_preferences_save(app); alicorn.invalidate_root(rt, "semantic zoom gesture changed") }
+			if choice.changed { app.semantic_zoom_wheel = Semantic_Zoom_Wheel(choice.selected_key-1); scratchpad_preferences_save(app) }
 		}
 		settings_form_text(form, "settings-semantic-zoom-note", "Changes source visibility through Full, Focus, Skim, and Overview. Font zoom keeps its existing shortcuts.")
 		settings_form_text(form, "settings-editor-font-note", "Choose a font for your documents. The workbench font stays the same.")
@@ -260,7 +258,6 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		use_system_preferences := !app.accessibility_appearance_override_enabled
 		if settings_form_checkbox(form, "settings-accessibility-use-system", "Use system accessibility preferences", &use_system_preferences) {
 			app.accessibility_appearance_override_enabled = !use_system_preferences
-			alicorn.invalidate_root(rt, "Scratchpad accessibility appearance source changed")
 		}
 		observation := alicorn.style_root_accessibility_observation_get(rt)
 		preferences := app.accessibility_appearance
@@ -276,7 +273,6 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		differentiate_changed := settings_form_checkbox(form, "settings-accessibility-differentiate-without-color", "Differentiate without color", &differentiate_without_color, disabled)
 		if contrast_changed || motion_changed || transparency_changed || differentiate_changed {
 			app.accessibility_appearance = alicorn.Accessibility_Appearance_Preferences{increased_contrast=increased_contrast, reduce_motion=reduce_motion, reduce_transparency=reduce_transparency, differentiate_without_color=differentiate_without_color}
-			alicorn.invalidate_root(rt, "Scratchpad accessibility preferences changed")
 		}
 		settings_form_text(form, "settings-accessibility-scope-note", "These controls affect Scratchpad only. Your operating system settings are unchanged.")
 	}
@@ -285,7 +281,6 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 // Alicorn moves focus into the Settings modal and returns it on close.
 settings_surface_show :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.settings_surface_open = true
-	alicorn.invalidate_root(rt, "Scratchpad Settings opened")
 }
 
 settings_surface_close :: proc(app: ^App, rt: ^alicorn.Runtime, accept_preview := true) {
@@ -299,14 +294,12 @@ settings_surface_close :: proc(app: ^App, rt: ^alicorn.Runtime, accept_preview :
 		app.theme_preview_original_id, app.theme_preview_original_name = "", ""
 	}
 	app.settings_surface_open = false
-	alicorn.invalidate_root(rt, "Scratchpad Settings closed")
 }
 
 settings_surface_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil || !app.settings_surface_open { return }
 	if app.theme_customize_open {
 		app.theme_customize_open = false
-		alicorn.invalidate_root(rt, "Scratchpad theme customization cancelled")
 		return
 	}
 	scratchpad_theme_preview_cancel(app, rt)

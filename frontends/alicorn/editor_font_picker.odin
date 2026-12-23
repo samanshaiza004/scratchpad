@@ -82,7 +82,6 @@ scratchpad_editor_font_picker_open :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.editor_font_picker_results_owner = 0
 	app.editor_font_picker_selected = 0
 	scratchpad_text_set(&app.editor_font_picker_query, "")
-	alicorn.invalidate_root(rt, "Scratchpad editor font picker opened")
 }
 
 scratchpad_editor_font_picker_close :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -91,21 +90,13 @@ scratchpad_editor_font_picker_close :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.editor_font_picker_query_node = 0
 	app.editor_font_picker_results_owner = 0
 	scratchpad_text_set(&app.editor_font_picker_query, "")
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad editor font picker closed") }
-}
-
-scratchpad_editor_font_picker_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change, invalidate := true) {
-	app := cast(^App)state
-	if app == nil || rt == nil || !app.editor_font_picker_open || change.node != app.editor_font_picker_query_node || !change.changed { return }
-	scratchpad_text_set(&app.editor_font_picker_query, change.text)
-	app.editor_font_picker_selected = 0
-	if invalidate { alicorn.invalidate_root(rt, "Scratchpad editor font picker query changed") }
 }
 
 scratchpad_editor_font_picker_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
 	app := cast(^App)state
 	if app == nil || rt == nil || !app.editor_font_picker_open || change.node != app.editor_font_picker_query_node || !change.changed { return false }
-	scratchpad_editor_font_picker_text_change(state, rt, change, invalidate=false)
+	scratchpad_text_set(&app.editor_font_picker_query, change.text)
+	app.editor_font_picker_selected = 0
 	return true
 }
 
@@ -143,7 +134,6 @@ scratchpad_editor_font_picker_move :: proc(app: ^App, rt: ^alicorn.Runtime, delt
 			_ = alicorn.virtual_list_ensure_visible(rt, app.editor_font_picker_results_owner, app.editor_font_picker_selected, "Scratchpad editor font picker selection visibility")
 		}
 	}
-	alicorn.invalidate_root(rt, "Scratchpad editor font picker selection moved")
 	return true
 }
 

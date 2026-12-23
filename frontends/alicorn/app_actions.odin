@@ -12,7 +12,7 @@ application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alico
 	if command == action_id_for(ACTION_PIN_SELECTION) { pinned_command(app, rt, "add"); return }
 	if command == action_id_for(ACTION_PINNED_FOCUS) { pinned_focus_request(app, rt); return }
 	if command == action_id_for(ACTION_PINNED_TOGGLE) {
-		if app.pinned.visible { if app.pinned.editing {pinned_edit_finish(app,rt);if app.pinned.editing{return}};app.pinned.visible=false; app.pinned.narrow_source=true; app.editor_focus_pending=true; alicorn.invalidate_root(rt,"Scratchpad hid Pinned references") }
+		if app.pinned.visible { if app.pinned.editing {pinned_edit_finish(app,rt);if app.pinned.editing{return}};app.pinned.visible=false; app.pinned.narrow_source=true; app.editor_focus_pending=true }
 		else { pinned_focus_request(app,rt) }
 		return
 	}
@@ -23,7 +23,6 @@ application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alico
 	}
 	if command == action_id_for(ACTION_WORKSPACE_RECENT) {
 		app.recent_workspaces_open = true
-		alicorn.invalidate_root(rt, "Scratchpad opened recent workspaces")
 		return
 	}
 	if command == action_id_for(ACTION_WORKSPACE_ADDRESS) {
@@ -112,7 +111,6 @@ editor_toggle_wrap_mode :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	case .Off: view.wrap_mode = .Auto
 	}
 	view.wrap_measurement_width = -1
-	alicorn.invalidate_root(rt, "Scratchpad per-document word-wrap preference changed")
 }
 
 editor_resolve_conflict :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string, keep_mine: bool) {
@@ -123,7 +121,6 @@ editor_resolve_conflict :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: st
 		if !deferred_action_enqueue(app, kind, value=document_id) {
 			set_error(app, "Could not queue conflict resolution behind pending edits.")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad conflict resolution queued behind pending edits")
 		return
 	}
 	editor_resolve_conflict_now(app, rt, document_id, keep_mine)
@@ -145,7 +142,7 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 	if action_id == ACTION_PIN_SELECTION { pinned_command(app,rt,"add"); return }
 	if action_id == ACTION_PINNED_FOCUS { pinned_focus_request(app,rt); return }
 	if action_id == ACTION_PINNED_TOGGLE {
-		if app.pinned.visible { if app.pinned.editing {pinned_edit_finish(app,rt);if app.pinned.editing{return}};app.pinned.visible=false; app.pinned.narrow_source=true; app.editor_focus_pending=true; alicorn.invalidate_root(rt,"Scratchpad hid Pinned references") }
+		if app.pinned.visible { if app.pinned.editing {pinned_edit_finish(app,rt);if app.pinned.editing{return}};app.pinned.visible=false; app.pinned.narrow_source=true; app.editor_focus_pending=true }
 		else { pinned_focus_request(app,rt) }
 		return
 	}
@@ -191,7 +188,6 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 	}
 	if editor_active_preedit(app) && (action_id == ACTION_EDIT_UNDO || action_id == ACTION_EDIT_REDO || action_id == ACTION_SELECTION_EXPAND) {
 		set_error(app, "Finish or cancel the active text composition before changing editor history or expanding selection.")
-		alicorn.invalidate_root(rt, "Scratchpad history command refused during IME composition")
 		return
 	}
 	if len(app.editor_edits) > 0 && (action_id == ACTION_EDIT_UNDO || action_id == ACTION_EDIT_REDO) {
@@ -201,7 +197,6 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 		if !deferred_action_enqueue(app, .Action, value=action_id, document_id=app.backend.state.active) {
 			set_error(app, "Could not queue Undo/Redo behind pending editor edits.")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad history action queued behind pending editor edits")
 		return
 	}
 	entry, found := find_action(&app.backend.state, action_id)
@@ -239,7 +234,6 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 		if !deferred_action_enqueue(app, .Action, value=action_id, document_id=app.backend.state.active) {
 			set_error(app, "Could not queue the command behind pending editor edits.")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad command queued behind editor edits")
 		return
 	}
 	if document, found := find_document(&app.backend.state, app.backend.state.active); found {
@@ -311,13 +305,11 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 			text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
 			if !clipboard_ok {
 				set_error(app, "Could not read text from the system clipboard.")
-				alicorn.invalidate_root(rt, "Scratchpad smart paste clipboard read failed")
 				break
 			}
 			defer delete(text, context.allocator)
 			if len(text) > int(bridge.MAX_EDIT_BYTES) {
 				set_error(app, "Clipboard text exceeds the 128 KiB per-edit limit.")
-				alicorn.invalidate_root(rt, "Scratchpad rejected oversized Markdown smart paste")
 				break
 			}
 			clipboard_text = string(text)
@@ -341,7 +333,6 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 		}
 		if action_id == ACTION_DOCUMENT_FORMAT && response.ok && response.command_outcome == "no_op" {
 			set_error(app, "Table is already aligned.")
-			alicorn.invalidate_root(rt, "Scratchpad reported an unchanged table format")
 		}
 		if response.ok && response.editor_selection.document_id != "" {
 			selection_only := response.command_outcome == "selection_only"
@@ -366,14 +357,12 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 			}
 			sync_runtime_actions(app, rt)
 			sync_menu_states(app)
-			alicorn.invalidate_root(rt, "Scratchpad workspace refreshed")
 		} else {
 			handle_command_result(app, rt, &response)
 		}
 		bridge.backend_command_result_destroy(&response, context.allocator)
 	case:
 		set_error(app, fmt.tprintf("Action %s is not available in the Alicorn shell yet", action_id))
-		alicorn.invalidate_root(rt, "unavailable Scratchpad action")
 	}
 	alicorn.cause_end(rt, cause)
 }

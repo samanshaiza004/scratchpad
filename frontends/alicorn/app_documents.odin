@@ -12,7 +12,6 @@ handle_command_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^bridge.B
 		clear_close_prompt(app)
 		app.close_document_id, _ = strings.clone(result.close_decision.document_id, context.allocator)
 		set_error(app, "")
-		alicorn.invalidate_root(rt, "Scratchpad requested a dirty-close decision")
 		return
 	}
 	if result.state_changed {
@@ -32,17 +31,14 @@ handle_command_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^bridge.B
 			editor_window_destroy(&app.editor_window)
 			app.editor_window_ready = false
 		}
-		alicorn.invalidate_root(rt, "Scratchpad command published new state")
 	}
 	if !result.ok {
 		set_error(app, result.message)
-		alicorn.invalidate_root(rt, "Scratchpad command failed")
 		return
 	}
 	set_error(app, "")
 	if app.close_document_id != "" && !document_is_open(&app.backend.state, app.close_document_id) {
 		clear_close_prompt(app)
-		alicorn.invalidate_root(rt, "Scratchpad closed prompted document")
 	}
 }
 

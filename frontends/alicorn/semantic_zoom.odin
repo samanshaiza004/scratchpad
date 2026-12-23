@@ -262,7 +262,6 @@ semantic_zoom_set_depth :: proc(app: ^App, rt: ^alicorn.Runtime, depth: int, sou
 	}
 	if len(app.editor_edits) > 0 || view.preedit_active || view.preedit_recoverable || view.dragging_selection {
 		set_error(app, "Finish the current input before changing semantic detail.")
-		alicorn.invalidate_root(rt, "semantic zoom waits for committed source")
 		return false
 	}
 	next_depth := clamp(depth, 0, 3)
@@ -279,12 +278,10 @@ semantic_zoom_set_depth :: proc(app: ^App, rt: ^alicorn.Runtime, depth: int, sou
 		view.zoom.depth, view.zoom.waiting = 0, false
 		view.restore_y_pending = true
 		view.restore_token = alicorn.RESTORE_TOKEN_NONE
-		alicorn.invalidate_root(rt, "Scratchpad restored full source after a rejected zoom transition")
 		return false
 	}
 	view.restore_y_pending = true
 	view.restore_token = alicorn.RESTORE_TOKEN_NONE
-	alicorn.invalidate_root(rt, "semantic zoom changed source visibility")
 	return true
 }
 
@@ -412,7 +409,6 @@ semantic_zoom_reveal_input :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Edito
 	}
 	view.restore_y_pending = true
 	view.restore_token = alicorn.RESTORE_TOKEN_NONE
-	alicorn.invalidate_root(rt, "Scratchpad revealed source before editing or caret navigation")
 }
 
 semantic_zoom_cancel_request :: proc(app: ^App, zoom: ^Editor_Semantic_Zoom) {
@@ -488,7 +484,6 @@ semantic_zoom_toggle_fold :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: 
 		if view.zoom.index_ready { alicorn.virtual_list_height_index_destroy(&view.zoom.index); view.zoom.index_ready = false }
 		view.restore_y_pending = true
 		view.restore_token = alicorn.RESTORE_TOKEN_NONE
-		alicorn.invalidate_root(rt, "Scratchpad toggled a source fold in place")
 		return
 	}
 }
@@ -559,6 +554,8 @@ semantic_zoom_scroll_capture :: proc(app: ^App, rt: ^alicorn.Runtime, event: ali
 		}
 	}
 	_ = semantic_zoom_set_depth(app, rt, view.zoom.depth+step, source)
+	// No update policy covers wheel input.
+	alicorn.invalidate_root(rt, "Scratchpad semantic zoom wheel gesture")
 	return true
 }
 

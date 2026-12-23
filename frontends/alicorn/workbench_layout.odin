@@ -226,7 +226,6 @@ scratchpad_workbench_group_tabs_build :: proc(
 		set_error(app, "Could not activate the selected workbench view.")
 		return
 	}
-	alicorn.invalidate_root(rt, "Scratchpad workbench tab selected")
 }
 
 workbench_pane_render_node :: proc(
@@ -367,7 +366,6 @@ workbench_group_render :: proc(
 							centered_text(ui, "This editor is not active in the shared editing session.", muted=true)
 							if gui.button(ui, "Activate Editor", key=fmt.tprintf("activate-editor-view-%d", u64(view.id)), width=150, height=32, variant=.Toolbar) {
 								_ = app_workbench_activate_view(app, rt, view.id)
-								alicorn.invalidate_root(rt, "Scratchpad activated an editor view")
 							}
 						}
 					} else if gui.key_scope(ui, gui.key_string(document.id)) {

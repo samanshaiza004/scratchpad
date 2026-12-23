@@ -161,7 +161,6 @@ git_commit_form :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, staged_cou
 		text_style=alicorn.Text_Style{overflow=.Wrap}, content_style=GIT_SIDEBAR_ACTION_CONTENT) {
 		if !frame_deferred_action_schedule(app, .Git_Commit, value=app.git.commit.message.text) {
 			set_error(app, "Could not queue the Git commit until the current view finishes rendering.")
-			alicorn.invalidate_root(rt, "Scratchpad could not queue a Git commit")
 		}
 	}
 }
@@ -184,7 +183,6 @@ git_defer_path_mutation :: proc(app: ^App, rt: ^alicorn.Runtime, command, path, 
 	if !frame_deferred_action_schedule(app, .Git_Path_Mutation, path=path,
 		git_command=command, git_original_path=original_path) {
 		set_error(app, "Could not queue the Git path update until the current view finishes rendering.")
-		alicorn.invalidate_root(rt, "Scratchpad could not queue a Git path update")
 	}
 }
 
@@ -193,7 +191,6 @@ git_path_mutation :: proc(app: ^App, rt: ^alicorn.Runtime, command, path, origin
 	response := bridge.backend_command(&app.backend, command, path=path, git_original_path=original_path)
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad Git path updated")
 }
 
 git_commit :: proc(app: ^App, rt: ^alicorn.Runtime, message: string) {
@@ -206,5 +203,4 @@ git_commit :: proc(app: ^App, rt: ^alicorn.Runtime, message: string) {
 		app.git.commit.clear_pending = true
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad Git commit submitted")
 }
