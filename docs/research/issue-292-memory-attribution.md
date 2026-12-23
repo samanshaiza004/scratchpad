@@ -345,3 +345,58 @@ custom-titlebar variants);
 `smoke --backend=d3d12` passed clean and recovery; `build` succeeded with only
 the pre-existing warnings. The hold on `codex/integrate-313-arena` is lifted and
 the branch is merged to Scratchpad `main`.
+
+## Plateau addendum (Alicorn `c9473d7`)
+
+The residuals above were attributed to allocator retention. They were leaks.
+Runs long enough to show a plateau, and pprof's blind spot for C memory, are
+what separated the two. Three causes, all fixed:
+
+1. **Tree-sitter binding leak (Scratchpad `5363a22`).** In go-tree-sitter 0.25.0
+   `QueryCaptures.Next` allocates a `TSQueryMatch` with `C.malloc` and never
+   frees it, so a syntax pass leaks one block per capture: about 7 MiB per edit
+   in a 1.4 MB file with 20,000 functions. Neither Go's heap counters nor the
+   Odin tracker sees it. This was all of the reopen growth. Highlights are now read through
+   `QueryMatches`, which frees its match, and sorted into the order the old
+   iterator gave. The published highlights were identical for 2,500 Go files and
+   for 400 TypeScript files under both the TypeScript and TSX grammars.
+2. **Shape cache bounded only by entries (Alicorn `6edf828`).** The driver types
+   one ever longer line, and every key cached the whole line again. The cache
+   now also stays within 8 MiB.
+3. **Presenter temporary memory (Alicorn `c9473d7`).** The WebGPU text pass
+   builds a winner per byte for overlapping color spans in
+   `context.temp_allocator`, which the host never resets. It is now released
+   when a frame has been encoded. The earlier test that ruled the presenter out
+   used an empty document, which has no spans.
+
+Same driver and debug build; private MiB:
+
+| Type into the 1.4 MiB file | settled | 320 | 640 | 960 | 1,280 | 1,600 | idle |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Before (640-character run) | 488 | | 844 | | | | 859 |
+| With 1 | 473 | | 577 | | 668 | | |
+| With 1 and 2 | 481 | 535 | 564 | 588 | 623 | 651 | |
+| With 1, 2 and 3 | 480 | 509 | 514 | 521 | 514 | 522 | 518 |
+
+The run with 1 continued to 776 at 1,920 characters and 892 at 2,560. The run
+with 1 and 2 stopped just after 1,600 characters because one key was counted
+twice, so it has no idle sample.
+
+| Open and close the 1.4 MiB file | warm | 10 | 50 | 100 | idle |
+| --- | --- | --- | --- | --- | --- |
+| Before | 437 | | | 834 | 828 |
+| With 1 | 433 | 475 | 478 | 478 | 426 |
+
+Each row is one run. `HeapSys` is flat at about 102 MiB while typing and 63 MiB
+while reopening.
+
+### Still open
+
+- **Allocation churn.** A syntax pass still allocates tens of MiB of Go memory:
+  it rebuilds every highlight, fold, symbol and selection range of the document
+  for each edit. This costs CPU and does not accumulate.
+- **Long lines are slow.** In the 2,560-character run the time per key rose from
+  33 ms to about 500 ms as the line grew (debug build), which also let more
+  syntax passes run per key.
+- Not measured: idle beyond 30 s, sessions of hours, other document sizes,
+  release builds, other platforms.
