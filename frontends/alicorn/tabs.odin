@@ -4,6 +4,7 @@ import alicorn "alicorn:runtime"
 import bridge "./bridge"
 
 select_document :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
+	if frame_defer_if_describing(app, rt, .Select_Document, value=document_id) { return }
 	if app.pinned.editing && document_id!=app.pinned.edit_document_id {
 		pinned_edit_finish(app,rt,false)
 		if app.pinned.editing { return }

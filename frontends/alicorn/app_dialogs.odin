@@ -74,6 +74,7 @@ shutdown_advance :: proc(app: ^App, rt: ^alicorn.Runtime) {
 }
 
 shutdown_save_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if frame_defer_if_describing(app, rt, .Shutdown_Save_All) { return }
 	if app == nil || !app.backend.started || len(app.editor_edits) > 0 { return }
 	document_ids := make([dynamic]string, 0, allocator=context.allocator)
 	for document in app.backend.state.documents {
@@ -279,6 +280,7 @@ save_as_to_path :: proc(app: ^App, rt: ^alicorn.Runtime, document_id, path: stri
 }
 
 save_as_confirm_overwrite :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if app != nil && frame_defer_if_describing(app, rt, .Save_As_Confirm, source_start=app.save_as_confirmation_token) { return }
 	if app == nil || rt == nil || !app.save_as_confirmation_open || app.save_as_confirmation_token == 0 { return }
 	response := bridge.backend_command(
 		&app.backend, "confirm_save_as",
@@ -293,6 +295,7 @@ save_as_confirm_overwrite :: proc(app: ^App, rt: ^alicorn.Runtime) {
 }
 
 save_as_cancel_overwrite :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if app != nil && frame_defer_if_describing(app, rt, .Save_As_Cancel, source_start=app.save_as_confirmation_token) { return }
 	if app == nil || rt == nil || !app.save_as_confirmation_open { return }
 	response := bridge.backend_command(
 		&app.backend, "cancel_save_as",
@@ -416,6 +419,7 @@ request_theme_import_dialog :: proc(app: ^App, rt: ^alicorn.Runtime) {
 }
 
 request_close_document :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
+	if frame_defer_if_describing(app, rt, .Close_Document, value=document_id) { return }
 	if document_id == "" { return }
 	if editor_document_has_recoverable_preedit(app, document_id) {
 		if app.close_document_id != document_id {

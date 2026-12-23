@@ -14,7 +14,6 @@ Floating_Window_State :: struct {
 	runtime: ^alicorn.Runtime,
 	document_id: string,
 	services: gui.UI_Host_Services,
-	after_frame_previous_ui_description_runtime: ^alicorn.Runtime,
 	visible_window_lane: bridge.Visible_Window_Lane,
 	editor_window: Editor_Window,
 	editor_window_ready: bool,
@@ -547,8 +546,6 @@ floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
 	defer floating_editor_scope_leave(window, app, &scope)
 	if !scratchpad_styles_ensure(app, rt) { return }
 	editor_accessibility_requests_drain(app, rt)
-	window.after_frame_previous_ui_description_runtime = app.ui_description_runtime
-	app.ui_description_runtime = rt
 	document_column, described := gui.layout_begin(
 		ui, gui.layout_style(.Column, grow=1, gap=0, clip=true),
 		label="scratchpad-floating-document",
@@ -599,7 +596,6 @@ floating_window_after_frame :: proc(state: rawptr, rt: ^alicorn.Runtime) {
 	app, scope := floating_editor_scope_enter(window, rt)
 	if app == nil { return }
 	defer floating_editor_scope_leave(window, app, &scope)
-	app.ui_description_runtime = window.after_frame_previous_ui_description_runtime
 	editor_view_restore_after_frame(app, rt, app.editor_scroll_owner)
 	if app.editor_focus_pending && app.editor_scroll_owner != 0 {
 		if alicorn.focus(rt, app.editor_scroll_owner) { app.editor_focus_pending = false }
@@ -642,6 +638,7 @@ floating_window_document_heading :: proc(app: ^App, document: bridge.State_Docum
 }
 
 floating_window_save :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
+	if frame_defer_if_describing(app, rt, .Save_Document, value=document_id) { return }
 	if app == nil || !app.backend.started || !document_is_open(&app.backend.state, document_id) { return }
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Save_Document, value=document_id) { set_error(app, "Could not queue the floating document save.") }

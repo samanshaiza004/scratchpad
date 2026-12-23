@@ -24,12 +24,12 @@ test_git_diff_deferred_action_owns_snapshot_and_rejects_repository_switch :: pro
 	defer delete(revision, context.allocator)
 
 	queued := git_defer_open_diff(&app, nil, "commit", path, revision, beside=true)
-	defer deferred_action_destroy(&app.frame_deferred_action)
-	testing.expect(t, queued && app.frame_deferred_action_pending,
+	defer frame_deferred_actions_clear(&app)
+	testing.expect(t, queued && len(app.frame_deferred) == 1,
 		"opening a History diff should queue an owned post-frame request")
 	if !queued { return }
 
-	action := app.frame_deferred_action
+	action := app.frame_deferred[0]
 	delete(path, context.allocator)
 	delete(revision, context.allocator)
 	path, revision = "", ""
@@ -41,9 +41,11 @@ test_git_diff_deferred_action_owns_snapshot_and_rejects_repository_switch :: pro
 	testing.expect(t, git_deferred_diff_matches_repository(&app, action.document_id),
 		"the request should remain valid for the repository that produced its History snapshot")
 
-	duplicate_queued := frame_deferred_action_schedule(&app, .Git_Open_Diff, value="later-revision")
-	testing.expect(t, !duplicate_queued && app.frame_deferred_action.value == "0123456789abcdef",
-		"rapid repeated clicks in one frame must not replace or duplicate the first owned request")
+	_ = frame_deferred_action_schedule(&app, .Git_Open_Diff, value="later-revision")
+	_ = frame_deferred_action_schedule(&app, .Git_Open_Diff, value="later-revision")
+	testing.expect(t, len(app.frame_deferred) == 2 && app.frame_deferred[0].value == "0123456789abcdef" &&
+		app.frame_deferred[1].value == "later-revision",
+		"a later request must queue behind the first, and a repeat of it must not queue twice")
 
 	delete(app.backend.state.git.root, context.allocator)
 	app.backend.state.git.root, _ = strings.clone("/workspace/second", context.allocator)
@@ -59,7 +61,7 @@ test_workbench_open_beside_is_deferred_until_after_description :: proc(t: ^testi
 		return
 	}
 	defer workbench_model_destroy(&app.workbench_model)
-	defer deferred_action_destroy(&app.frame_deferred_action)
+	defer frame_deferred_actions_clear(&app)
 
 	window := app_workbench_window(&app)
 	if window == nil { testing.expect(t, false, "the initialized pane model should have a window"); return }
@@ -67,9 +69,9 @@ test_workbench_open_beside_is_deferred_until_after_description :: proc(t: ^testi
 	git_defer_workbench_open_beside(&app, nil, .Git_History)
 
 	window = app_workbench_window(&app)
-	testing.expect(t, app.frame_deferred_action_pending &&
-		app.frame_deferred_action.kind == .Workbench_Open_Beside &&
-		app.frame_deferred_action.workbench_content_kind == .Git_History,
+	testing.expect(t, len(app.frame_deferred) == 1 &&
+		app.frame_deferred[0].kind == .Workbench_Open_Beside &&
+		app.frame_deferred[0].workbench_content_kind == .Git_History,
 		"a UI split action should be represented as a post-frame workbench mutation")
 	testing.expect(t, window != nil && len(window.nodes) == initial_nodes &&
 		len(window.groups) == initial_groups && len(window.views) == initial_views &&

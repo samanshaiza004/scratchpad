@@ -259,6 +259,10 @@ projection_sidebar_row :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, seg
 }
 
 projection_sidebar_navigate :: proc(app: ^App, rt: ^alicorn.Runtime, segment: bridge.Semantic_View_Segment, toggle_task: bool) -> bool {
+	if app != nil && frame_defer_if_describing(app, rt, .Structural_Navigate, document_id=segment.document_id,
+		editor_revision=segment.source_revision, source_start=u64(segment.start_byte), discard=toggle_task) {
+		return segment.status == "current"
+	}
 	if app == nil || rt == nil || segment.status != "current" { return false }
 	document, found := find_document(&app.backend.state, segment.document_id)
 	if !found || document.editor_revision != segment.source_revision ||

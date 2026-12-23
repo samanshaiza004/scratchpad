@@ -5,6 +5,7 @@ import alicorn "alicorn:runtime"
 import bridge "./bridge"
 
 application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
+	if frame_defer_if_describing(app, rt, .Menu_Command, source_start=u64(command)) { return }
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -116,6 +117,7 @@ editor_toggle_wrap_mode :: proc(app: ^App, rt: ^alicorn.Runtime) {
 }
 
 editor_resolve_conflict :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string, keep_mine: bool) {
+	if frame_defer_if_describing(app, rt, .Conflict_Keep_Mine if keep_mine else .Conflict_Reload, value=document_id) { return }
 	if app == nil || rt == nil || document_id == "" { return }
 	if len(app.editor_edits) > 0 {
 		kind := Deferred_Action_Kind.Conflict_Reload
@@ -139,6 +141,7 @@ editor_resolve_conflict_now :: proc(app: ^App, rt: ^alicorn.Runtime, document_id
 }
 
 dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
+	if frame_defer_if_describing(app, rt, .Dispatch_Action, value=action_id) { return }
 	if app == nil || rt == nil { return }
 	if action_id == ACTION_DOCUMENT_SHOW_TASKS { workspace_projection_select(app, rt, "tasks"); return }
 	if action_id == ACTION_DOCUMENT_SHOW_LINKS { workspace_projection_select(app, rt, "links"); return }

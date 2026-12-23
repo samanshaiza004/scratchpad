@@ -117,6 +117,9 @@ app_harness_open :: proc(
 
 app_harness_close :: proc(h: ^App_Harness) {
 	if h.app != nil {
+		// No test may leave a description reading state a command has freed.
+		testing.expectf(h.t, h.app.state_replaced_during_description == 0,
+			"%d descriptions had backend state replaced underneath them", h.app.state_replaced_during_description)
 		application_stop(h.app)
 		if h.ui.runtime != nil { testui.close(&h.ui) }
 		delete(h.app.backend_library)

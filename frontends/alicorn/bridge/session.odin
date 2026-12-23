@@ -818,6 +818,8 @@ Backend :: struct {
 	waiter:            Waiter_State,
 	state:             State_Envelope,
 	state_allocator:   mem.Allocator,
+	// Bumped each time state is replaced, which invalidates everything borrowed from it.
+	state_generation:  u64,
 	state_revision:    u64,
 	state_leases:      int,
 	resource_leases:   int,
@@ -1084,6 +1086,7 @@ backend_read_latest :: proc(backend: ^Backend, allocator := context.allocator) -
 	}
 	state_destroy(&backend.state, backend.state_allocator)
 	backend.state = state
+	backend.state_generation += 1
 	backend.state_allocator = allocator
 	backend.state_revision = state.revision
 	return true, true, ""

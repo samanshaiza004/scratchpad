@@ -167,5 +167,7 @@ workspace_context_menu_test_render :: proc(app: ^App, rt: ^alicorn.Runtime) -> b
 	workspace_context_menu_build(app, &ui, rt)
 	alicorn.style_environment_pop(&ui, theme_scope)
 	alicorn.end_frame(&ui)
+	// What a host runs from after_frame.
+	frame_deferred_action_run(app, rt)
 	return true
 }

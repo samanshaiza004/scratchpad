@@ -3,6 +3,7 @@ package main
 import "core:strings"
 import alicorn "alicorn:runtime"
 import bridge "./bridge"
+import alikit_tree "alikit:tree_view"
 
 Deferred_Action_Kind :: enum {
 	Action,
@@ -29,6 +30,24 @@ Deferred_Action_Kind :: enum {
 	Workbench_Open_Beside,
 	Git_Path_Mutation,
 	Git_Commit,
+	Drain_Edit_Queue,
+	Shutdown_Save_All,
+	Find_Replace_Current,
+	Find_Replace_All,
+	Save_As_Confirm,
+	Save_As_Cancel,
+	Workspace_Switch,
+	Recent_Workspace_Open,
+	Recent_Workspace_Clear,
+	Structural_Navigate,
+	Workspace_Mutation_Submit,
+	Workspace_Mutation_Save_And_Trash,
+	Show_Ignored_Files,
+	Tree_Event,
+	Search_Refresh,
+	Search_Close_Tab,
+	Menu_Command,
+	Dispatch_Action,
 }
 
 Deferred_Action :: struct {
@@ -157,8 +176,12 @@ frame_deferred_action_schedule :: proc(
 	workbench_content_kind: Workbench_Content_Kind = .Document,
 	git_untracked := false,
 	git_beside := false,
+	discard := false,
+	source_is_dir := false,
+	workspace_root := "",
+	workspace_mutation_kind: Workspace_Mutation_Kind = .None,
 ) -> bool {
-	if app == nil || app.frame_deferred_action_pending { return false }
+	if app == nil || len(app.frame_deferred) >= MAX_DEFERRED_ACTIONS { return false }
 	action := Deferred_Action{kind=kind}
 	if len(value) > 0 {
 		value_copy, err := strings.clone(value, context.allocator)
@@ -198,16 +221,96 @@ frame_deferred_action_schedule :: proc(
 	action.workbench_content_kind = workbench_content_kind
 	action.git_untracked = git_untracked
 	action.git_beside = git_beside
-	app.frame_deferred_action = action
-	app.frame_deferred_action_pending = true
+	action.discard = discard
+	action.source_is_dir = source_is_dir
+	action.workspace_mutation_kind = workspace_mutation_kind
+	if len(workspace_root) > 0 {
+		copy, err := strings.clone(workspace_root, context.allocator)
+		if err != nil { deferred_action_destroy(&action); return false }
+		action.workspace_root = copy
+	}
+	// One request described or delivered twice before the drain is one request.
+	for queued in app.frame_deferred {
+		if deferred_action_equal(queued, action) {
+			deferred_action_destroy(&action)
+			return true
+		}
+	}
+	if _, err := append(&app.frame_deferred, action); err != nil {
+		deferred_action_destroy(&action)
+		return false
+	}
 	return true
 }
 
+deferred_action_equal :: proc(a, b: Deferred_Action) -> bool {
+	return a.kind == b.kind && a.value == b.value && a.document_id == b.document_id &&
+		a.path == b.path && a.workspace_root == b.workspace_root &&
+		a.git_kind == b.git_kind && a.git_command == b.git_command &&
+		a.git_original_path == b.git_original_path &&
+		a.workbench_content_kind == b.workbench_content_kind &&
+		a.workspace_mutation_kind == b.workspace_mutation_kind &&
+		a.source_is_dir == b.source_is_dir && a.discard == b.discard &&
+		a.git_untracked == b.git_untracked && a.git_beside == b.git_beside &&
+		a.editor_revision == b.editor_revision && a.source_instance_id == b.source_instance_id &&
+		a.source_start == b.source_start && a.source_end == b.source_end &&
+		a.source_line == b.source_line
+}
+
+// frame_defer_if_describing is how a command stays safe to call from anywhere.
+// A command that replaces backend state calls it first and returns when it is
+// true: the running description still borrows that state, so the command is
+// queued with owned copies of its arguments and runs after the frame.
+frame_defer_if_describing :: proc(
+	app: ^App,
+	rt: ^alicorn.Runtime,
+	kind: Deferred_Action_Kind,
+	value: string = "",
+	path: string = "",
+	document_id: string = "",
+	editor_revision: u64 = 0,
+	source_start: u64 = 0,
+	source_end: u64 = 0,
+	source_line: u64 = 0,
+	discard := false,
+	source_is_dir := false,
+	workspace_root := "",
+	workspace_mutation_kind: Workspace_Mutation_Kind = .None,
+) -> bool {
+	if app == nil || rt == nil || !alicorn.description_is_open(rt) { return false }
+	if !frame_deferred_action_schedule(app, kind, value=value, path=path, document_id=document_id,
+		editor_revision=editor_revision, source_start=source_start, source_end=source_end,
+		source_line=source_line, discard=discard, source_is_dir=source_is_dir,
+		workspace_root=workspace_root, workspace_mutation_kind=workspace_mutation_kind) {
+		set_error(app, "Scratchpad could not queue that command. Try it again.")
+	}
+	// No invalidation here: a description that asks again each pass would never
+	// settle. The drain asks for the next one.
+	return true
+}
+
+// frame_deferred_action_run runs what was queued, in order. A command scheduled
+// while this runs waits for the next frame.
 frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || !app.frame_deferred_action_pending { return }
-	action := app.frame_deferred_action
-	app.frame_deferred_action = Deferred_Action{}
-	app.frame_deferred_action_pending = false
+	if app == nil || len(app.frame_deferred) == 0 { return }
+	pending := app.frame_deferred
+	app.frame_deferred = {}
+	defer delete(pending)
+	for &action in pending {
+		frame_deferred_action_apply(app, rt, &action)
+		deferred_action_destroy(&action)
+	}
+	alicorn.invalidate_root(rt, "Scratchpad ran deferred commands")
+}
+
+frame_deferred_actions_clear :: proc(app: ^App) {
+	if app == nil { return }
+	for &action in app.frame_deferred { deferred_action_destroy(&action) }
+	delete(app.frame_deferred)
+	app.frame_deferred = {}
+}
+
+frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^Deferred_Action) {
 	#partial switch action.kind {
 	case .Select_Document:
 		select_document(app, rt, action.value)
@@ -222,7 +325,7 @@ frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	case .Toggle_Manual_Fold:
 		manual_folding_toggle(app, rt, action.document_id, action.source_instance_id, action.editor_revision, action.source_start)
 	case .Pinned_Action:
-		pinned_apply_deferred(app, rt, action)
+		pinned_apply_deferred(app, rt, action^)
 	case .Theme_Select:
 		_ = scratchpad_theme_request_select(app, rt, action.value, persist=!app.theme_preview_active)
 	case .Theme_Treatment:
@@ -249,6 +352,56 @@ frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		close_after_save(app, rt)
 	case .Close_With_Discard:
 		close_with_discard(app, rt)
+	case .Save_Document:
+		floating_window_save(app, rt, action.value)
+	case .Conflict_Reload:
+		editor_resolve_conflict(app, rt, action.value, false)
+	case .Conflict_Keep_Mine:
+		editor_resolve_conflict(app, rt, action.value, true)
+	case .Menu_Command:
+		application_menu_command(app, rt, alicorn.Action_ID(action.source_start))
+	case .Dispatch_Action:
+		dispatch_action(app, rt, action.value)
+	case .Drain_Edit_Queue:
+		deferred_actions_run(app, rt)
+	case .Shutdown_Save_All:
+		shutdown_save_all(app, rt)
+	case .Find_Replace_Current:
+		_ = find_replace_current(app, rt)
+	case .Find_Replace_All:
+		_ = find_replace_all(app, rt)
+	case .Save_As_Confirm:
+		if action.source_start == app.save_as_confirmation_token { save_as_confirm_overwrite(app, rt) }
+	case .Save_As_Cancel:
+		if action.source_start == app.save_as_confirmation_token { save_as_cancel_overwrite(app, rt) }
+	case .Workspace_Switch:
+		workspace_address_request_switch(app, rt, action.path, action.discard)
+	case .Recent_Workspace_Open:
+		recent_workspace_open(app, rt, action.path)
+	case .Recent_Workspace_Clear:
+		recent_workspace_clear(app, rt)
+	case .Structural_Navigate:
+		segment := bridge.Semantic_View_Segment{
+			status="current",
+			document_id=action.document_id,
+			source_revision=action.editor_revision,
+			start_byte=auto_cast action.source_start,
+		}
+		_ = projection_sidebar_navigate(app, rt, segment, action.discard)
+	case .Workspace_Mutation_Submit:
+		if action.workspace_mutation_kind == app.workspace_mutation_kind { workspace_mutation_submit(app, rt, action.discard) }
+	case .Workspace_Mutation_Save_And_Trash:
+		workspace_mutation_save_and_trash(app, rt)
+	case .Show_Ignored_Files:
+		tree_set_show_ignored_files(app, rt, action.discard)
+	case .Tree_Event:
+		if action.workspace_root == app.tree_root_path {
+			workspace_tree_apply_deferred(app, rt, alikit_tree.Event_Kind(action.source_start), action.path, action.source_is_dir)
+		}
+	case .Search_Refresh:
+		workspace_search_start_query(app, rt, action.discard)
+	case .Search_Close_Tab:
+		_ = workspace_search_close_tab(app, rt)
 	case .Cancel_Close_Prompt:
 		clear_close_prompt(app)
 		deferred_actions_run(app, rt)
@@ -262,7 +415,6 @@ frame_deferred_action_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		set_error(app, "Scratchpad received an unsupported deferred frame action.")
 		alicorn.invalidate_root(rt, "Scratchpad rejected an unsupported deferred frame action")
 	}
-	deferred_action_destroy(&action)
 }
 
 deferred_actions_clear :: proc(app: ^App) {
@@ -274,6 +426,7 @@ deferred_actions_clear :: proc(app: ^App) {
 }
 
 deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if frame_defer_if_describing(app, rt, .Drain_Edit_Queue) { return }
 	if app == nil || rt == nil || !app.backend.started || len(app.editor_edits) > 0 || app.dialog_action != "" || app.save_as_confirmation_open {
 		return
 	}
@@ -300,7 +453,7 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	for len(app.deferred_actions) > 0 {
 		action := app.deferred_actions[0]
 		ordered_remove(&app.deferred_actions, 0)
-		switch action.kind {
+		#partial switch action.kind {
 		case .Action:
 			if action.document_id != "" && !document_is_open(&app.backend.state, action.document_id) { deferred_action_destroy(&action); continue }
 			if floating := app.floating_window; floating != nil && action.document_id == floating.document_id {

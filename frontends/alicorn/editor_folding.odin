@@ -645,7 +645,7 @@ manual_folding_header_button :: proc(app: ^App, ui: ^gui.UI, document: bridge.St
 manual_folding_action :: proc(app: ^App, rt: ^alicorn.Runtime, action: string) -> bool {
 	if action != ACTION_EDITOR_TOGGLE_FOLD && action != ACTION_EDITOR_FOLD_ALL && action != ACTION_EDITOR_UNFOLD_ALL { return false }
 	if app == nil || rt == nil { return true }
-	if app.ui_description_runtime == rt {
+	if alicorn.description_is_open(rt) {
 		document, found := find_document(&app.backend.state, app.backend.state.active)
 		if found {
 			_ = frame_deferred_action_schedule(app, .Action, action,

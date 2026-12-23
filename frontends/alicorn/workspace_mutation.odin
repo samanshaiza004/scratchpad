@@ -267,6 +267,7 @@ workspace_mutation_set_error :: proc(app: ^App, value: string) {
 }
 
 workspace_mutation_submit :: proc(app: ^App, rt: ^alicorn.Runtime, discard: bool) {
+	if app != nil && frame_defer_if_describing(app, rt, .Workspace_Mutation_Submit, discard=discard, workspace_mutation_kind=app.workspace_mutation_kind) { return }
 	if app == nil || rt == nil || app.workspace_mutation_kind == .None { return }
 	if app.workspace_mutation_queued { return }
 	if app.workspace_mutation_kind != .Trash && app.workspace_mutation_name.text == "" {
@@ -626,6 +627,7 @@ tree_expand_ancestors :: proc(app: ^App, path: string) {
 }
 
 workspace_mutation_save_and_trash :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if frame_defer_if_describing(app, rt, .Workspace_Mutation_Save_And_Trash) { return }
 	if app == nil || rt == nil || app.workspace_mutation_kind != .Trash { return }
 	ids := make([dynamic]string, 0, allocator=context.temp_allocator)
 	defer {

@@ -43,6 +43,8 @@ test_symbol_picker_tabs_straight_to_its_rows :: proc(t: ^testing.T) {
 	defer alicorn.destroy_runtime(&rt)
 	_ = alicorn.text_engine_load_font(&rt.text_engine, ALICORN_TEST_UI_FONT_DATA)
 	app: App
+	// Activating a row queues the navigation.
+	defer frame_deferred_actions_clear(&app)
 	app.symbol_picker_open = true
 	app.structural_view_owned = true
 	segments := [3]bridge.Semantic_View_Segment{

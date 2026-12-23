@@ -410,6 +410,7 @@ find_close_surface :: proc(app: ^App) {
 }
 
 find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
+	if frame_defer_if_describing(app, rt, .Find_Replace_Current) { return true }
 	if app == nil || rt == nil || !app.find_open || !app.backend.started { return false }
 	if len(app.editor_edits) > 0 {
 		find_set_message(&app.find_replace_message, "Wait for pending edits to finish.")
@@ -497,6 +498,7 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 }
 
 find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
+	if frame_defer_if_describing(app, rt, .Find_Replace_All) { return true }
 	if app == nil || rt == nil || !app.find_open || !app.backend.started { return false }
 	if len(app.editor_edits) > 0 {
 		find_set_message(&app.find_replace_message, "Wait for pending edits to finish.")
@@ -832,6 +834,7 @@ workspace_search_deactivate :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 }
 
 workspace_search_close_tab :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
+	if frame_defer_if_describing(app, rt, .Search_Close_Tab) { return true }
 	if app == nil { return false }
 	if app.workspace_search_edit_active && !workspace_search_edit_finish(app, rt, refresh=false) {
 		return false
@@ -1129,7 +1132,7 @@ workspace_search_source_document_index :: proc(app: ^App, result: bridge.Workspa
 workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_index: int, initial_caret: int = -1) -> bool {
 	if app == nil || rt == nil || !app.backend.started || !app.workspace_search_mode ||
 	   result_index < 0 || result_index >= len(app.workspace_search_view.results) { return false }
-	if app.ui_description_runtime != nil {
+	if alicorn.description_is_open(rt) {
 		workspace_search_transition_request(app, rt, .Edit, result_index, initial_caret)
 		return true
 	}
@@ -1640,6 +1643,7 @@ workspace_search_start_query :: proc(app: ^App, rt: ^alicorn.Runtime, force := f
 	if query_changed { workspace_search_restore_selection_clear(app) }
 	if !force && app.workspace_search_started_query == app.workspace_search_query.text &&
 	   app.workspace_search_started_root == root { return }
+	if frame_defer_if_describing(app, rt, .Search_Refresh, discard=force) { return }
 	workspace_search_match_clear_all(app)
 	old_generation := app.workspace_search_view.generation
 	next_generation := max(app.workspace_search_generation, app.backend.state.workspace_search_generation)+1
@@ -1708,7 +1712,7 @@ workspace_search_sync_wake :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 
 workspace_search_go_to_source :: proc(app: ^App, rt: ^alicorn.Runtime, result_index: int) -> bool {
 	if app == nil || rt == nil || result_index < 0 || result_index >= len(app.workspace_search_view.results) { return false }
-	if app.ui_description_runtime != nil {
+	if alicorn.description_is_open(rt) {
 		workspace_search_transition_request(app, rt, .Source, result_index)
 		return true
 	}

@@ -51,6 +51,7 @@ build_start_screen :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	}
 }
 recent_workspace_open :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
+	if frame_defer_if_describing(app, rt, .Recent_Workspace_Open, path=path) { return }
 	if app == nil || rt == nil || !app.backend.started || path == "" { return }
 	workspace_address_request_switch(app, rt, path, false)
 	if !app.workspace_address_confirm_open { app.recent_workspaces_open = false }
@@ -58,6 +59,7 @@ recent_workspace_open :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 }
 
 recent_workspace_clear :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if frame_defer_if_describing(app, rt, .Recent_Workspace_Clear) { return }
 	if app == nil || rt == nil || !app.backend.started { return }
 	response := bridge.backend_command(&app.backend, "clear_recent_workspaces")
 	handle_command_result(app, rt, &response)

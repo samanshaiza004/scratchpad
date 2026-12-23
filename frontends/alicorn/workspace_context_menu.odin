@@ -155,9 +155,10 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtim
 	if action == 0 { return }
 	if app.workspace_context_target == .Workspace_Root {
 		if action == action_id_for(ACTION_WORKSPACE_NEW_FILE) {
-			dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FILE)
+			// Opens a dialog only, and reads the menu target cleared below.
+			workspace_mutation_open_create(app, rt, .Create_File)
 		} else if action == action_id_for(ACTION_WORKSPACE_NEW_FOLDER) {
-			dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FOLDER)
+			workspace_mutation_open_create(app, rt, .Create_Folder)
 		}
 		workspace_context_menu_clear(app)
 		return

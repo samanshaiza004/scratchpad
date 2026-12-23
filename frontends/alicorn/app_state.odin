@@ -75,7 +75,6 @@ App :: struct {
 	style_theme_runtime: ^alicorn.Runtime,
 	primary_runtime: ^alicorn.Runtime,
 	// Runtime currently inside one of Scratchpad's UI description callbacks.
-	ui_description_runtime: ^alicorn.Runtime,
 	window_chrome_metrics: alicorn.Window_Chrome_Metrics,
 	window_chrome_header_node: alicorn.Node_ID,
 	window_chrome_regions: [alicorn.WINDOW_CHROME_REGION_CAPACITY]alicorn.Window_Chrome_Region,
@@ -144,7 +143,6 @@ App :: struct {
 	editor_window_request_rejected: bool,
 	waker:                  gui.Application_Waker,
 	services:               gui.UI_Host_Services,
-	after_frame_previous_ui_description_runtime: ^alicorn.Runtime,
 	workspace_path:         string,
 	backend_library:        string,
 	error_message:          string,
@@ -216,8 +214,11 @@ App :: struct {
 	workspace_split_restore_token: alicorn.Restore_Token,
 	workspace_split_restore_complete: bool,
 	workspace_mutation_queued: bool,
-	frame_deferred_action: Deferred_Action,
-	frame_deferred_action_pending: bool,
+	frame_deferred: [dynamic]Deferred_Action,
+	// The backend state generation the running description borrows, and how often
+	// a command replaced it underneath one. The second must stay zero.
+	described_state_generation: u64,
+	state_replaced_during_description: int,
 	show_ignored_files:     bool,
 	settings_surface_open:  bool,
 	settings_category: Settings_Category,

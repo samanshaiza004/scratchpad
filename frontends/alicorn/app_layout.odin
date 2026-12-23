@@ -27,7 +27,7 @@ scratchpad_render :: proc(app: ^App, ctx: ^gui.UI) {
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
 	if !scratchpad_build_prepare(app, rt) { return }
-	app.after_frame_previous_ui_description_runtime = scratchpad_frame_adopt(app, rt)
+	scratchpad_frame_adopt(app, rt)
 	scratchpad_workbench_describe(app, ctx)
 	_ = gui.after_frame(ctx, rawptr(app), scratchpad_after_frame)
 }
@@ -52,6 +52,7 @@ scratchpad_build_prepare :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	scratchpad_application_assets_release_retired(app, rt)
 	scratchpad_image_preview_sync(app, rt)
 	session_ui_prepare(app, rt)
+	session_ui_expand_focus_ancestors(app)
 	app_workbench_sync_open_documents(app)
 	app_workbench_view_scroll_capture_hidden(app, rt)
 	pinned_refresh(app,rt)
@@ -60,11 +61,8 @@ scratchpad_build_prepare :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 }
 
 // Adopt reconciles retained text and asynchronous/application state before the
-// immutable UI description starts. The returned runtime restores any enclosing
-// floating-window description context after layout has completed.
-scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) -> ^alicorn.Runtime {
-	previous_ui_description_runtime := app.ui_description_runtime
-	app.ui_description_runtime = rt
+// immutable UI description starts.
+scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.workspace_address_node = 0
 	app.workspace_search_results_owner = 0
 	clear(&app.workspace_search_pointer_targets)
@@ -115,7 +113,7 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) -> ^alicorn.Runt
 		pinned_sync_menu_states(app,rt)
 	}
 
-	return previous_ui_description_runtime
+	app.described_state_generation = app.backend.state_generation
 }
 
 // Describe declares the retained tree. Mutations requiring backend commands or
@@ -488,7 +486,10 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			app.editor_window.presentation_revision,
 		)
 	}
-	app.ui_description_runtime = app.after_frame_previous_ui_description_runtime
+	if app.backend.state_generation != app.described_state_generation {
+		app.state_replaced_during_description += 1
+		scratchpad_diagnostic_event("command.replaced_state_during_description")
+	}
 	image_preview_after_frame(app, rt)
 	if !app.workspace_split_restore_complete &&
 	   app.workspace_split_restore_token != alicorn.RESTORE_TOKEN_NONE &&
@@ -630,7 +631,7 @@ scratchpad_workspace_panel_tabs_build :: proc(
 		result.workspace_path = gui.current_container(ui)
 		path := app.backend.state.workspace_root if app.backend.state.has_workspace else "No workspace open"
 		if app.workspace_address_open {
-			app.workspace_address_node = scratchpad_text_field(ui, app.ui_description_runtime, "Workspace address", &app.workspace_address_query,
+			app.workspace_address_node = scratchpad_text_field(ui, ui.runtime, "Workspace address", &app.workspace_address_query,
 				gui.key_string("workspace-panel-root-path-text"),
 				gui.layout_style(.Row, grow=1, height=button_height, clip=true),
 				alicorn.Text_Style{font_size=12, overflow=.Ellipsis}).node
@@ -643,7 +644,7 @@ scratchpad_workspace_panel_tabs_build :: proc(
 			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis},
 			content_style=gui.button_content_style(.Start, padding_x=6, padding_y=1),
 		) {
-			workspace_address_open_surface(app, app.ui_description_runtime)
+			workspace_address_open_surface(app, ui.runtime)
 		}
 		if register_chrome_regions { scratchpad_content_titlebar_region_add(app, result.workspace_path, .Interactive) }
 		workspace_address_shortcut := "Ctrl+L"
@@ -660,7 +661,7 @@ scratchpad_workspace_panel_tabs_build :: proc(
 	if register_chrome_regions { scratchpad_content_titlebar_region_add(app, result.search, .Interactive) }
 	_ = gui.tooltip(ui, "Search Workspace (Ctrl+Shift+F)")
 	if search_clicked {
-		workspace_search_open_surface(app, app.ui_description_runtime)
+		workspace_search_open_surface(app, ui.runtime)
 	}
 	gui.layout_end(ui, row)
 	if app.workspace_address_open && result.workspace_path != 0 && rt != nil {

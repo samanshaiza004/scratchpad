@@ -444,8 +444,7 @@ application_stop :: proc(app: ^App) {
 	deferred_actions_clear(app)
 	delete(app.deferred_actions)
 	app.deferred_actions = {}
-	deferred_action_destroy(&app.frame_deferred_action)
-	app.frame_deferred_action_pending = false
+	frame_deferred_actions_clear(app)
 	if len(app.editor_presented_document_id) > 0 { delete(app.editor_presented_document_id, context.allocator) }
 	app.editor_presented_document_id = ""
 	if len(app.editor_window_error) > 0 { delete(app.editor_window_error, context.allocator) }

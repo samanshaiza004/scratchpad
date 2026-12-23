@@ -102,9 +102,9 @@ test_quick_open_runs_the_focused_row_on_enter_and_space :: proc(t: ^testing.T) {
 		alicorn.invalidate_root(&rt, "Quick Open key test")
 		if !quick_open_test_render(t, &app, &rt) { return }
 		testing.expect(t, !app.quick_open.open, "running a row should close Quick Open")
-		testing.expect(t, app.frame_deferred_action_pending && strings.has_suffix(app.frame_deferred_action.value, "guide.md"),
+		testing.expect(t, len(app.frame_deferred) == 1 && strings.has_suffix(app.frame_deferred[0].value, "guide.md"),
 			"the focused row should open, not the highlighted one")
-		if app.frame_deferred_action_pending { deferred_action_destroy(&app.frame_deferred_action) }
+		frame_deferred_actions_clear(&app)
 	}
 }
 
@@ -212,5 +212,5 @@ test_palette_runs_the_focused_command_on_enter :: proc(t: ^testing.T) {
 	testing.expect(t, !app.command_palette_open, "running the focused command should close the palette")
 	testing.expect(t, app.command_palette_recent_count == 1 && app.command_palette_recent[0] == action_id_for(ACTION_VIEW_THEME_COOL_LIGHT),
 		"the focused command should run, not the highlighted one")
-	if app.frame_deferred_action_pending { deferred_action_destroy(&app.frame_deferred_action) }
+	frame_deferred_actions_clear(&app)
 }

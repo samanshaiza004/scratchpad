@@ -320,6 +320,8 @@ test_render_workspace_tree :: proc(t: ^testing.T, app: ^App, rt: ^alicorn.Runtim
 	alicorn.container_end(&ui)
 	workspace_context_menu_build(app, &ui, rt)
 	alicorn.end_frame(&ui)
+	// What a host runs from after_frame.
+	frame_deferred_action_run(app, rt)
 	return true
 }
 

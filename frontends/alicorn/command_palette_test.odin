@@ -272,11 +272,11 @@ test_command_palette_pointer_activation_defers_current_scratchpad_action :: proc
 	alicorn.container_end(&ui)
 	command_palette_build(&app, &ui, &rt)
 	alicorn.end_frame(&ui)
-	testing.expect(t, !app.command_palette_open && app.frame_deferred_action_pending &&
-		app.frame_deferred_action.kind == .Action && app.frame_deferred_action.value == "file.open" &&
+	testing.expect(t, !app.command_palette_open && len(app.frame_deferred) == 1 &&
+		app.frame_deferred[0].kind == .Menu_Command && app.frame_deferred[0].source_start == u64(action_id_for("file.open")) &&
 		app.command_palette_recent_count == 1 && app.command_palette_recent[0] == action_id_for("file.open"),
 		"pointer activation should queue and record the exact current Scratchpad action after closing the palette")
-	if app.frame_deferred_action_pending { deferred_action_destroy(&app.frame_deferred_action) }
+	frame_deferred_actions_clear(&app)
 }
 
 @(test)

@@ -398,7 +398,7 @@ test_theme_switch_is_paint_only_and_preserves_focus_and_identity :: proc(t: ^tes
 		title="Use Cool Light Theme",
 		category="View",
 		enabled=true,
-	}, false)
+	})
 	if !palette_selected || app.theme_choice != .Cool_Light {
 		testing.expect(t, false, "the command palette should select and persist the Cool Light theme")
 		return

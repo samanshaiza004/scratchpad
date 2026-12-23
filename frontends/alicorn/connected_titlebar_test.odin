@@ -430,7 +430,7 @@ connected_titlebar_test_selection_decoration_case :: proc(t: ^testing.T, reduce_
 	no_op_click_preserved_state := selected_tab_ok && app.backend.state.active == "motion-tab-c" &&
 		app.backend.state.revision == selection_revision &&
 		app.backend.state.application_rev == selection_application_revision &&
-		!app.frame_deferred_action_pending && app.error_message == ""
+		len(app.frame_deferred) == 0 && app.error_message == ""
 	testing.expect(t, no_op_click_preserved_state,
 		"clicking the already-selected tab should submit no selection command or change application state")
 	window := app_workbench_window(&app)

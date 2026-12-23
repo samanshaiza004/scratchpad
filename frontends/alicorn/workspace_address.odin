@@ -401,6 +401,7 @@ workspace_address_has_trailing_separator :: proc(path: string) -> bool {
 }
 
 workspace_address_request_switch :: proc(app: ^App, rt: ^alicorn.Runtime, path: string, confirmed: bool) {
+	if frame_defer_if_describing(app, rt, .Workspace_Switch, path=path, discard=confirmed) { return }
 	if app == nil || rt == nil || !app.backend.started || path == "" { return }
 	if workspace_address_block_composition(app, rt) { return }
 	if app.workspace_address_open { app.workspace_address_focus_pending = true }

@@ -620,9 +620,11 @@ pinned_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, restore_active_docum
 	app.pinned.narrow_source=false
 	app.editor_focus_pending=false
 	if rt!=nil && restore_active_document && return_document_id!="" && return_document_id!=app.backend.state.active && document_is_open(&app.backend.state,return_document_id) {
-		result:=bridge.backend_command(&app.backend,"select_document",document_id=return_document_id)
-		handle_command_result(app,rt,&result)
-		bridge.backend_command_result_destroy(&result,context.allocator)
+		if !frame_defer_if_describing(app,rt,.Select_Document,value=return_document_id) {
+			result:=bridge.backend_command(&app.backend,"select_document",document_id=return_document_id)
+			handle_command_result(app,rt,&result)
+			bridge.backend_command_result_destroy(&result,context.allocator)
+		}
 	}
 	if len(edit_document_id)>0 {delete(edit_document_id,context.allocator)}
 	if len(return_document_id)>0 {delete(return_document_id,context.allocator)}
@@ -822,10 +824,7 @@ pinned_sync_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 
 pinned_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: string, pin: bridge.Pin_ID=0, delta: int=0) {
 	if app==nil || rt==nil || !app.backend.started {return}
-	if app.ui_description_runtime==rt { // Owned numeric identities; execute after end_frame.
-		if frame_deferred_action_schedule(app,.Pinned_Action,value=command,source_start=u64(pin),source_end=u64(delta+1),editor_revision=app.pinned.snapshot.revision,source_line=app.pinned.snapshot.epoch) {return}
-		set_error(app,"Could not queue the pinned action.");return
-	}
+	if frame_defer_if_describing(app,rt,.Pinned_Action,value=command,source_start=u64(pin),source_end=u64(delta+1),editor_revision=app.pinned.snapshot.revision,source_line=app.pinned.snapshot.epoch) {return}
 	if command=="go_to_source" && (len(app.editor_edits)>0 || editor_active_preedit(app)) {
 		set_error(app,"Finish pending text input before navigating to pinned source.");return
 	}

@@ -54,7 +54,6 @@ build_workspace_tree :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		return
 	}
 
-	session_ui_expand_focus_ancestors(app)
 	rows := make([dynamic]Tree_Row, 0, allocator=context.temp_allocator)
 	defer delete(rows)
 	tree_flatten_directory(app, "", 0, &rows)
@@ -308,6 +307,11 @@ workspace_tree_apply_event :: proc(
 	if app == nil || rt == nil || event.id == 0 { return }
 	row, index, found := workspace_tree_row_for_id(rows, event.id)
 	if !found { return }
+	#partial switch event.kind {
+	case .Pressed, .Activated, .Expand_Requested:
+		if frame_defer_if_describing(app, rt, .Tree_Event, path=row.path, source_is_dir=row.is_dir,
+			source_start=u64(event.kind), workspace_root=app.tree_root_path) { return }
+	}
 	switch event.kind {
 	case .Focus_Changed:
 		tree_set_focused_row(app, rt, row, index)
@@ -435,6 +439,7 @@ tree_load_directory :: proc(app: ^App, relative_path: string, expanded := true) 
 // listing so they can be restored when ignored entries become visible again.
 tree_set_show_ignored_files :: proc(app: ^App, rt: ^alicorn.Runtime, enabled: bool) {
 	if app == nil || app.show_ignored_files == enabled { return }
+	if frame_defer_if_describing(app, rt, .Show_Ignored_Files, discard=enabled) { return }
 	old_directories := app.tree_directories
 	app.tree_directories = make([dynamic]Tree_Directory, 0, allocator=context.allocator)
 	app.show_ignored_files = enabled
@@ -639,4 +644,22 @@ tree_activate_row :: proc(app: ^App, rt: ^alicorn.Runtime, row: Tree_Row) {
 	delete(absolute_path, context.allocator)
 	handle_command_result(app, rt, &response)
 	bridge.backend_command_result_destroy(&response, context.allocator)
+}
+
+// workspace_tree_apply_deferred finds the row again: the rows the event was
+// raised against belonged to the description that deferred it.
+workspace_tree_apply_deferred :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alikit_tree.Event_Kind, path: string, is_dir: bool) {
+	rows := make([dynamic]Tree_Row, 0, allocator=context.temp_allocator)
+	defer delete(rows)
+	tree_flatten_directory(app, "", 0, &rows)
+	for row, index in rows {
+		if row.path != path || row.is_dir != is_dir { continue }
+		tree_set_focused_row(app, rt, row, index)
+		if kind == .Expand_Requested {
+			if tree_load_directory(app, row.path, true) { alicorn.invalidate_root(rt, "Scratchpad workspace tree expanded") }
+		} else {
+			tree_activate_row(app, rt, row)
+		}
+		return
+	}
 }

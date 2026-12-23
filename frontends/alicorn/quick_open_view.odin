@@ -68,7 +68,7 @@ quick_open_panel_input :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	for {
 		event, found := gui.interaction_event_next(ui, app.quick_open.panel_node)
 		if !found { break }
-		if event.kind == .Key { _ = quick_open_handle_key(app, rt, event.key, from_build=true) }
+		if event.kind == .Key { _ = quick_open_handle_key(app, rt, event.key) }
 	}
 }
 
@@ -121,7 +121,7 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, re
 			result.path, index == state.selected)
 		if clicked {
 			state.selected = index
-			_ = quick_open_execute(app, rt, result.path, true)
+			_ = quick_open_execute(app, rt, result.path)
 		}
 	}
 }

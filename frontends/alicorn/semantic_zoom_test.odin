@@ -35,7 +35,7 @@ semantic_zoom_test_destroy :: proc(f: ^Semantic_Zoom_Test_Editor, t: ^testing.T)
 	delete(app.editor_row_targets)
 	deferred_actions_clear(app)
 	delete(app.deferred_actions)
-	deferred_action_destroy(&app.frame_deferred_action)
+	frame_deferred_actions_clear(app)
 	editor_accessibility_projection_destroy(&app.accessibility_projection)
 	delete(app.accessibility_source_error)
 	delete(app.accessibility_source_error_document_id)
@@ -299,15 +299,12 @@ test_semantic_zoom_action_defers_until_its_description_finishes :: proc(t: ^test
 	alicorn.invalidate_root(&f.rt, "semantic zoom action deferral regression")
 	ui, should_build := alicorn.begin_frame(&f.rt)
 	if !should_build { testing.expect(t, false, "the regression must open a real runtime frame"); return }
-	previous := f.app.ui_description_runtime
-	f.app.ui_description_runtime = &f.rt
 	dispatch_action(&f.app, &f.rt, ACTION_SEMANTIC_LESS)
-	testing.expect(t, f.app.frame_deferred_action_pending && view.zoom.depth == 0,
+	testing.expect(t, len(f.app.frame_deferred) == 1 && view.zoom.depth == 0,
 		"semantic zoom invoked during description must defer its retained-tree mutation")
 	alicorn.end_frame(&ui)
-	f.app.ui_description_runtime = previous
 	frame_deferred_action_run(&f.app, &f.rt)
-	testing.expect(t, !f.app.frame_deferred_action_pending && view.zoom.depth == 1,
+	testing.expect(t, len(f.app.frame_deferred) == 0 && view.zoom.depth == 1,
 		"the queued semantic zoom action must apply after the described frame closes")
 }
 
