@@ -4,6 +4,14 @@ import alicorn "alicorn:runtime"
 
 // Application key routing: which surface a key belongs to.
 
+// activates_focused_control reports that Enter or Space belongs to the focused
+// button or checkbox, so a surface must decline it instead of claiming it.
+activates_focused_control :: proc(rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
+	if key != .Return && key != .Toggle { return false }
+	info, found := alicorn.node_info(rt, alicorn.focused_node(rt))
+	return found && (info.kind == .Button || (info.kind == .Checkbox && key == .Toggle))
+}
+
 application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
@@ -14,10 +22,12 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 	}
 	if app.shutdown_intent != .None {
 		if key == .Escape { shutdown_cancel(app, rt); return true }
-		return key != .Return
+		return key != .Return && !activates_focused_control(rt, key)
 	}
 	if app.save_as_confirmation_open {
 		if key == .Escape { save_as_cancel_overwrite(app, rt); return true }
+		// Enter on Cancel must cancel, so a focused button keeps the key.
+		if activates_focused_control(rt, key) { return false }
 		if key == .Return { save_as_confirm_overwrite(app, rt); return true }
 		return true
 	}
@@ -28,16 +38,19 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 			alicorn.invalidate_root(rt, "dirty close cancelled by Escape")
 			return true
 		}
-		return key != .Return
+		return key != .Return && !activates_focused_control(rt, key)
 	}
 	if app.recent_workspaces_open {
 		if key == .Escape {
 			app.recent_workspaces_open = false
 			alicorn.invalidate_root(rt, "Scratchpad closed recent workspaces with Escape")
 		}
-		return true
+		return !activates_focused_control(rt, key)
 	}
-	if app.workspace_address_open { return workspace_address_handle_key(app, rt, key) }
+	if app.workspace_address_open {
+		if activates_focused_control(rt, key) { return false }
+		return workspace_address_handle_key(app, rt, key)
+	}
 	if app.command_palette_open {
 		return command_palette_handle_key(app, rt, key)
 	}
@@ -45,6 +58,7 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 	if app.symbol_picker_open { return symbol_picker_handle_key(app, rt, key) }
 	if app.go_to_line_open {
 		if key == .Escape { go_to_line_close(app, rt, true); return true }
+		if activates_focused_control(rt, key) { return false }
 		if key == .Return { return go_to_line_submit(app, rt) }
 		return true
 	}

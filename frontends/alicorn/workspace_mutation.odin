@@ -73,6 +73,7 @@ workspace_mutation_begin :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspac
 
 workspace_mutation_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
 	if app == nil || rt == nil || app.workspace_mutation_kind == .None { return false }
+	if activates_focused_control(rt, key) { return false }
 	#partial switch key {
 	case .Escape:
 		workspace_mutation_cancel(app, rt)
@@ -188,6 +189,7 @@ workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Run
 					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
 						workspace_mutation_cancel(app, rt)
 					}
+					_ = gui.initial_focus(ui)
 				}
 			}
 		}
