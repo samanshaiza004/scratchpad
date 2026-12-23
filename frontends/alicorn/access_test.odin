@@ -161,6 +161,14 @@ test_closing_an_overlay_returns_focus_where_it_was :: proc(t: ^testing.T) {
 	expect_back(t, &handle, &app, "the command palette")
 
 	if !focus_the_field(t, &handle, &app) { return }
+	symbol_picker_open_surface(&app, rt)
+	turn(&handle, "symbol picker")
+	testing.expect(t, alicorn.focused_node(rt) == app.symbol_picker_query_node, "Go to Symbol focuses its query")
+	_ = testui.step(&handle, testui.Input{kind=.Key, key=.Escape})
+	testing.expect(t, !app.symbol_picker_open, "Escape closes Go to Symbol")
+	expect_back(t, &handle, &app, "Go to Symbol")
+
+	if !focus_the_field(t, &handle, &app) { return }
 	settings_surface_show(&app, rt)
 	turn(&handle, "settings")
 	screens_click(t, &handle, "Cancel")

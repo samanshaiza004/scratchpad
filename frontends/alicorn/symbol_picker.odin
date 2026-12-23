@@ -18,8 +18,9 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
 	if app.quick_open.open { quick_open_close_surface(app, rt) }
-	app.symbol_picker_previous_focus = alicorn.focused_node(rt)
-	app.symbol_picker_previous_search_mode = app.workspace_search_mode
+	// Alicorn returns focus to whatever had it. Nothing to return to in search
+	// mode means the search field takes it instead.
+	app.symbol_picker_refocus_search = app.workspace_search_mode && alicorn.focused_node(rt) == 0
 	app.symbol_picker_previous_projection_kind = app.structural_projection_kind
 	app.symbol_picker_open = true
 	app.symbol_picker_query_node = 0
@@ -28,7 +29,6 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.symbol_picker_results_owner = 0
 	app.symbol_picker_page_first = 0
 	app.symbol_picker_selected_index = 0
-	app.symbol_picker_focus_pending = true
 	scratchpad_text_set(&app.symbol_picker_query, "")
 	app.structural_projection_kind = "symbols"
 	app.structural_view_scroll_owner = 0
@@ -39,7 +39,6 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
 	if app == nil { return }
 	app.symbol_picker_open = false
-	app.symbol_picker_focus_pending = false
 	app.symbol_picker_query_node = 0
 	app.symbol_picker_panel_node = 0
 	app.symbol_picker_results_owner = 0
@@ -49,12 +48,8 @@ symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_foc
 	}
 	app.structural_view_scroll_owner = 0
 	projection_sidebar_window_clear(app)
-	app.symbol_picker_restore_pending = restore_focus && app.symbol_picker_previous_focus != 0
-	if restore_focus && app.symbol_picker_previous_focus == 0 && app.symbol_picker_previous_search_mode {
-		app.workspace_search_focus_pending = true
-	}
-	if !app.symbol_picker_restore_pending { app.symbol_picker_previous_focus = 0 }
-	app.symbol_picker_previous_search_mode = false
+	if restore_focus && app.symbol_picker_refocus_search { app.workspace_search_focus_pending = true }
+	app.symbol_picker_refocus_search = false
 	app.symbol_picker_previous_projection_kind = ""
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Go to Symbol closed") }
 }
@@ -74,20 +69,6 @@ symbol_picker_filter_indices :: proc(app: ^App, allocator := context.temp_alloca
 		append(&results, index)
 	}
 	return results
-}
-
-symbol_picker_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil { return }
-	if app.symbol_picker_restore_pending &&
-	   focus_return(rt, app.symbol_picker_overlay_node, app.symbol_picker_previous_focus) {
-		app.symbol_picker_restore_pending = false
-		app.symbol_picker_previous_focus = 0
-	}
-	if !app.symbol_picker_open || !app.symbol_picker_focus_pending ||
-	   app.symbol_picker_query_node == 0 { return }
-	if alicorn.focus(rt, app.symbol_picker_query_node) {
-		app.symbol_picker_focus_pending = false
-	}
 }
 
 symbol_picker_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) {
@@ -141,6 +122,7 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			app.symbol_picker_query_node = scratchpad_text_field(ui, rt, "Filter document symbols", &app.symbol_picker_query,
 				gui.key_string("scratchpad-symbol-picker-query"),
 				gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			_ = gui.initial_focus(ui, app.symbol_picker_query_node)
 
 			active, has_active := find_document(&app.backend.state, app.backend.state.active)
 			if !has_active || active.path == "" || active.view_kind == "image" || active.view_kind == "unsupported" {

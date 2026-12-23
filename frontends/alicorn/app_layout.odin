@@ -507,7 +507,6 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	frame_deferred_action_run(app, rt)
 	command_palette_restore_focus_after_frame(app, rt)
 	workspace_address_restore_focus_after_frame(app, rt)
-	symbol_picker_restore_focus_after_frame(app, rt)
 	find_restore_after_frame(app, rt)
 	workspace_search_transition_after_frame(app, rt)
 	workspace_search_edit_focus_transition(app, rt)
