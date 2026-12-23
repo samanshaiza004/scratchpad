@@ -20,13 +20,8 @@ SCRATCHPAD_CONTENT_TITLEBAR_DRAG_WIDTH :: f32(48)
 // all call it inside the host-owned root. Post-layout work registers with
 // gui.after_frame, so it runs after this same description pass on every host.
 scratchpad_render :: proc(app: ^App, ctx: ^gui.UI) {
-	// Reclaim thread-temporary allocations (including per-frame formatting and
-	// the host's accessibility snapshot) once per description pass. Only a
-	// full host owns this thread-arena lifetime; direct test harnesses may hold
-	// their own temp allocations across render calls.
-	if app.services.windows.data != nil {
-		free_all(context.temp_allocator)
-	}
+	// The host owns the thread temporary arena; applications must not reset it
+	// because unrelated temporaries may live across a description pass (#313).
 	rt := ctx.runtime
 	if !scratchpad_build_prepare(app, rt) { return }
 	app.after_frame_previous_ui_description_runtime = scratchpad_frame_adopt(app, rt)
