@@ -103,7 +103,7 @@ test_quick_open_runs_the_focused_row_on_enter_and_space :: proc(t: ^testing.T) {
 		alicorn.invalidate_root(&rt, "Quick Open key test")
 		if !quick_open_test_render(t, &app, &rt) { return }
 		testing.expect(t, !app.quick_open.open, "running a row should close Quick Open")
-		testing.expect(t, app.frame_deferred_action_pending && strings.has_suffix(app.frame_deferred_action.value, paths[2]),
+		testing.expect(t, app.frame_deferred_action_pending && strings.has_suffix(app.frame_deferred_action.value, "guide.md"),
 			"the focused row should open, not the highlighted one")
 		if app.frame_deferred_action_pending { deferred_action_destroy(&app.frame_deferred_action) }
 	}
