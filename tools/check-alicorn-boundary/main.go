@@ -67,9 +67,11 @@ func main() {
 		}
 		// The opt-in editor row trace is a read-only diagnostic that fingerprints
 		// retained style and paint products intentionally omitted from Alicorn's
-		// application query API. Keep this exception isolated to that observer.
+		// application query API. The opt-in memory tracker reads the allocation
+		// counters, which have no public query either. Keep this exception to those
+		// two observers.
 		relative, relErr := filepath.Rel(root, path)
-		readsFields := relErr == nil && relative == "editor_row_trace.odin"
+		readsFields := relErr == nil && (relative == "editor_row_trace.odin" || relative == "mem_track.odin")
 		file, err := os.Open(path)
 		if err != nil {
 			return err
