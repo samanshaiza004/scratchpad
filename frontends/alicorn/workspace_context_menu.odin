@@ -180,6 +180,15 @@ application_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Poin
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
+	if event.kind == .Move {
+		// The tab bar and the editor's wrapping are described from the width the
+		// sidebar leaves, whatever the workbench is showing.
+		if captured, found := alicorn.node_info(rt, alicorn.captured_node(rt)); found &&
+		   captured.kind == .Split_Handle && captured.split_owner == app.workspace_editor_split_node {
+			alicorn.invalidate_root(rt, "Scratchpad sidebar resized")
+			return
+		}
+	}
 	if app.editor_font_picker_open {
 		_ = scratchpad_editor_font_picker_pointer(app, rt, event, target)
 		return

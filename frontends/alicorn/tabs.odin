@@ -12,7 +12,6 @@ select_document :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Select_Document, value=document_id) {
 			set_error(app, "Could not queue document selection behind pending edits.")
-			alicorn.invalidate_root(rt, "Scratchpad document selection queue is full")
 		}
 		return
 	}
@@ -102,7 +101,6 @@ workbench_navigate_tab :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) 
 			app.editor_focus_pending = true
 		}
 	}
-	alicorn.invalidate_root(rt, "Scratchpad navigated workbench tabs")
 	return true
 }
 

@@ -274,7 +274,6 @@ manual_folding_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge
 		manual_folding_destroy(folding)
 		return
 	}
-	if len(plan.folds) > 0 { alicorn.invalidate_root(rt, "Scratchpad loaded source folding metadata") }
 }
 
 manual_folding_rebuild_rows :: proc(folding: ^Editor_Manual_Folding) -> bool {
@@ -429,7 +428,6 @@ manual_folding_toggle :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: stri
 	manual_folding_clear_geometry_index(&view.manual_folding)
 	manual_folding_sync_geometry(view, nil, editor_text_scale_effective(app))
 	view.restore_y_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad toggled a source fold")
 }
 
 manual_folding_clear_geometry_index :: proc(folding: ^Editor_Manual_Folding) {
@@ -478,7 +476,6 @@ manual_folding_set_all :: proc(app: ^App, rt: ^alicorn.Runtime, collapse: bool) 
 	manual_folding_clear_geometry_index(&view.manual_folding)
 	manual_folding_sync_geometry(view, nil, editor_text_scale_effective(app))
 	view.restore_y_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad changed all source folds")
 }
 
 manual_folding_toggle_index :: proc(view: ^Editor_View_State) -> int {
@@ -560,7 +557,6 @@ manual_folding_reveal_range :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Edit
 	manual_folding_clear_geometry_index(folding)
 	manual_folding_sync_geometry(view, nil, editor_text_scale_effective(app))
 	view.restore_y_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad revealed a source target through collapsed folds")
 }
 
 manual_folding_reveal_lines :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Editor_View_State, start_line, end_line: u64) {
@@ -581,7 +577,6 @@ manual_folding_reveal_lines :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Edit
 	manual_folding_clear_geometry_index(folding)
 	manual_folding_sync_geometry(view, nil, editor_text_scale_effective(app))
 	view.restore_y_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad revealed a source target through collapsed folds")
 }
 
 // Manual_Folding_Ellipsis is the marker grid with its source cell open. The

@@ -46,7 +46,6 @@ workspace_address_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	for view in app.editor_views {
 		if view.preedit_active {
 			set_error(app, "Finish or cancel the active text composition before opening the workspace address.")
-			alicorn.invalidate_root(rt, "Scratchpad preserved active IME composition while opening workspace address")
 			return
 		}
 	}
@@ -72,7 +71,6 @@ workspace_address_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	find_set_message(&app.workspace_address_error, "")
 	workspace_address_browse_clear(app)
 	workspace_address_request_browse(app)
-	alicorn.invalidate_root(rt, "Scratchpad opened the workspace address picker")
 }
 
 workspace_address_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
@@ -88,7 +86,6 @@ workspace_address_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore
 	bridge.workspace_browse_lane_cancel(&app.workspace_browse_lane)
 	workspace_address_browse_clear(app)
 	find_set_message(&app.workspace_address_error, "")
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad closed the workspace address picker") }
 }
 
 workspace_address_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -111,13 +108,12 @@ workspace_address_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runt
 	if app.tree_scroll_owner != 0 { _ = alicorn.focus(rt, app.tree_scroll_owner) }
 }
 
-workspace_address_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change, invalidate := true) {
+workspace_address_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
 	app := cast(^App)state
-	if app == nil || rt == nil || !app.workspace_address_open || change.node != app.workspace_address_node || !change.changed { return }
+	if app == nil || rt == nil || !app.workspace_address_open || change.node != app.workspace_address_node || !change.changed { return false }
 	if len(change.text) > 32768 {
 		find_set_message(&app.workspace_address_error, "Workspace paths are limited to 32 KiB.")
-		if invalidate { alicorn.invalidate_root(rt, "Scratchpad rejected an oversized workspace path") }
-		return
+		return true
 	}
 	scratchpad_text_set(&app.workspace_address_query, change.text)
 	find_set_message(&app.workspace_address_error, "")
@@ -125,13 +121,6 @@ workspace_address_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, chang
 	app.workspace_address_confirm_open = false
 	workspace_address_browse_clear(app)
 	workspace_address_request_browse(app)
-	if invalidate { alicorn.invalidate_root(rt, "Scratchpad workspace address query changed") }
-}
-
-workspace_address_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, change: alicorn.Text_Change) -> bool {
-	app := cast(^App)state
-	if app == nil || rt == nil || !app.workspace_address_open || change.node != app.workspace_address_node || !change.changed { return false }
-	workspace_address_text_change(state, rt, change, invalidate=false)
 	return true
 }
 
@@ -168,7 +157,6 @@ workspace_address_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		result.browse_owned = false
 		find_set_message(&app.workspace_address_error, "")
 	}
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad workspace directory suggestions completed") }
 }
 
 workspace_address_browse_clear :: proc(app: ^App) {
@@ -220,7 +208,6 @@ workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn
 				if gui.button(ui, "Cancel", key="workspace-address-cancel-confirm", height=32, variant=.Quiet) {
 					workspace_address_confirmation_clear(app)
 					find_set_message(&app.workspace_address_error, "")
-					alicorn.invalidate_root(rt, "Scratchpad cancelled workspace switch confirmation")
 				}
 			}
 		}
@@ -327,7 +314,6 @@ workspace_address_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alico
 		if app.workspace_address_confirm_open {
 			workspace_address_confirmation_clear(app)
 			find_set_message(&app.workspace_address_error, "")
-			alicorn.invalidate_root(rt, "Scratchpad cancelled workspace switch confirmation")
 		} else {
 			workspace_address_close_surface(app, rt, true)
 		}
@@ -352,7 +338,6 @@ workspace_address_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alico
 		}
 		if workspace_address_has_trailing_separator(app.workspace_address_query.text) {
 			find_set_message(&app.workspace_address_error, "Choose a listed folder, or remove the trailing separator to open this directory.")
-			alicorn.invalidate_root(rt, "Scratchpad kept workspace address entry in browse mode")
 			return true
 		}
 		workspace_address_request_switch(app, rt, app.workspace_address_query.text, false)
@@ -385,7 +370,6 @@ workspace_address_move_selection :: proc(app: ^App, delta: int, rt: ^alicorn.Run
 			_ = alicorn.virtual_list_ensure_visible(rt, app.workspace_address_results_owner, app.workspace_address_selected_index,
 				"Scratchpad workspace address selection visibility")
 		}
-		alicorn.invalidate_root(rt, "Scratchpad moved workspace address suggestion selection")
 	}
 	return true
 }
@@ -407,13 +391,11 @@ workspace_address_request_switch :: proc(app: ^App, rt: ^alicorn.Runtime, path: 
 	if app.workspace_address_open { app.workspace_address_focus_pending = true }
 	if len(app.editor_edits) > 0 {
 		find_set_message(&app.workspace_address_error, "Wait for the current source edit to finish before switching workspaces.")
-		alicorn.invalidate_root(rt, "Scratchpad delayed workspace switch behind a pending source edit")
 		return
 	}
 	for view in app.editor_views {
 		if view.preedit_active {
 			find_set_message(&app.workspace_address_error, "Finish or cancel the active text composition before switching workspaces.")
-			alicorn.invalidate_root(rt, "Scratchpad preserved active IME composition during workspace switch")
 			return
 		}
 	}
@@ -441,11 +423,9 @@ workspace_address_request_switch :: proc(app: ^App, rt: ^alicorn.Runtime, path: 
 		app.workspace_address_focus_pending = true
 		app.recent_workspaces_open = false
 		if app.workspace_address_confirm_open { find_set_message(&app.workspace_address_error, "") }
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad requested confirmation before clearing pinned references") }
 	} else if !response.ok && response.code == "stale_pinned_ranges" {
 		workspace_address_confirmation_clear(app)
 		find_set_message(&app.workspace_address_error, "Pinned references changed. Review the current pins, then try switching again.")
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad rejected stale workspace pin confirmation") }
 	} else {
 		ok := response.ok
 		if !ok { find_set_message(&app.workspace_address_error, response.message) }
@@ -463,7 +443,6 @@ workspace_address_block_composition :: proc(app: ^App, rt: ^alicorn.Runtime) -> 
 	interaction, found := alicorn.text_field_interaction(rt, app.workspace_address_node)
 	if !found || !interaction.composition_active { return false }
 	find_set_message(&app.workspace_address_error, "Finish or cancel the active path composition before choosing or closing the workspace picker.")
-	alicorn.invalidate_root(rt, "Scratchpad preserved workspace address IME composition")
 	return true
 }
 

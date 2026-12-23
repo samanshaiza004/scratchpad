@@ -58,7 +58,6 @@ workspace_mutation_begin :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspac
 	source_copy, source_error := strings.clone(source, context.allocator)
 	if source_error != nil {
 		set_error(app, "Could not retain the selected workspace path.")
-		alicorn.invalidate_root(rt, "Scratchpad could not retain workspace operation path")
 		return
 	}
 	app.workspace_mutation_kind = kind
@@ -68,7 +67,6 @@ workspace_mutation_begin :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspac
 		app.workspace_mutation_dirty = false
 	}
 	app.workspace_mutation_focus_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad workspace operation opened")
 }
 
 workspace_mutation_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
@@ -233,7 +231,6 @@ workspace_mutation_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.workspace_mutation_restore_pending = true
 	app.workspace_mutation_restore_editor = false
 	deferred_actions_run(app, rt)
-	alicorn.invalidate_root(rt, "Scratchpad workspace operation cancelled")
 }
 
 workspace_mutation_clear :: proc(app: ^App) {
@@ -273,7 +270,6 @@ workspace_mutation_submit :: proc(app: ^App, rt: ^alicorn.Runtime, discard: bool
 	if app.workspace_mutation_kind != .Trash && app.workspace_mutation_name.text == "" {
 		workspace_mutation_set_error(app, "Enter a name or destination path.")
 		app.workspace_mutation_focus_pending = true
-		alicorn.invalidate_root(rt, "Scratchpad workspace operation needs a value")
 		return
 	}
 	if len(app.editor_edits) > 0 {
@@ -291,13 +287,11 @@ workspace_mutation_submit :: proc(app: ^App, rt: ^alicorn.Runtime, discard: bool
 		if !queued {
 			workspace_mutation_set_error(app, "Could not queue this operation behind pending editor changes.")
 			app.workspace_mutation_focus_pending = true
-			alicorn.invalidate_root(rt, "Scratchpad workspace operation queue is full")
 			return
 		}
 		app.workspace_mutation_queued = true
 		app.workspace_mutation_focus_pending = true
 		workspace_mutation_set_error(app, "")
-		alicorn.invalidate_root(rt, "Scratchpad workspace operation queued behind editor edits")
 		return
 	}
 	workspace_mutation_execute(
@@ -325,14 +319,12 @@ workspace_mutation_execute :: proc(
 	if workspace_root != app.backend.state.workspace_root {
 		workspace_mutation_set_error(app, "The workspace changed before this operation could run. Reopen it and try again.")
 		app.workspace_mutation_focus_pending = true
-		alicorn.invalidate_root(rt, "Scratchpad discarded a workspace operation from an old root")
 		return
 	}
 	if len(app.editor_edits) > 0 {
 		if !app.workspace_mutation_queued {
 			if !deferred_action_enqueue(app, .Workspace_Mutation, path=source, name=name, relative_path=destination, workspace_mutation_kind=kind, source_is_dir=source_is_dir, discard=discard, workspace_root=workspace_root) {
 				workspace_mutation_set_error(app, "Could not queue this operation behind pending editor changes.")
-				alicorn.invalidate_root(rt, "Scratchpad workspace operation queue is full")
 				return
 			}
 			app.workspace_mutation_queued = true
@@ -378,7 +370,6 @@ workspace_mutation_execute :: proc(
 			app.workspace_mutation_queued = false
 			app.workspace_mutation_focus_pending = true
 			workspace_mutation_set_error(app, "")
-			alicorn.invalidate_root(rt, "Scratchpad requires a dirty-document trash decision")
 		} else {
 			message := response.message if response.message != "" else "The workspace operation failed."
 			workspace_mutation_set_error(app, message)
@@ -388,7 +379,6 @@ workspace_mutation_execute :: proc(
 			// a rejected drop look like an ignored gesture.
 			if app.workspace_mutation_kind == .None { set_error(app, message) }
 			app.workspace_mutation_focus_pending = true
-			alicorn.invalidate_root(rt, "Scratchpad workspace operation failed")
 		}
 		bridge.backend_command_result_destroy(&response, context.allocator)
 		return
@@ -416,7 +406,6 @@ workspace_mutation_execute :: proc(
 	}
 	workspace_mutation_clear(app)
 	if refresh_ok { set_error(app, "") }
-	alicorn.invalidate_root(rt, "Scratchpad workspace operation committed")
 }
 
 workspace_mutation_capture_documents :: proc(app: ^App, source, destination: string, source_is_dir, skip: bool) -> [dynamic]Workspace_Document_Migration {
@@ -485,7 +474,6 @@ workspace_mutation_migrate_editor_views :: proc(app: ^App, rt: ^alicorn.Runtime,
 			window_invalidated = true
 		}
 	}
-	if window_invalidated && rt != nil { alicorn.invalidate_root(rt, "Scratchpad invalidated source projection after path mutation") }
 }
 
 workspace_mutation_refresh_tree :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspace_Mutation_Kind, source, destination: string, source_is_dir: bool) -> bool {
@@ -584,14 +572,12 @@ tree_move_horizontal_focus :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn
 	if key == .Left {
 		if row.is_dir && row.expanded {
 			if index := tree_directory_index(app, row.path); index >= 0 { app.tree_directories[index].expanded = false }
-			alicorn.invalidate_root(rt, "Scratchpad workspace directory collapsed by Left")
 			return true
 		}
 		parent := tree_parent_relative_path(row.path)
 		for candidate, index in rows {
 			if candidate.is_dir && candidate.path == parent {
 				tree_set_focused_row(app, rt, candidate, index)
-				alicorn.invalidate_root(rt, "Scratchpad workspace tree moved to parent")
 				return true
 			}
 		}
@@ -599,14 +585,11 @@ tree_move_horizontal_focus :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn
 	}
 	if row.is_dir {
 		if !row.expanded {
-			if tree_load_directory(app, row.path, true) {
-				alicorn.invalidate_root(rt, "Scratchpad workspace directory expanded by Right")
-			}
+			_ = tree_load_directory(app, row.path, true)
 			return true
 		}
 		if current+1 < len(rows) && rows[current+1].depth == row.depth+1 {
 			tree_set_focused_row(app, rt, rows[current+1], current+1)
-			alicorn.invalidate_root(rt, "Scratchpad workspace tree moved to child")
 		}
 	}
 	return true
@@ -639,17 +622,19 @@ workspace_mutation_save_and_trash :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		id, clone_error := strings.clone(document.id, context.temp_allocator)
 		if clone_error != nil {
 			workspace_mutation_set_error(app, "Could not retain the affected document identity to save it.")
-			alicorn.invalidate_root(rt, "Scratchpad could not prepare save-before-trash")
 			return
 		}
 		append(&ids, id)
 	}
 	for id in ids {
+		if editor_document_has_recoverable_preedit(app, id) {
+			workspace_mutation_set_error(app, "Some typed text is not in an affected document yet. Use Edit > Copy or Discard Recovery first.")
+			return
+		}
 		response := bridge.backend_command(&app.backend, "save_document", document_id=id)
 		if !response.ok {
 			workspace_mutation_set_error(app, response.message if response.message != "" else "Could not save an affected document.")
 			bridge.backend_command_result_destroy(&response, context.allocator)
-			alicorn.invalidate_root(rt, "Scratchpad save-before-trash failed")
 			return
 		}
 		bridge.backend_command_result_destroy(&response, context.allocator)

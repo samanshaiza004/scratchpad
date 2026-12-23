@@ -231,14 +231,12 @@ app_workbench_open_kind_beside :: proc(
 	if existing_id, existing_group_id := app_workbench_group_find_view_kind(app, kind); existing_id != 0 {
 		if existing_group_id != source_group_id {
 			activated := app_workbench_activate_view(app, rt, existing_id)
-			if activated { alicorn.invalidate_root(rt, "Scratchpad focused an existing workbench pane") }
 			return activated
 		}
 		group_view_count := 0
 		for view in window.views { if view.group_id == source_group_id { group_view_count += 1 } }
 		if group_view_count <= 1 {
 			activated := app_workbench_activate_view(app, rt, existing_id)
-			if activated { alicorn.invalidate_root(rt, "Scratchpad selected a workbench view") }
 			return activated
 		}
 		_, moved := workbench_model_view_move_to_new_group(
@@ -246,7 +244,6 @@ app_workbench_open_kind_beside :: proc(
 		)
 		if moved {
 			if !app_workbench_activate_view(app, rt, existing_id) { return false }
-			alicorn.invalidate_root(rt, "Scratchpad moved a workbench view into a sibling pane")
 		}
 		return moved
 	}
@@ -264,7 +261,6 @@ app_workbench_open_kind_beside :: proc(
 	)
 	if opened {
 		if !app_workbench_activate_view(app, rt, opened_id) { return false }
-		alicorn.invalidate_root(rt, "Scratchpad opened a workbench view in a sibling pane")
 	}
 	return opened
 }
@@ -281,7 +277,6 @@ app_workbench_view_close_pending_apply :: proc(app: ^App, rt: ^alicorn.Runtime) 
 	if active, found := app_workbench_active_view(app); found {
 		app.workbench_pending_view_focus_id = active.id
 	}
-	alicorn.invalidate_root(rt, "Scratchpad closed a workbench view")
 }
 
 app_workbench_view_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {

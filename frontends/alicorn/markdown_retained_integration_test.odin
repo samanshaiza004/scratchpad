@@ -135,7 +135,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 	pending_installed := false
 	for _ in 0..<100 {
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(20_000_000))
-		application_wake(&app, gui.Application_Context(&rt))
+		test_host_wake(&app, &rt)
 		if app.editor_window_ready && app.editor_window.editor_revision == document.editor_revision { pending_installed = true; break }
 	}
 	testing.expect(t, pending_installed && !app.editor_window.presentation_ready,
@@ -159,7 +159,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 	if len(plain_source) > 0 { mem.copy(rawptr(&plain_source[0]), rawptr(&app.editor_window.source[0]), len(plain_source)) }
 	ready_after_edit := false
 	for _ in 0..<300 {
-		application_wake(&app, gui.Application_Context(&rt))
+		test_host_wake(&app, &rt)
 		if current, found := find_document(&app.backend.state, document_id); found && current.presentation_ready && current.presentation_revision == current.editor_revision {
 			ready_after_edit = true
 			break
@@ -172,7 +172,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 	_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 	for _ in 0..<100 {
 		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(20_000_000))
-		application_wake(&app, gui.Application_Context(&rt))
+		test_host_wake(&app, &rt)
 		if app.editor_window.presentation_ready && app.editor_window.presentation_revision == ready_document.editor_revision { break }
 	}
 	styled_installed := app.editor_window.presentation_ready && app.editor_window.presentation_revision == ready_document.editor_revision
@@ -322,6 +322,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 		before_zoom_revision := app.editor_window.editor_revision
 		before_zoom_caret := view.caret_byte
 		zoom_changed := editor_text_zoom_set(&app, &rt, 1.3)
+		test_host_describes_next(&rt)
 		_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 		_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 		zoom_scroll := alicorn.scroll_region_state(&rt, app.editor_scroll_owner)
@@ -360,6 +361,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 		testing.expect(t, zoom_revision_unchanged,
 			"editor zoom should leave document source bytes and revision unchanged")
 		_ = editor_text_zoom_set(&app, &rt, 1)
+		test_host_describes_next(&rt)
 		_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 		_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 		before_scroll = alicorn.scroll_region_state(&rt, app.editor_scroll_owner)
@@ -409,7 +411,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 			editor_pointer(rawptr(&app), &rt, down, down_target)
 			move := alicorn.Pointer_Event{kind=.Move, x=split_x+150, y=split_y}
 			move_target := alicorn.process_pointer(&rt, move)
-			editor_pointer(rawptr(&app), &rt, move, move_target)
+			application_pointer(&app, &rt, move, move_target)
 			pending_split_reflow := rt.invalidated && rt.layout_pending
 			_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 			narrow_split_row_height := alicorn.virtual_list_height_index_item_height(&view.wrap_height_index, int(wrapped_line.logical_line))

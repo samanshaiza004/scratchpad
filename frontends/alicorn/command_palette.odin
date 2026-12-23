@@ -409,7 +409,6 @@ command_palette_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.command_palette_previous_focus = app.command_palette_component.previous_focus
 	app.command_palette_node = 0
 	app.command_palette_results_scroll_node = 0
-	alicorn.invalidate_root(rt, "Scratchpad command palette opened")
 }
 
 command_palette_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
@@ -421,7 +420,6 @@ command_palette_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_f
 	app.command_palette_open = false
 	app.command_palette_node = 0
 	app.command_palette_results_scroll_node = 0
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad command palette closed") }
 }
 
 command_palette_restore_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {

@@ -67,7 +67,6 @@ editor_apply_local_replace_with_wire :: proc(
 	}
 	if app.pinned.editing && pinned_edit_has_pending_paste(app) {
 		set_error(app,"Wait for the current pinned paste to finish before editing this passage again.")
-		alicorn.invalidate_root(rt,"Scratchpad serialized edits after a pinned paste")
 		return false
 	}
 	pinned_edit := app.pinned.editing
@@ -82,7 +81,6 @@ editor_apply_local_replace_with_wire :: proc(
 	   document.editor_revision != app.workspace_search_edit_revision ||
 	   start_byte < app.workspace_search_edit_context_start || end_byte > app.workspace_search_edit_context_end) {
 		set_error(app, "The edit is outside the current validated search-result source segment.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected a search projection edit outside its source segment")
 		return false
 	}
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
@@ -93,7 +91,6 @@ editor_apply_local_replace_with_wire :: proc(
 	view := &app.editor_views[view_index]
 	if view.document_instance_id != 0 && view.document_instance_id != document.instance_id {
 		set_error(app, "The document was reopened while an edit was pending; wait for the authoritative source to reload.")
-		alicorn.invalidate_root(rt, "Scratchpad deferred an edit from an older document instance")
 		return false
 	}
 	view.document_instance_id = document.instance_id
@@ -109,7 +106,6 @@ editor_apply_local_replace_with_wire :: proc(
 			selection_snapshot.after_anchor_byte,selection_snapshot.after_cursor_byte)
 		if !valid {
 			set_error(app,"The edit would cross the selected pinned passage boundary; no source bytes were changed.")
-			alicorn.invalidate_root(rt,"Scratchpad refused a pinned edit outside its source segment")
 			return false
 		}
 		pinned_end_after_edit=new_end
@@ -121,22 +117,18 @@ editor_apply_local_replace_with_wire :: proc(
 	optimistic_projection := !workspace_search_edit && window_matches && start_byte >= window.start_byte && end_byte <= window_end
 	if !optimistic_projection && !allow_offscreen_authoritative && !pinned_edit {
 		set_error(app, "The bounded source window is not ready for local editing.")
-		alicorn.invalidate_root(rt, "Scratchpad local replacement waited for a source window")
 		return false
 	}
 	if (allow_offscreen_authoritative || pinned_edit) && !optimistic_projection && end_byte > document.byte_length {
 		set_error(app, "The replacement range is outside the authoritative document.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected an out-of-document replacement")
 		return false
 	}
 	if optimistic_projection && editor_window_is_long_line_chunk(window) && editor_count_line_breaks(replacement) > 0 {
 		set_error(app, "Enter is unavailable inside a partially loaded long line; move to a complete line window first.")
-		alicorn.invalidate_root(rt, "Scratchpad deferred a line break beyond the bounded long-line projection")
 		return false
 	}
 	if editor_pending_replacement_bytes(app)+len(replacement) > int(bridge.MAX_EDIT_BYTES) {
 		set_error(app, "Pending local edits reached the bounded 128 KiB queue limit.")
-		alicorn.invalidate_root(rt, "Scratchpad optimistic edit queue is full")
 		return false
 	}
 	if typing_group_id == 0 { editor_undo_group_break(view) }
@@ -167,7 +159,6 @@ editor_apply_local_replace_with_wire :: proc(
 		new_window, replaced, replace_error = editor_window_replace_bytes(window, start_byte, end_byte, replacement)
 		if !replaced {
 			set_error(app, replace_error)
-			alicorn.invalidate_root(rt, "Scratchpad could not apply a bounded optimistic replacement")
 			return false
 		}
 	}
@@ -268,7 +259,6 @@ editor_apply_local_replace_with_wire :: proc(
 	sync_runtime_actions(app, rt)
 	accepted, dispatch_error := editor_dispatch_next_edit(app)
 	if !accepted { set_error(app, dispatch_error) } else { set_error(app, "") }
-	alicorn.invalidate_root(rt, "Scratchpad source replacement was submitted")
 	return true
 }
 
@@ -287,7 +277,6 @@ editor_insert_newline :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	window, window_matches := editor_view_window(view, &app.editor_window, app.editor_window_ready, document.id, document.editor_revision)
 	if !window_matches {
 		set_error(app, "The bounded source window is not ready for Enter.")
-		alicorn.invalidate_root(rt, "Scratchpad Enter waited for the bounded source window")
 		return true
 	}
 	start_byte := min(view.selection_anchor, view.caret_byte)
@@ -665,7 +654,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		sync_menu_states(app)
 		_, _ = editor_dispatch_next_edit(app)
 		if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad discarded edits after an out-of-order acknowledgement") }
 		return
 	}
 	intent := app.editor_edits[0]
@@ -683,7 +671,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			sync_menu_states(app)
 			_, _ = editor_dispatch_next_edit(app)
 			if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
-			if rt != nil { alicorn.invalidate_root(rt, "Scratchpad ignored an acknowledgement from an older document instance") }
 			return
 		}
 	}
@@ -703,7 +690,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		sync_menu_states(app)
 		_,_ = editor_dispatch_next_edit(app)
 		if run_deferred && len(app.editor_edits)==0 {deferred_actions_run(app,rt)}
-		if rt!=nil {alicorn.invalidate_root(rt,"Scratchpad accepted a no-op pinned edit")}
 		return
 	}
 	if result.command.ok && result.command.edit.document_id == intent.document_id {
@@ -725,7 +711,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			editor_views_prune(app)
 			sync_menu_states(app)
 			if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
-			if rt != nil { alicorn.invalidate_root(rt, "Scratchpad recovered from an inconsistent edit acknowledgement") }
 			return
 		}
 		if view_index := editor_view_find(app.editor_views[:], intent.document_id); view_index >= 0 {
@@ -742,7 +727,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 				editor_views_prune(app)
 				sync_menu_states(app)
 				if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
-				if rt != nil { alicorn.invalidate_root(rt, "Scratchpad reloaded after edit acknowledgement reconciliation failed") }
 				return
 			}
 			if intent.optimistic_projection && view.optimistic_pending_edits > 0 { view.optimistic_pending_edits -= 1 }
@@ -817,7 +801,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		sync_menu_states(app)
 		_, _ = editor_dispatch_next_edit(app)
 		if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
-		if rt != nil { alicorn.invalidate_root(rt, "Scratchpad accepted an optimistic document edit") }
 		return
 	}
 	message := result.command.message
@@ -866,7 +849,6 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 	sync_menu_states(app)
 	_, _ = editor_dispatch_next_edit(app)
 	if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad rejected an optimistic document edit") }
 }
 
 shutdown_note_edit_failure :: proc(app: ^App) {

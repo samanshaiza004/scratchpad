@@ -207,13 +207,10 @@ application_visible_window_wake :: proc(app: ^App, rt: ^alicorn.Runtime, lane: ^
 		window_result, window_found := bridge.visible_window_lane_take(lane)
 		if !window_found { break }
 		if window_result.request.view_id != 0 {
-			installed, changed := application_install_view_visible_window(app, rt, &window_result)
+			_, _ = application_install_view_visible_window(app, rt, &window_result)
 			bridge.visible_window_lane_result_destroy(&window_result, lane.allocator)
-			if installed || changed { alicorn.invalidate_root(rt, "Scratchpad view-scoped bounded source window completed") }
 			continue
 		}
-		installed := false
-		visible_error_changed := false
 		active, active_found := find_document(&app.backend.state, app.backend.state.active)
 		if window_result.generation == app.editor_request_generation && window_result.window_owned {
 			if active_found && window_result.window.document_id == active.id &&
@@ -241,7 +238,6 @@ application_visible_window_wake :: proc(app: ^App, rt: ^alicorn.Runtime, lane: ^
 						editor_window_destroy(&view.optimistic_window)
 						view.optimistic_window = window
 						view.optimistic_window_ready = true
-						installed = true
 						editor_window_rejection_clear(app)
 						if len(app.editor_window_error) > 0 { delete(app.editor_window_error, context.allocator) }
 						app.editor_window_error = ""
@@ -307,7 +303,6 @@ application_visible_window_wake :: proc(app: ^App, rt: ^alicorn.Runtime, lane: ^
 						}
 						if len(app.editor_window_error) > 0 { delete(app.editor_window_error, context.allocator) }
 						app.editor_window_error = ""
-						installed = true
 						if strings.has_prefix(app.error_message, "Edit was not accepted; reloading authoritative text:") {
 							set_error(app, "")
 						}
@@ -319,7 +314,6 @@ application_visible_window_wake :: proc(app: ^App, rt: ^alicorn.Runtime, lane: ^
 					_ = editor_window_rejection_set(app, window_result.request)
 					if len(app.editor_window_error) > 0 { delete(app.editor_window_error, context.allocator) }
 					app.editor_window_error, _ = strings.clone(conversion_error, context.allocator)
-					visible_error_changed = true
 				}
 			} else if active_found && window_result.window.document_id == active.id {
 				_ = editor_window_rejection_set(app, window_result.request)
@@ -331,18 +325,13 @@ application_visible_window_wake :: proc(app: ^App, rt: ^alicorn.Runtime, lane: ^
 				)
 				owned_error, clone_error := strings.clone(message, context.allocator)
 				if clone_error == nil { app.editor_window_error = owned_error }
-				visible_error_changed = true
 			}
 		} else if window_result.generation == app.editor_request_generation && window_result.error != "" {
 			_ = editor_window_rejection_set(app, window_result.request)
 			if len(app.editor_window_error) > 0 { delete(app.editor_window_error, context.allocator) }
 			app.editor_window_error, _ = strings.clone(window_result.error, context.allocator)
-			visible_error_changed = true
 		}
 		bridge.visible_window_lane_result_destroy(&window_result, lane.allocator)
-		if installed || visible_error_changed {
-			alicorn.invalidate_root(rt, "Scratchpad bounded editor window completed")
-		}
 	}
 }
 

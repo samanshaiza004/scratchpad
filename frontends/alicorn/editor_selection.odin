@@ -82,8 +82,6 @@ editor_apply_backend_selection :: proc(
 	} else if selection_only {
 		editor_reveal_request_clear(&app.editor_views[view_index].reveal_request)
 	}
-	reason := "Scratchpad restored selection after Undo/Redo" if !selection_only else "Scratchpad applied selection-only command result"
-	alicorn.invalidate_root(rt, reason)
 	if selection_changed {
 		when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 			alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision)

@@ -95,7 +95,6 @@ find_query_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) -> alicor
 	if response.changed {
 		find_text_history_observe(&app.find_query_edit_history, app.find_query.text)
 		find_set_message(&app.find_replace_message, "")
-		alicorn.invalidate_root(rt, "Scratchpad Find adopted committed query input")
 	}
 	if response.submitted { _ = find_move_match(app, rt, 1) }
 	return response
@@ -137,13 +136,11 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 	is_replace := app != nil && app.find_open && node_id == app.find_replace_node
 	if interaction.composition_active {
 		set_error(app, "Finish or cancel the active text composition before using this edit command.")
-		alicorn.invalidate_root(rt, "Scratchpad text field edit command refused during IME composition")
 		return true
 	}
 	switch action_id {
 	case ACTION_EDIT_SELECT_ALL:
 		_ = alicorn.set_text_selection(rt, node_id, 0, len(value))
-		alicorn.invalidate_root(rt, "Scratchpad selected all text in the focused text field")
 	case ACTION_EDIT_COPY, ACTION_EDIT_CUT:
 		start, end := interaction.selection_start, interaction.selection_end
 		if !interaction.has_selection { return true }
@@ -156,13 +153,11 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 			alicorn.text_change_destroy(rt, &change)
 			if !changed {
 				set_error(app, "Cut could not remove the selected text.")
-				alicorn.invalidate_root(rt, "Scratchpad text field Cut deletion failed")
 				return true
 			}
 		}
 		if app.services.clipboard_text.set_text == nil || !alicorn.ClipboardSetText(app.services.clipboard_text, selected) {
 			set_error(app, "Could not copy selected text to the system clipboard.")
-			alicorn.invalidate_root(rt, "Scratchpad text field clipboard write failed")
 			if action_id == ACTION_EDIT_CUT {
 				_ = alicorn.set_text_selection(rt, node_id, start, start)
 				rollback := alicorn.process_text_input(rt, node_id, selected)
@@ -180,7 +175,6 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 		text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
 		if !clipboard_ok {
 			set_error(app, "Could not read text from the system clipboard.")
-			alicorn.invalidate_root(rt, "Scratchpad text field clipboard read failed")
 			return true
 		}
 		defer delete(text, context.allocator)
@@ -191,7 +185,6 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 			message := "Pasted text exceeds the 128 KiB per-edit limit."
 			if is_query { message = "Pasted Find query exceeds the 4 KiB search limit." }
 			set_error(app, message)
-			alicorn.invalidate_root(rt, "Scratchpad rejected oversized text-field clipboard input")
 			return true
 		}
 		change := alicorn.process_text_input(rt, node_id, text)
@@ -226,12 +219,10 @@ find_text_field_history_command :: proc(app: ^App, rt: ^alicorn.Runtime, redo: b
 	if is_search_result {
 		if interaction.composition_active {
 			set_error(app, "Finish or cancel the active text composition before undoing a source edit.")
-			alicorn.invalidate_root(rt, "Scratchpad refused source history during search-result IME composition")
 			return true
 		}
 		if workspace_search_edit_has_pending_intents(app) {
 			set_error(app, "Wait for the current source edit to finish before undoing or redoing.")
-			alicorn.invalidate_root(rt, "Scratchpad serialized source history after a search-result edit")
 			return true
 		}
 		if !workspace_search_edit_finish(app, rt, refresh=false) { return true }
@@ -246,7 +237,6 @@ find_text_field_history_command :: proc(app: ^App, rt: ^alicorn.Runtime, redo: b
 	find_text_history_initialize(history, value)
 	if interaction.composition_active {
 		set_error(app, "Finish or cancel the active text composition before changing Find field history.")
-		alicorn.invalidate_root(rt, "Scratchpad Find/Replace history command refused during IME composition")
 		return true
 	}
 	source := &history.undo
@@ -258,13 +248,11 @@ find_text_field_history_command :: proc(app: ^App, rt: ^alicorn.Runtime, redo: b
 	current, err := strings.clone(value, context.allocator)
 	if err != nil {
 		set_error(app, "Could not retain Find field history.")
-		alicorn.invalidate_root(rt, "Scratchpad Find/Replace history allocation failed")
 		return true
 	}
 	if !find_text_field_replace_value(app, rt, node_id, is_query, target) {
 		delete(current, context.allocator)
 		set_error(app, "Could not restore the focused Find field value.")
-		alicorn.invalidate_root(rt, "Scratchpad Find/Replace history restore failed")
 		return true
 	}
 	ordered_remove(source, last)
@@ -276,7 +264,6 @@ find_text_field_history_command :: proc(app: ^App, rt: ^alicorn.Runtime, redo: b
 		find_set_message(&app.find_replace_message, "")
 		find_refresh_if_needed(app, rt)
 	}
-	alicorn.invalidate_root(rt, "Scratchpad applied focused Find/Replace history command")
 	return true
 }
 
@@ -339,7 +326,6 @@ scratchpad_text_field :: proc(
 ) -> gui.Text_Field_Response {
 	if !buffer.initialized { _ = scratchpad_text_set(buffer, "") }
 	response := gui.text_field(ui, label, buffer, key=key, style=style, text_style=text_style, label_visible=false)
-	if response.changed { alicorn.invalidate_root(rt, "Scratchpad adopted committed field input") }
 	return response
 }
 
@@ -414,24 +400,20 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app == nil || rt == nil || !app.find_open || !app.backend.started { return false }
 	if len(app.editor_edits) > 0 {
 		find_set_message(&app.find_replace_message, "Wait for pending edits to finish.")
-		alicorn.invalidate_root(rt, "Scratchpad deferred Find replacement until pending edits finish")
 		return true
 	}
 	if editor_active_preedit(app) {
 		find_set_message(&app.find_replace_message, "Finish or cancel text composition before replacing.")
-		alicorn.invalidate_root(rt, "Scratchpad Find replacement refused during IME composition")
 		return true
 	}
 	if len(app.find_replace_text.text) > int(bridge.MAX_EDIT_BYTES) {
 		find_set_message(&app.find_replace_message, "Replacement exceeds the 128 KiB per-edit limit.")
-		alicorn.invalidate_root(rt, "Scratchpad Find replacement exceeded the edit limit")
 		return true
 	}
 	find_refresh_if_needed(app, rt)
 	if len(app.find_presentation.matches) == 0 || app.find_presentation.active_match < 0 ||
 	   app.find_presentation.active_match >= len(app.find_presentation.matches) {
 		find_set_message(&app.find_replace_message, "No current match to replace.")
-		alicorn.invalidate_root(rt, "Scratchpad Find replacement has no active match")
 		return true
 	}
 	document, view, _, ready := active_editor_context(app)
@@ -441,13 +423,11 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	   app.find_presentation.match_case != app.find_match_case ||
 	   app.find_presentation.whole_word != app.find_whole_word {
 		find_set_message(&app.find_replace_message, "Waiting for the current source window.")
-		alicorn.invalidate_root(rt, "Scratchpad Find replacement waited for the exact source window")
 		return true
 	}
 	match := app.find_presentation.matches[app.find_presentation.active_match]
 	if match.start < 0 || match.end <= match.start || u64(match.end) > document.byte_length {
 		find_set_message(&app.find_replace_message, "The active Find match has invalid source coordinates.")
-		alicorn.invalidate_root(rt, "Scratchpad refused invalid Find source coordinates")
 		return true
 	}
 	replacement, replacement_ok := string_bytes_to_wire(app.find_replace_text.text)
@@ -493,7 +473,6 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		}
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad replaced the active Find match against authoritative source")
 	return true
 }
 
@@ -502,12 +481,10 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app == nil || rt == nil || !app.find_open || !app.backend.started { return false }
 	if len(app.editor_edits) > 0 {
 		find_set_message(&app.find_replace_message, "Wait for pending edits to finish.")
-		alicorn.invalidate_root(rt, "Scratchpad deferred Replace All until pending edits finish")
 		return true
 	}
 	if editor_active_preedit(app) {
 		find_set_message(&app.find_replace_message, "Finish or cancel text composition before replacing.")
-		alicorn.invalidate_root(rt, "Scratchpad Replace All refused during IME composition")
 		return true
 	}
 	if len(app.find_query.text) == 0 {
@@ -516,7 +493,6 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	}
 	if len(app.find_replace_text.text) > int(bridge.MAX_EDIT_BYTES) {
 		find_set_message(&app.find_replace_message, "Replacement exceeds the 128 KiB per-edit limit.")
-		alicorn.invalidate_root(rt, "Scratchpad Replace All replacement exceeded the edit limit")
 		return true
 	}
 	find_refresh_if_needed(app, rt)
@@ -529,7 +505,6 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	   document.editor_revision != app.find_presentation.editor_revision || app.find_presentation.query != app.find_query.text ||
 	   app.find_presentation.match_case != app.find_match_case || app.find_presentation.whole_word != app.find_whole_word {
 		find_set_message(&app.find_replace_message, "Waiting for current Find results.")
-		alicorn.invalidate_root(rt, "Scratchpad Replace All waited for current authoritative Find results")
 		return true
 	}
 	replacement, replacement_ok := string_bytes_to_wire(app.find_replace_text.text)
@@ -578,7 +553,6 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		}
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad replaced all current Find matches in one authoritative edit")
 	return true
 }
 
@@ -617,7 +591,6 @@ find_apply_active_match :: proc(app: ^App, rt: ^alicorn.Runtime, reveal := true)
 			.Center_When_Needed,
 		)
 	}
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Find selected a source-byte match") }
 	return true
 }
 
@@ -777,7 +750,6 @@ workspace_search_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, directi
 				"Scratchpad workspace search selection moved",
 			)
 		}
-		alicorn.invalidate_root(rt, "Scratchpad workspace search selection moved")
 	}
 	return true
 }
@@ -808,7 +780,6 @@ workspace_search_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.workspace_search_focus_pending = true
 	app.workspace_search_query_node = 0
 	app.editor_focus_pending = false
-	alicorn.invalidate_root(rt, "Scratchpad Workspace Search tab opened")
 }
 
 // Deactivating Search switches the visible editor surface but preserves its
@@ -852,7 +823,6 @@ workspace_search_close_tab :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	find_set_message(&app.workspace_search_started_root, "")
 	find_set_message(&app.workspace_search_error, "")
 	app.editor_focus_pending = true
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Workspace Search tab closed") }
 	return true
 }
 
@@ -913,7 +883,6 @@ workspace_search_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, refresh :=
 			scratchpad_diagnostic_event("search.edit.waiting_for_composition", projection_key)
 			set_error(app, "Finish or cancel the active text composition before leaving this search result.")
 			_ = alicorn.focus(rt, app.workspace_search_edit_node)
-			alicorn.invalidate_root(rt, "Scratchpad kept a search projection active during IME composition")
 			return false
 		}
 	}
@@ -938,7 +907,6 @@ workspace_search_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, refresh :=
 	}
 	workspace_search_edit_clear(app)
 	scratchpad_diagnostic_event("search.edit.finished", projection_key)
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad ended the active search-result edit") }
 	if refresh && changed {
 		if app.workspace_search_mode {
 			workspace_search_start_query(app, rt, true)
@@ -983,7 +951,6 @@ workspace_search_transition_request :: proc(
 		initial_caret=initial_caret,
 	}
 	scratchpad_diagnostic_event("search.transition.requested", app.workspace_search_transition.projection_key)
-	alicorn.invalidate_root(rt, "Scratchpad deferred a search-result transition until frame completion")
 }
 
 // Result actions may free the entire result array and the app-owned edit
@@ -995,9 +962,9 @@ workspace_search_transition_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime)
 	app.workspace_search_transition = {}
 	scratchpad_diagnostic_event("search.transition.dispatch", transition.projection_key)
 	if !app.workspace_search_mode { return }
+	alicorn.invalidate_root(rt, "Scratchpad applied a search-result transition after the frame")
 	if transition.generation != app.workspace_search_view.generation {
 		find_set_message(&app.workspace_search_error, "Search results refreshed after the previous edit; select the updated result to continue.")
-		alicorn.invalidate_root(rt, "Scratchpad discarded a search-result switch to a stale projection")
 		return
 	}
 	for result, index in app.workspace_search_view.results {
@@ -1012,7 +979,6 @@ workspace_search_transition_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime)
 		return
 	}
 	find_set_message(&app.workspace_search_error, "The selected search result is no longer available; select it again.")
-	alicorn.invalidate_root(rt, "Scratchpad discarded a missing search-result projection")
 }
 
 workspace_search_result_index_for_key :: proc(app: ^App, generation, projection_key: u64) -> int {
@@ -1036,7 +1002,6 @@ workspace_search_context_menu_open :: proc(app: ^App, rt: ^alicorn.Runtime, inde
 	app.workspace_search_context_menu_open = true
 	app.workspace_search_context_generation = app.workspace_search_view.generation
 	app.workspace_search_context_projection_key = result.projection_key
-	alicorn.invalidate_root(rt, "Scratchpad opened the selected search result context menu")
 	return true
 }
 
@@ -1106,7 +1071,6 @@ workspace_search_pointer :: proc(
 		result := app.workspace_search_view.results[index]
 		if !result.editable {
 			find_set_message(&app.workspace_search_error, "This result is read-only; use its file and line heading to inspect the source.")
-			alicorn.invalidate_root(rt, "Scratchpad selected a read-only workspace search result")
 			return true
 		}
 		position, hit := alicorn.text_node_hit_test(rt, pointer_target.node, event.x, event.y)
@@ -1165,13 +1129,11 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 	   result.context_end_byte-result.context_start_byte != len(result.text) ||
 	   result.start_byte < result.context_start_byte || result.end_byte > result.context_end_byte || result.end_byte <= result.start_byte {
 		find_set_message(&app.workspace_search_error, "This result cannot be safely edited as UTF-8 source text.")
-		alicorn.invalidate_root(rt, "Scratchpad refused an uneditable workspace search result")
 		return true
 	}
 	path, path_error := os.join_path({app.backend.state.workspace_root, result.path}, context.temp_allocator)
 	if path_error != nil {
 		find_set_message(&app.workspace_search_error, "Could not resolve the selected workspace result path.")
-		alicorn.invalidate_root(rt, "Scratchpad could not resolve a search projection source")
 		return true
 	}
 	document_index := workspace_search_source_document_index(app, result)
@@ -1186,7 +1148,6 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 		if !opened.ok {
 			find_set_message(&app.workspace_search_error, opened.message)
 			bridge.backend_command_result_destroy(&opened, context.allocator)
-			alicorn.invalidate_root(rt, "Scratchpad could not open a background workspace-search source")
 			return true
 		}
 		handle_command_result(app, rt, &opened)
@@ -1195,25 +1156,21 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 	}
 	if document_index < 0 {
 		find_set_message(&app.workspace_search_error, "The search source could not be retained without changing the active document.")
-		alicorn.invalidate_root(rt, "Scratchpad could not resolve a background search source")
 		return true
 	}
 	document := app.backend.state.documents[document_index]
 	if document.instance_id == 0 || document.view_kind == "image" || document.view_kind == "unsupported" {
 		find_set_message(&app.workspace_search_error, "The search source is no longer an editable text document.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected a non-text search projection source")
 		return true
 	}
 	if result.source_document_id != "" &&
 	   (document.id != result.source_document_id || document.instance_id != result.source_instance_id || document.editor_revision != result.source_revision) {
 		workspace_search_start_query(app, rt, true)
 		find_set_message(&app.workspace_search_error, "This result was stale because its open source changed; search results were refreshed.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected a stale open-document search result")
 		return true
 	}
 	if editor_accessibility_document_has_pending_edit(app, document.id) {
 		find_set_message(&app.workspace_search_error, "Wait for pending edits in this source to finish before editing its search result.")
-		alicorn.invalidate_root(rt, "Scratchpad deferred a search projection while source edits were pending")
 		return true
 	}
 	source_window := bridge.backend_command(
@@ -1232,7 +1189,6 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 	if !source_window.ok {
 		find_set_message(&app.workspace_search_error, source_window.message)
 		bridge.backend_command_result_destroy(&source_window, context.allocator)
-		alicorn.invalidate_root(rt, "Scratchpad could not validate bounded search source text")
 		return true
 	}
 	defer bridge.backend_command_result_destroy(&source_window, context.allocator)
@@ -1244,7 +1200,6 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 	   string(window.source[context_start:context_end]) != result.text {
 		workspace_search_start_query(app, rt, true)
 		find_set_message(&app.workspace_search_error, "The source no longer matches this result; search results were refreshed.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected a stale bounded search projection context")
 		return true
 	}
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
@@ -1303,7 +1258,6 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 	app.workspace_search_edit_ready = true
 	find_set_message(&app.workspace_search_error, "")
 	scratchpad_diagnostic_event("search.edit.activated", result.projection_key)
-	alicorn.invalidate_root(rt, "Scratchpad opened a bounded editable search projection")
 	return true
 }
 
@@ -1359,7 +1313,6 @@ workspace_search_edit_apply_change :: proc(app: ^App, rt: ^alicorn.Runtime) -> b
 	if !editor_source_bytes_valid_utf8(new_bytes) || strings.contains(new_text, "\n") || strings.contains(new_text, "\r") {
 		_ = alicorn.text_field_buffer_set(&app.workspace_search_edit_buffer, old_text)
 		set_error(app, "A search-result edit must stay within its single UTF-8 source line.")
-		alicorn.invalidate_root(rt, "Scratchpad rejected a cross-line or invalid search projection edit")
 		return false
 	}
 	prefix := 0
@@ -1419,7 +1372,6 @@ workspace_search_edit_apply_change :: proc(app: ^App, rt: ^alicorn.Runtime) -> b
 	app.workspace_search_edit_source_text = baseline_copy
 	app.workspace_search_edit_context_end = u64(i64(app.workspace_search_edit_context_end)+delta)
 	app.workspace_search_edit_source_changed = true
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad queued an edit from a workspace search projection") }
 	return true
 }
 
@@ -1675,7 +1627,6 @@ workspace_search_start_query :: proc(app: ^App, rt: ^alicorn.Runtime, force := f
 		find_set_message(&app.workspace_search_error, response.message)
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad workspace search generation started") }
 }
 
 workspace_search_sync_wake :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
@@ -1688,7 +1639,7 @@ workspace_search_sync_wake :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	view.done = state.workspace_search_done
 	view.truncated = state.workspace_search_truncated || len(view.results) >= WORKSPACE_SEARCH_MAX_RESULTS
 	if !state.workspace_search_page_available || state.workspace_search_sequence <= view.last_sequence {
-		if workspace_search_restore_selection_apply(app) { alicorn.invalidate_root(rt, "Scratchpad restored the active search result after a query refresh") }
+		_ = workspace_search_restore_selection_apply(app)
 		return false
 	}
 	response := bridge.backend_command(
@@ -1704,9 +1655,8 @@ workspace_search_sync_wake :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		find_set_message(&app.workspace_search_error, response.message)
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	if accepted { alicorn.invalidate_root(rt, "Scratchpad workspace search page arrived") }
 	if accepted && app.workspace_search_selected < 0 && len(view.results) > 0 { app.workspace_search_selected = 0 }
-	if workspace_search_restore_selection_apply(app) { alicorn.invalidate_root(rt, "Scratchpad restored the active search result after a query refresh") }
+	_ = workspace_search_restore_selection_apply(app)
 	return accepted
 }
 
@@ -1739,7 +1689,6 @@ workspace_search_activate_result :: proc(app: ^App, rt: ^alicorn.Runtime, result
 	path, path_error := os.join_path({app.backend.state.workspace_root, result.path}, context.temp_allocator)
 	if path_error != nil {
 		find_set_message(&app.workspace_search_error, "Could not resolve the selected workspace result path.")
-		alicorn.invalidate_root(rt, "Scratchpad could not resolve a workspace search result path")
 		return true
 	}
 	workspace_search_match_clear_all(app)
@@ -1784,7 +1733,6 @@ workspace_search_activate_result :: proc(app: ^App, rt: ^alicorn.Runtime, result
 		}
 	} else {
 		find_set_message(&app.workspace_search_error, response.message)
-		alicorn.invalidate_root(rt, "Scratchpad could not open the selected search result")
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
 	return true

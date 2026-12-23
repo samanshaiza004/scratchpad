@@ -133,6 +133,7 @@ settings_style_work_sample :: proc(t: ^testing.T, scale: f32, change: Settings_S
 		testing.expect(t, settings_style_study_build(&app, &rt, style))
 	case .Preset:
 		testing.expect(t, scratchpad_surface_treatment_select(&app, &rt, .Workbench_Relief, persist=false))
+		test_host_describes_next(&rt)
 		testing.expect(t, settings_style_study_build(&app, &rt))
 	}
 	after := alicorn.frame_stats_snapshot(&rt)

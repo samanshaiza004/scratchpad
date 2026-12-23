@@ -546,10 +546,7 @@ func (r *Runtime) Pump() []byte {
 		return marshalResponse(response)
 	}
 	response.BasedOnRevision = request.BasedOnRevision
-	// The path-only Quick Open index is a read against the current workspace,
-	// not a mutation based on a snapshot. It is safe to serve even if unrelated
-	// application state advanced while the frontend's worker request was queued.
-	if request.Command != "list_workspace_files" && request.Command != "browse_directory" && request.BasedOnRevision != 0 && request.BasedOnRevision != r.applicationRevision {
+	if request.BasedOnRevision != 0 && request.BasedOnRevision != r.applicationRevision && !r.independentOfApplicationRevision(request) {
 		response = errorResponse(request.RequestID, r.lifecycle, "stale_revision", fmt.Sprintf("based_on_revision %d does not match current application revision %d", request.BasedOnRevision, r.applicationRevision), false)
 		response.BasedOnRevision = request.BasedOnRevision
 		response.Revision = r.revision
@@ -790,6 +787,30 @@ func (r *Runtime) CaliberContextPointer() unsafe.Pointer {
 		return nil
 	}
 	return r.caliber.contextPointer()
+}
+
+// independentOfApplicationRevision reports whether a command stays valid when
+// unrelated application state has moved on since the frontend sent it. Parsing,
+// Git and file watching all advance the application revision by themselves, so
+// refusing these commands would lose typed text or skip a save.
+func (r *Runtime) independentOfApplicationRevision(request CommandRequest) bool {
+	switch request.Command {
+	case "list_workspace_files", "browse_directory":
+		// Path-only reads of the current workspace.
+		return true
+	case "save_document", "save_as_document":
+		// These write whatever the document holds now.
+		return true
+	case "replace_document", "paste_document":
+		// The command checks the document's instance and editor revision itself.
+		// An editor revision is never reused for different bytes; undo and redo
+		// return to a revision only together with its bytes.
+		return request.SourceInstance != 0
+	case "pinned_replace":
+		document := r.app.Documents[application.DocumentID(request.DocumentID)]
+		return document != nil && document.InstanceID() == request.SourceInstance && document.Revision() == request.EditorRevision
+	}
+	return false
 }
 
 func (r *Runtime) applyCommand(request CommandRequest) Response {

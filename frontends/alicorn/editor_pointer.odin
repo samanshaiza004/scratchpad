@@ -308,13 +308,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 	if app == nil || !app.backend.started || (app.editor_scroll_owner == 0 && (!app.pinned.editing || app.pinned.owner == 0)) { return }
 	editor_task_marker_pointer_finish(app, rt, event)
 	defer pinned_edit_selection_sync(app)
-	if event.kind == .Move {
-		if captured, found := alicorn.node_info(rt, alicorn.captured_node(rt)); found &&
-		   captured.kind == .Split_Handle && captured.split_owner == app.workspace_editor_split_node {
-			alicorn.invalidate_root(rt, "Scratchpad editor width changed during split resize")
-			return
-		}
-	}
 	if event.kind == .Cancel || event.kind == .Up {
 		drag_ended := false
 		for &view in app.editor_views {
@@ -325,7 +318,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 			}
 		}
 		editor_schedule_selection_autoscroll(app, false)
-		if event.kind == .Up && drag_ended { alicorn.invalidate_root(rt, "Scratchpad text selection ended") }
 		return
 	}
 	pinned_drag_active:=false
@@ -395,7 +387,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 					}
 				}
 				_ = alicorn.focus(rt,app.pinned.owner)
-				alicorn.invalidate_root(rt,"Scratchpad activated and placed the caret in a pinned passage")
 			}
 			return
 		}
@@ -435,7 +426,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 			_ = pinned_edit_ensure_line_visible(app, rt, caret_line.logical_line)
 		}
 		_ = alicorn.focus(rt, app.pinned.owner)
-		alicorn.invalidate_root(rt, "Scratchpad placed a selection in the pinned source passage")
 		return
 	}
 	if app.editor_scroll_owner == 0 || target != app.editor_scroll_owner { return }
@@ -464,7 +454,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 					view.selection_anchor, view.caret_byte = old_anchor, old_caret
 					view.anchor_affinity, view.caret_affinity = old_anchor_affinity, old_caret_affinity
 					set_error(app, "Expand collapsed content before selecting across it.")
-					alicorn.invalidate_root(rt, "Scratchpad refused a selection spanning hidden semantic content")
 					when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED { alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision) }
 					return
 				}
@@ -478,7 +467,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 					alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision)
 				}
 				_ = alicorn.focus(rt, app.editor_scroll_owner)
-				alicorn.invalidate_root(rt, "Scratchpad selected an authoritative source position in semantic zoom")
 			} else {
 				when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED { alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision) }
 			}
@@ -515,7 +503,6 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 		view.drag_pointer_x, view.drag_pointer_y = event.x, event.y
 		view.drag_pointer_valid = true
 		_ = alicorn.focus(rt, app.editor_scroll_owner)
-		alicorn.invalidate_root(rt, "Scratchpad editor pointer selection placed")
 		when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED { alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision) }
 	}
 }

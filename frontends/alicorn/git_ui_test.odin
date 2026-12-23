@@ -223,7 +223,7 @@ test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
 
 		handle, status := testui.open(&app, scratchpad_render, width=window_width, height=760,
 			render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
-			interaction_update_policy=.Explicit)
+			interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY)
 		if !testing.expect_value(t, status, testui.Status.Ok) { return }
 		defer testui.close(&handle)
 		if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }

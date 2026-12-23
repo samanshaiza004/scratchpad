@@ -152,7 +152,6 @@ scratchpad_theme_select :: proc(app: ^App, rt: ^alicorn.Runtime, choice: Scratch
 	if app.brand_mark != 0 { _ = scratchpad_brand_mark_replace(app, rt, choice) }
 	scratchpad_theme_apply_registered(app)
 	if persist { scratchpad_preferences_save(app) }
-	alicorn.invalidate_root(rt, "Scratchpad theme preference changed")
 	return true
 }
 
@@ -177,7 +176,6 @@ scratchpad_surface_treatment_select :: proc(app: ^App, rt: ^alicorn.Runtime, tre
 	}
 	scratchpad_theme_apply_registered(app)
 	if persist { scratchpad_preferences_save(app) }
-	alicorn.invalidate_root(rt, "Scratchpad surface treatment changed")
 	return true
 }
 

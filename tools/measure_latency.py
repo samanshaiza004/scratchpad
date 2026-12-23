@@ -29,6 +29,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -196,19 +197,20 @@ def percentile(values, fraction):
 def control(hwnd, code):
     """Press a key with Control held.
 
-    Control has to be a real key press. Windows does not count a posted one as
-    held, so Ctrl+S would save and then type an "s".
+    Both have to be real key presses. Windows does not count a posted Control as
+    held, and a busy window can receive a posted key before a real Control.
     """
     App.presence.check()
     if mf.user32.GetForegroundWindow() != hwnd:
         raise RuntimeError("the window lost keyboard focus")
-    mm.user32.keybd_event(mf.CONTROL, 0, 0, 0)
+    extended = 1 if code in (HOME, END) else 0
+    press = lambda key, flags: mm.user32.keybd_event(key, mf.user32.MapVirtualKeyW(key, 0), flags, 0)
+    press(mf.CONTROL, 0)
     try:
-        time.sleep(0.05)
-        mm.press_vk(hwnd, code, extended=code in (HOME, END))
-        time.sleep(0.05)
+        press(code, extended)
+        press(code, extended | 2)
     finally:
-        mm.user32.keybd_event(mf.CONTROL, 0, 2, 0)
+        press(mf.CONTROL, 2)
     time.sleep(0.03)
     App.presence.clicked()
 
@@ -361,6 +363,44 @@ def scroll_run(exe, workspace, out, arguments, name, contents, seconds=3):
     return [(b - a) / frequency * 1000 for a, b in zip(presents, presents[1:])][-200:]
 
 
+def save_run(exe, workspace, out, arguments, name, contents, busy, times=10):
+    """Type fast, save at once, and compare the file each time. Returns how many matched.
+
+    Starts `busy` low-priority processes that only use the processor, because
+    ordering mistakes between typing and saving show on a loaded machine.
+    """
+    path = workspace / name
+    path.write_text(contents, encoding="utf-8", newline="\n")
+    app = App(exe, workspace, out, arguments)
+    load = []
+    try:
+        app.open(name)
+        control(app.hwnd, HOME)
+        time.sleep(0.5)
+        load = [subprocess.Popen([sys.executable, "-c", "while True: pass"], creationflags=0x4000) for _ in range(busy)]
+        typed = ""
+        for turn in range(times):
+            text = f"{turn % 10}{TYPED[1:]}"
+            for character in text:
+                mm.post_char(app.hwnd, character)
+                time.sleep(0.008)
+            control(app.hwnd, ord("S"))
+            typed += text
+            deadline = time.perf_counter() + 10
+            while (saved := path.read_text(encoding="utf-8")) != typed + contents:
+                if time.perf_counter() > deadline:
+                    out.with_suffix(".saved").write_text(saved, encoding="utf-8", newline="\n")
+                    app.picture()
+                    return turn, times
+                time.sleep(0.05)
+        app.presence.check()
+        return times, times
+    finally:
+        for process in load:
+            process.kill()
+        app.stop()
+
+
 def idle_run(exe, workspace, out, arguments, name, contents, seconds):
     (workspace / name).write_text(contents, encoding="utf-8", newline="\n")
     app = App(exe, workspace, out, arguments)
@@ -383,9 +423,10 @@ def main():
     parser.add_argument("--exe", required=True)
     parser.add_argument("--out", default="out/latency")
     parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("--only", default="", help="run workloads whose name contains this; 'scroll' and 'idle' too")
+    parser.add_argument("--only", default="", help="run workloads whose name contains this; 'scroll', 'save' and 'idle' too")
     parser.add_argument("--interval", type=float, default=0.06, help="seconds between keys")
     parser.add_argument("--idle", type=float, default=20)
+    parser.add_argument("--busy", type=int, default=8, help="processes that load the machine in the 'save' check")
     parser.add_argument("--when-idle", type=float, default=0, metavar="SECONDS")
     parser.add_argument("arguments", nargs="*", help="passed to Scratchpad, after --")
     options = parser.parse_args()
@@ -442,6 +483,16 @@ def main():
         if values:
             results[label] = {"frame_ms": values}
             print(f"| {label} | {len(values)} |", " | ".join(f"{percentile(values, f):.1f}" for f in (0.5, 0.95, 0.99, 1)), "|", flush=True)
+
+    for source in ("small Go file", "1.4 MB Go file, top"):
+        for busy in (0, options.busy):
+            label = f"save {source.split(',')[0]}, {busy} busy processes"
+            if options.only not in label:
+                continue
+            if run := attempt(label, 0, lambda workspace, log: save_run(
+                    exe, workspace, log, options.arguments, *every[source][:2], busy)):
+                results[label] = {"matched": run[0], "saves": run[1]}
+                print(f"\n{label}: {run[0]} of {run[1]} saved files matched", flush=True)
 
     print("\n| Idle | CPU, % of one core | private MiB |\n| --- | ---: | ---: |")
     for source in ("small Go file", "1.4 MB Go file, top"):

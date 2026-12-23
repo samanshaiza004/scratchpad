@@ -153,6 +153,10 @@ test_editor_font_hot_swap_preserves_runtime_state_and_releases_old_faces :: proc
 		editor_bytes_equal(app.editor_font_data, kept_regular) && editor_bytes_equal(app.editor_font_italic_data, kept_italic),
 		"invalid font bytes should preserve the active family, both runtimes, and their font generations")
 
+	// Swap once first: the runtime also retains the text of its last request,
+	// which a failed selection leaves shorter.
+	_ = scratchpad_editor_font_select(&app, &primary, "Bundled Mono B", EDITOR_FONT_SIZE_DEFAULT*1.2, persist=false)
+	_ = scratchpad_editor_font_select(&app, &primary, "Bundled Mono A", EDITOR_FONT_SIZE_DEFAULT*1.2, persist=false)
 	allocator_after_a := tracking.current_memory_allocated
 	for _ in 0..<4 {
 		selected_b := scratchpad_editor_font_select(&app, &primary, "Bundled Mono B", EDITOR_FONT_SIZE_DEFAULT*1.2, persist=false)

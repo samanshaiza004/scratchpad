@@ -12,7 +12,7 @@ screens_test_open :: proc(t: ^testing.T, app: ^App) -> (handle: testui.Test_Hand
 	status: testui.Status
 	handle, status = testui.open(app, scratchpad_render, width=1200, height=760,
 		render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
-		interaction_update_policy=.Explicit)
+		interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY)
 	ok = testing.expectf(t, status == .Ok, "open Scratchpad: %v (%s)", status, testui.last_turn_diagnostic(&handle))
 	return
 }

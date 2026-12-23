@@ -61,7 +61,6 @@ image_preview_zoom_step :: proc(view: ^Image_Preview_View, rt: ^alicorn.Runtime,
 	image_preview_capture_zoom_anchor(view,rt)
 	view.fit = false
 	view.zoom = clamp(current*IMAGE_PREVIEW_ZOOM_STEP if direction > 0 else current/IMAGE_PREVIEW_ZOOM_STEP, IMAGE_PREVIEW_MIN_ZOOM, IMAGE_PREVIEW_MAX_ZOOM)
-	alicorn.invalidate_root(rt, "image preview zoom changed")
 	return true
 }
 
@@ -72,7 +71,6 @@ image_preview_set_mode :: proc(view: ^Image_Preview_View, rt: ^alicorn.Runtime, 
 	view.fit = fit
 	view.zoom = 1
 	view.reset_scroll = fit
-	alicorn.invalidate_root(rt, "image preview sizing mode changed")
 	return true
 }
 
@@ -206,7 +204,6 @@ image_preview_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			scratchpad_image_preview_set_error(app,"")
 		}
 	}
-	alicorn.invalidate_root(rt,"image preview worker completed")
 }
 
 build_image_preview :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document, dpi_scale: f32) {
@@ -257,7 +254,6 @@ build_image_preview :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docume
 			if app.image_preview_error != "" { gui.text(ui, app.image_preview_error, text_style=alicorn.Text_Style{overflow=.Wrap}) }
 			if !app.image_preview_loading && gui.button(ui, "Retry", key="image-preview-retry", width=82, height=28) {
 				app.image_preview_revision = 0
-				alicorn.invalidate_root(rt, "retry image preview")
 			}
 		}
 		return

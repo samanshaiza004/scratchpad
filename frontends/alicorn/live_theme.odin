@@ -304,7 +304,6 @@ scratchpad_live_theme_apply :: proc(
 	case .Replaced:
 		applied_theme_id^ = target
 		applied_signature^ = app.live_theme.active_signature
-		alicorn.invalidate_root(rt, "Scratchpad live editor theme replaced")
 		fmt.println("[scratchpad-live-theme] applied window=", window_name,
 			" signature=", app.live_theme.active_signature)
 		return true

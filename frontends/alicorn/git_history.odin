@@ -32,7 +32,6 @@ git_select_commit :: proc(app: ^App, rt: ^alicorn.Runtime, hash: string) {
 	response := bridge.backend_command(&app.backend, "git_detail_request", git_revision=hash)
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad Git commit selected")
 }
 
 git_history_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {

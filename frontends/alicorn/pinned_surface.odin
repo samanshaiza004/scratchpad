@@ -386,7 +386,6 @@ pinned_edit_history :: proc(app: ^App, rt: ^alicorn.Runtime, redo: bool) {
 	if app==nil || rt==nil || !app.pinned.editing { return }
 	if len(app.editor_edits)>0 || editor_active_preedit(app) {
 		set_error(app,"Wait for the current pinned edit or input composition to finish before Undo or Redo.")
-		alicorn.invalidate_root(rt,"Pinned history waited for a committed edit")
 		return
 	}
 	command:="pinned_undo"
@@ -401,7 +400,6 @@ pinned_edit_history :: proc(app: ^App, rt: ^alicorn.Runtime, redo: bool) {
 			app.pinned.force_refresh=true
 		}
 		set_error(app,message)
-		alicorn.invalidate_root(rt,"Pinned history step was rejected")
 		return
 	}
 	if result.edit.document_id==app.pinned.edit_document_id && result.edit.document_id!="" {
@@ -437,7 +435,6 @@ pinned_edit_history :: proc(app: ^App, rt: ^alicorn.Runtime, redo: bool) {
 	app.pinned.focus_target=app.pinned.owner
 	app.editor_focus_pending=false
 	set_error(app,"")
-	alicorn.invalidate_root(rt,"Scratchpad applied pinned source history")
 }
 
 pinned_edit_begin :: proc(
@@ -553,15 +550,11 @@ pinned_edit_begin :: proc(
 	app.editor_focus_pending = false
 	app.pinned.force_refresh = true
 	set_error(app, "")
-	alicorn.invalidate_root(rt, "Scratchpad entered pin-local source editing")
 }
 
-pinned_edit_transition_block :: proc(app: ^App, rt: ^alicorn.Runtime, message, reason: string) {
+pinned_edit_transition_block :: proc(app: ^App, rt: ^alicorn.Runtime, message: string) {
 	set_error(app, message)
-	if rt != nil {
-		if app != nil && app.pinned.owner != 0 { _ = alicorn.focus(rt, app.pinned.owner) }
-		alicorn.invalidate_root(rt, reason)
-	}
+	if rt != nil && app != nil && app.pinned.owner != 0 { _ = alicorn.focus(rt, app.pinned.owner) }
 }
 
 pinned_edit_transition_ready :: proc(app: ^App) -> bool {
@@ -581,8 +574,7 @@ pinned_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, restore_active_docum
 	for edit in app.editor_edits {
 		if edit.pinned_edit && edit.pin_id==u64(app.pinned.edit_pin) {
 			pinned_edit_transition_block(app,rt,
-				"Wait for the pinned source edit to finish before leaving this passage.",
-				"Scratchpad kept the pinned editor focused until its edit was acknowledged")
+				"Wait for the pinned source edit to finish before leaving this passage.")
 			return
 		}
 	}
@@ -591,12 +583,10 @@ pinned_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, restore_active_docum
 		if view.preedit_active {
 			if view.preedit_recoverable {
 				pinned_edit_transition_block(app,rt,
-					"Copy or explicitly discard the committed IME recovery text before leaving pinned editing.",
-					"Scratchpad preserved recoverable pinned IME text")
+					"Copy or explicitly discard the committed IME recovery text before leaving pinned editing.")
 			} else {
 				pinned_edit_transition_block(app,rt,
-					"Press Escape to cancel the active input composition before leaving pinned editing.",
-					"Scratchpad kept pinned editing active during IME composition")
+					"Press Escape to cancel the active input composition before leaving pinned editing.")
 			}
 			return
 		}
@@ -638,7 +628,6 @@ pinned_edit_finish :: proc(app: ^App, rt: ^alicorn.Runtime, restore_active_docum
 		app.pinned.focus_pending=false
 		app.editor_focus_pending=true
 	}
-	if rt!=nil {alicorn.invalidate_root(rt,"Scratchpad left pinned-source editing")}
 }
 
 pinned_edit_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) -> bool {
@@ -654,7 +643,6 @@ pinned_edit_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Ac
 		case ACTION_EDIT_SELECT_ALL:
 			if editor_active_preedit(app) {
 				set_error(app, "Finish or cancel the active input composition before selecting the pinned passage.")
-				alicorn.invalidate_root(rt, "Scratchpad refused Select All during pinned IME composition")
 				return true
 			}
 			if index:=editor_view_find(app.editor_views[:],app.pinned.edit_document_id);index>=0 {
@@ -665,7 +653,6 @@ pinned_edit_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Ac
 				view.caret_affinity=.Trailing
 				view.preferred_x_set=false
 				pinned_edit_selection_sync(app)
-				alicorn.invalidate_root(rt,"Selected the pinned source range")
 			}
 			return true
 		case ACTION_EDIT_COPY,ACTION_EDIT_CUT,ACTION_EDIT_PASTE:
@@ -684,7 +671,6 @@ pinned_edit_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Ac
 			ACTION_EDIT_MOVE_LINE_DOWN,ACTION_EDIT_DUPLICATE_LINE,ACTION_EDIT_JOIN_LINES,
 			ACTION_COMMENT_TOGGLE,ACTION_SELECTION_EXPAND:
 			set_error(app,"Finish pinned editing before using this document or workspace command.")
-			alicorn.invalidate_root(rt,"Scratchpad blocked a document-wide command during pinned editing")
 			return true
 		case:
 			return false
@@ -840,13 +826,13 @@ pinned_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: string, pin: br
 		view_index:=editor_view_find(app.editor_views[:],app.backend.state.active)
 		dragging:=view_index>=0 && app.editor_views[view_index].dragging_selection
 		palette_returned_from_editor:=app.command_palette_component.previous_focus!=0 && app.command_palette_component.previous_focus==app.editor_scroll_owner
-		if (!editor_command_focus_owned(app,rt) && !palette_returned_from_editor) || len(app.editor_edits)>0 || editor_active_preedit(app) || dragging {set_error(app,"Focus the source editor and finish text input before pinning.");alicorn.invalidate_root(rt,"Pinned capture waited for focused, committed source");return}
+		if (!editor_command_focus_owned(app,rt) && !palette_returned_from_editor) || len(app.editor_edits)>0 || editor_active_preedit(app) || dragging {set_error(app,"Focus the source editor and finish text input before pinning.");return}
 		document,found:=find_document(&app.backend.state,app.backend.state.active)
 		index:=editor_view_find(app.editor_views[:],app.backend.state.active)
 		if !found || index<0 {return}
 		view:=&app.editor_views[index]
 		start,end:=min(view.selection_anchor,view.caret_byte),max(view.selection_anchor,view.caret_byte)
-		if start==end {set_error(app,"Select the source passage to pin first.");alicorn.invalidate_root(rt,"Pinned capture needs a selection");return}
+		if start==end {set_error(app,"Select the source passage to pin first.");return}
 		result:=bridge.backend_command(&app.backend,"pinned_add",document_id=document.id,source_instance=document.instance_id,editor_revision=document.editor_revision,start_byte=start,end_byte=end)
 		if result.ok {app.pinned.visible=true;app.pinned.narrow_source=false;app.pinned.force_refresh=true} else {set_error(app,result.message)}
 		bridge.backend_command_result_destroy(&result,context.allocator)
@@ -877,7 +863,6 @@ pinned_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: string, pin: br
 		}
 		bridge.backend_command_result_destroy(&result,context.allocator)
 	}
-	alicorn.invalidate_root(rt,"Scratchpad pinned source action")
 }
 
 // Opt-in native capture fixture: pin a few real source lines once the bounded
@@ -926,13 +911,12 @@ pinned_source_focus_request :: proc(app: ^App, rt: ^alicorn.Runtime, document_id
 }
 
 pinned_apply_deferred :: proc(app: ^App, rt: ^alicorn.Runtime, action: Deferred_Action) {
-	if action.value!="add" && (action.editor_revision!=app.pinned.snapshot.revision || action.source_line!=app.pinned.snapshot.epoch) {when ODIN_DEBUG {app.pinned.rejected_responses+=1};app.pinned.force_refresh=true;alicorn.invalidate_root(rt,"Discarded old pinned action");return}
+	if action.value!="add" && (action.editor_revision!=app.pinned.snapshot.revision || action.source_line!=app.pinned.snapshot.epoch) {when ODIN_DEBUG {app.pinned.rejected_responses+=1};app.pinned.force_refresh=true;return}
 	pinned_command(app,rt,action.value,bridge.Pin_ID(action.source_start),int(action.source_end)-1)
 }
 
 pinned_focus_request :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.pinned.visible=true;app.pinned.narrow_source=false;app.pinned.focus_pending=true;app.pinned.force_refresh=true
-	alicorn.invalidate_root(rt,"Scratchpad focused Pinned")
 }
 
 pinned_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
@@ -949,12 +933,12 @@ pinned_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key
 		}
 	}
 	#partial switch key {
-	case .Escape: app.pinned.narrow_source=true;app.editor_focus_pending=true;alicorn.invalidate_root(rt,"Returned from Pinned to source");return true
+	case .Escape: app.pinned.narrow_source=true;app.editor_focus_pending=true;return true
 	case .Up,.Down,.Home,.End:
 		count:=len(app.pinned.snapshot.ranges);if count==0{return true}
 		index:=0;for pin,i in app.pinned.snapshot.ranges {if pin.id==app.pinned.selected {index=i;break}}
 		if key==.Up{index=max(0,index-1)}else if key==.Down{index=min(count-1,index+1)}else if key==.Home{index=0}else{index=count-1}
-		app.pinned.selected=app.pinned.snapshot.ranges[index].id;app.pinned.focus_pending=true;alicorn.invalidate_root(rt,"Pinned header keyboard navigation");return true
+		app.pinned.selected=app.pinned.snapshot.ranges[index].id;app.pinned.focus_pending=true;return true
 	case .Tab_Next,.Tab_Previous:
 		focused:=alicorn.focused_node(rt)
 		can_enter:=focused==app.pinned.owner
@@ -1013,7 +997,7 @@ pinned_hide_button :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			pinned_edit_finish(app,rt)
 			if app.pinned.editing { return }
 		}
-		app.pinned.visible=false;app.editor_focus_pending=true;alicorn.invalidate_root(rt,"Pinned hidden")
+		app.pinned.visible=false;app.editor_focus_pending=true
 	}
 	if len(app.pinned.snapshot.ranges)==0 {app.pinned.focus_target=id}
 }
@@ -1113,7 +1097,7 @@ pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_s
 			if s.single_pane && pinned_button(app,ui,"Back to source","source",width=112) {
 				if s.editing {pinned_edit_finish(app,rt,false)}
 				if !app.pinned.editing {
-					app.editor_focus_pending=true;s.narrow_source=true;alicorn.invalidate_root(rt,"Pinned returned source focus")
+					app.editor_focus_pending=true;s.narrow_source=true
 				}
 			}
 			pinned_hide_button(app,ui,rt)
@@ -1328,8 +1312,8 @@ pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_s
 					pinned_card_space(ui,4)
 					if gui.row(ui,height=32,gap=4) {
 						pinned_card_space(ui,PINNED_CARD_INSET)
-						if item.has_before && pinned_button(app,ui,"Line start","line-start",pin.id,width=80) { pinned_load_page(app,row,1); alicorn.invalidate_root(rt,"Pinned long line returned to start") }
-						if item.has_more && pinned_button(app,ui,"Continue line…","line-next",pin.id,width=130) { pinned_load_page(app,row,1,u64(item.end_byte)); alicorn.invalidate_root(rt,"Pinned long line continued") }
+						if item.has_before && pinned_button(app,ui,"Line start","line-start",pin.id,width=80) { pinned_load_page(app,row,1) }
+						if item.has_more && pinned_button(app,ui,"Continue line…","line-next",pin.id,width=130) { pinned_load_page(app,row,1,u64(item.end_byte)) }
 					}
 				}
 				if last {
@@ -1364,7 +1348,7 @@ pinned_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 					}
 			}
 		} else {
-			for pin in s.snapshot.ranges {if pin.id==s.selected && s.owner!=0 {_=alicorn.virtual_list_variable_ensure_visible(rt,&s.index,s.owner,pin.first_row);alicorn.invalidate_root(rt,"Pinned keyboard target revealed")}}
+			for pin in s.snapshot.ranges {if pin.id==s.selected && s.owner!=0 {_=alicorn.virtual_list_variable_ensure_visible(rt,&s.index,s.owner,pin.first_row)}}
 			if len(s.snapshot.ranges)==0 {app.editor_focus_pending=true;s.focus_pending=false;alicorn.invalidate_root(rt,"Pinned collection is empty; source focus can resume")}
 		}
 	}

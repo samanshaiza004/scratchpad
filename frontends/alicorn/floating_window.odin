@@ -373,14 +373,12 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 	if app == nil || rt == nil || !app.backend.started { return false }
 	if app.floating_window != nil {
 		set_error(app, "A document is already floating. Return it to tabs before detaching another.")
-		alicorn.invalidate_root(rt, "floating window slot is already occupied")
 		return false
 	}
 	document, found := find_document(&app.backend.state, document_id)
 	if !found { return false }
 	if document.view_kind == "image" || document.view_kind == "unsupported" {
 		set_error(app, "Only text documents can be detached into a floating window.")
-		alicorn.invalidate_root(rt, "unsupported floating document kind")
 		return false
 	}
 	if document.preview {
@@ -431,7 +429,8 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 		on_open_failed=floating_window_open_failed,
 		on_menu_command=floating_window_menu_command,
 		on_scheduled_wake=floating_window_scheduled_wake,
-		interaction_update_policy=.Explicit,
+		interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY,
+		wake_update_policy=SCRATCHPAD_WAKE_UPDATE_POLICY,
 	) {
 		delete(state.document_id, context.allocator)
 		free(state, allocator=context.allocator)
@@ -443,7 +442,6 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 		owned_neighbor, err := strings.clone(neighbor, context.temp_allocator)
 		if err == nil { select_document(app, rt, owned_neighbor); delete(owned_neighbor, context.temp_allocator) }
 	}
-	alicorn.invalidate_root(rt, "Scratchpad opened a floating document window")
 	return true
 }
 
@@ -640,6 +638,7 @@ floating_window_document_heading :: proc(app: ^App, document: bridge.State_Docum
 floating_window_save :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
 	if frame_defer_if_describing(app, rt, .Save_Document, value=document_id) { return }
 	if app == nil || !app.backend.started || !document_is_open(&app.backend.state, document_id) { return }
+	if !editor_held_text_settle_before_save(app, rt, document_id) { return }
 	if len(app.editor_edits) > 0 {
 		if !deferred_action_enqueue(app, .Save_Document, value=document_id) { set_error(app, "Could not queue the floating document save.") }
 		return
@@ -675,7 +674,6 @@ floating_window_menu_command :: proc(window: ^Floating_Window_State, rt: ^alicor
 	else if command == action_id_for("floating.on-top") { floating_window_toggle_topmost(window) }
 	else if command == action_id_for("floating.return") { floating_window_return_to_tabs(app) }
 	else { application_menu_command(app, rt, command) }
-	alicorn.invalidate_root(rt, "floating caption command")
 }
 
 floating_window_scheduled_wake :: proc(window: ^Floating_Window_State, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {

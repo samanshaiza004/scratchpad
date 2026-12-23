@@ -719,7 +719,6 @@ scratchpad_theme_candidate_apply :: proc(app: ^App, rt: ^alicorn.Runtime, candid
 	if len(app.selected_theme_name) > 0 { delete(app.selected_theme_name, context.allocator) }
 	app.selected_theme_id, app.selected_theme_name = new_id, new_name
 	keep_selection_copies = true
-	alicorn.invalidate_root(rt, "Scratchpad user theme preview changed")
 	return true
 }
 
@@ -786,7 +785,6 @@ scratchpad_theme_request_select :: proc(app: ^App, rt: ^alicorn.Runtime, id: str
 		// Keep the old selected ID until the compiled candidate has been
 		// validated and adopted by all live runtimes.
 	}
-	alicorn.invalidate_root(rt, "Scratchpad theme preview queued")
 	return true
 }
 
@@ -1188,7 +1186,6 @@ scratchpad_theme_customize_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bo
 	if queued {
 		app.theme_customize_open = false
 		set_error(app, "")
-		alicorn.invalidate_root(rt, "Scratchpad duplicated theme queued for validation")
 	} else {
 		message := "Could not queue the duplicated theme for validation."
 		set_error(app, message)

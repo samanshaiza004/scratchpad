@@ -212,6 +212,59 @@ func BenchmarkBufferBoundedLines(b *testing.B) {
 	}
 }
 
+// A page near the end of a large file has to cost what a page near its start
+// costs: reading the accessible text and scrolling both ask for every page.
+func BenchmarkBufferBoundedLinesNearEndOfLargeFile(b *testing.B) {
+	line := []byte("line: immutable visible resource\n")
+	buffer := NewBuffer(bytes.Repeat(line, 250_000))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		data, _, _, _, err := buffer.BoundedLines(249_000, 256, 64*1024)
+		if err != nil || len(data) == 0 {
+			b.Fatalf("bounded line extraction failed: len=%d err=%v", len(data), err)
+		}
+	}
+}
+
+func TestLargeFileLinesMatchAcrossPieceBoundaries(t *testing.T) {
+	var source []byte
+	var starts []int
+	for i := 0; len(source) < 3*originalPieceBytes+100; i++ {
+		starts = append(starts, len(source))
+		source = append(source, bytes.Repeat([]byte{'x'}, i%97)...)
+		source = append(source, '\n')
+	}
+	// Put a newline on each side of the first boundary and a rune across the second.
+	copy(source[originalPieceBytes-1:], "\n\n")
+	copy(source[2*originalPieceBytes-1:], "é")
+	starts = starts[:1]
+	for i, c := range source {
+		if c == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	b := NewBuffer(source)
+	if b.LineCount() != len(starts) || !bytes.Equal(b.Text(), source) {
+		t.Fatalf("lines = %d, want %d", b.LineCount(), len(starts))
+	}
+	if limit := len(source)/originalPieceBytes + 1; b.PieceCount() > limit {
+		t.Fatalf("pieces = %d, want at most %d", b.PieceCount(), limit)
+	}
+	for line, want := range starts {
+		start, end, ok := b.LineRange(line)
+		if !ok || start != want || end != len(source) && source[end] != '\n' {
+			t.Fatalf("line %d = %d..%d, want start %d", line, start, end, want)
+		}
+		if got, ok := b.LineAt(start); !ok || got != line {
+			t.Fatalf("LineAt(%d) = %d, want %d", start, got, line)
+		}
+		if got, ok := b.LineAt(end); !ok || got != line {
+			t.Fatalf("LineAt(%d) = %d, want %d", end, got, line)
+		}
+	}
+}
+
 func TestBufferSnapshotSurvivesLaterEditsAndAddedStoreGrowth(t *testing.T) {
 	b := NewBuffer([]byte("alpha\nbeta\n"))
 	if err := b.Insert(b.ByteLen(), []byte("first")); err != nil {
@@ -241,8 +294,9 @@ func TestLargeInsertDoesNotFlattenOriginal(t *testing.T) {
 	if b.ByteLen() != (1<<20)+1 {
 		t.Fatalf("byte length = %d", b.ByteLen())
 	}
-	if b.PieceCount() != 3 {
-		t.Fatalf("pieces = %d, want 3", b.PieceCount())
+	// The insertion adds itself and splits at most one of the original pieces.
+	if limit := len(source)/originalPieceBytes + 2; b.PieceCount() > limit {
+		t.Fatalf("pieces = %d, want at most %d", b.PieceCount(), limit)
 	}
 }
 

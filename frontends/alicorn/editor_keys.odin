@@ -81,7 +81,6 @@ editor_text_key :: proc(
 				defer delete(projection.replacement)
 				if !projection.ok {
 					set_error(app, "The selected lines are not fully present in the bounded editor window; move them into view before indenting.")
-					alicorn.invalidate_root(rt, "Scratchpad deferred indentation outside the authoritative source window")
 					return true
 				}
 				if projection.changed {
@@ -107,7 +106,6 @@ editor_text_key :: proc(
 		defer delete(projection.replacement)
 		if !projection.ok {
 			set_error(app, "The selected lines are not fully present in the bounded editor window; move them into view before outdenting.")
-			alicorn.invalidate_root(rt, "Scratchpad deferred outdent outside the authoritative source window")
 			return true
 		}
 		if projection.changed {
@@ -279,7 +277,6 @@ editor_text_key :: proc(
 				if _, target_found := editor_line_for_source(window, target_byte); !target_found {
 					_ = pinned_edit_window_load(app, target_line, target_byte)
 					_ = pinned_edit_ensure_line_visible(app, rt, target_line)
-					alicorn.invalidate_root(rt, "Pinned caret requested a bounded source window")
 					return true
 				}
 				next_caret = target_byte
@@ -299,7 +296,6 @@ editor_text_key :: proc(
 					}
 					_ = editor_ensure_line_visible(rt, view, owner, int(target_line), "Scratchpad editor moved to document edge")
 					view.preferred_x_set = false
-					alicorn.invalidate_root(rt, "Scratchpad editor requested a bounded document-edge window")
 					return true
 				}
 				if event.key == .Document_Start {
@@ -375,7 +371,6 @@ editor_text_key :: proc(
 				if pinned_owner {
 					_ = pinned_edit_window_load(app, vertical.line, view.caret_byte)
 					_ = pinned_edit_ensure_line_visible(app, rt, vertical.line)
-					alicorn.invalidate_root(rt, "Pinned vertical navigation reached the bounded source window edge")
 				} else {
 					editor_pending_move_set(rt, view, owner, vertical, current_geometry.rect.h, shift)
 				}
@@ -447,7 +442,6 @@ editor_text_key :: proc(
 			}
 		}
 	}
-	alicorn.invalidate_root(rt, "Scratchpad read-only editor caret navigation")
 	when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 		alicorn.application_mutation_end(rt, &selection_scope, app.selection_diagnostic_revision)
 	}

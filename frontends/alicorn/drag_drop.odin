@@ -32,34 +32,28 @@ application_drag :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Drag_Ev
 		workspace_drag_clear(app, reset_motion=true, snap_motion=true)
 		if !workspace_drag_capture_source(app, event) {
 			set_error(app, "The dragged item is no longer available.")
-			alicorn.invalidate_root(rt, "Scratchpad could not resolve the stable drag source")
 		} else if app.workspace_drag_kind == .Tabs {
 			workspace_drag_target_set(app, event.target, event.position)
-			alicorn.invalidate_root(rt, "Scratchpad tab drag started")
 		} else if app.workspace_drag_kind == .Workspace {
 			workspace_drag_export_source(app, rt)
 		}
 	case .Dropped:
 		workspace_drag_apply_drop(app, rt, event)
 		workspace_drag_clear(app, reset_motion=true, snap_motion=true)
-		alicorn.invalidate_root(rt, "Scratchpad tab drag completed")
 	case .Cancelled:
 		if app.workspace_drag_kind == .Tabs && app.workspace_drag_source_document_id != "" &&
 		   floating_window_drag_detached(rt, event) {
 			_ = floating_window_open(app, rt, app.workspace_drag_source_document_id)
 		}
 		workspace_drag_clear(app, reset_motion=true, snap_motion=true)
-		alicorn.invalidate_root(rt, "Scratchpad drag canceled")
 	case .Target_Changed:
-		if app.workspace_drag_kind == .Tabs && event.drag_type == SCRATCHPAD_DRAG_TABS {
-			previous_target := app.workspace_drag_target
-			previous_position := app.workspace_drag_position
-			workspace_drag_target_set(app, event.target, event.position)
-			if previous_target != app.workspace_drag_target || previous_position != app.workspace_drag_position {
-				alicorn.invalidate_root(rt, "Scratchpad tab insertion slot changed")
-			}
-		}
+		if app.workspace_drag_kind != .Tabs || event.drag_type != SCRATCHPAD_DRAG_TABS { return }
+		previous_target, previous_position := app.workspace_drag_target, app.workspace_drag_position
+		workspace_drag_target_set(app, event.target, event.position)
+		if previous_target == app.workspace_drag_target && previous_position == app.workspace_drag_position { return }
 	}
+	// No update policy covers drag events.
+	alicorn.invalidate_root(rt, "Scratchpad drag state changed")
 }
 
 workspace_drag_target_set :: proc(app: ^App, target: alicorn.Semantic_ID, position: alicorn.Drop_Position) {
@@ -200,7 +194,6 @@ workspace_drag_apply_drop :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicor
 			if persist_document_order {
 				workbench_persist_editor_tab_order(app, rt, reorder_group_id)
 			}
-			alicorn.invalidate_root(rt, "Scratchpad moved a workbench view")
 		}
 	case .Workspace:
 		if event.drag_type != SCRATCHPAD_DRAG_WORKSPACE { return }

@@ -66,7 +66,6 @@ editor_pending_move_set :: proc(
 		line=target.line, content_y=target.content_y, visual_row=target.visual_row,
 	}
 	_ = editor_ensure_line_visible(rt, view, owner, int(target.line), "Scratchpad requested the bounded window for vertical editor navigation")
-	alicorn.invalidate_root(rt, "Scratchpad vertical editor navigation left the bounded source window")
 }
 
 // Moves a waiting destination on by one key. The caret itself has not moved yet,

@@ -15,7 +15,6 @@ go_to_line_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	find_set_message(&app.go_to_line_error, "")
 	app.find_focus_pending = false
 	app.editor_focus_pending = false
-	alicorn.invalidate_root(rt, "Scratchpad Go to Line opened")
 }
 
 go_to_line_close :: proc(app: ^App, rt: ^alicorn.Runtime, restore_editor: bool) {
@@ -25,7 +24,6 @@ go_to_line_close :: proc(app: ^App, rt: ^alicorn.Runtime, restore_editor: bool) 
 	app.go_to_line_query_node = 0
 	find_set_message(&app.go_to_line_error, "")
 	if restore_editor { app.editor_focus_pending = true }
-	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad Go to Line closed") }
 }
 
 go_to_line_parse_decimal :: proc(text: string) -> (value: u64, ok: bool) {
@@ -80,7 +78,6 @@ go_to_line_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	target_line, column, parsed := go_to_line_parse(app.go_to_line_query.text, line_count)
 	if !parsed {
 		find_set_message(&app.go_to_line_error, "Enter a line number or line:column (both start at 1).")
-		alicorn.invalidate_root(rt, "Scratchpad Go to Line input was invalid")
 		return true
 	}
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
@@ -99,6 +96,5 @@ go_to_line_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	app.go_to_line_query_node = 0
 	app.go_to_line_focus_pending = false
 	app.editor_focus_pending = true
-	alicorn.invalidate_root(rt, "Scratchpad Go to Line requested its bounded source window")
 	return true
 }

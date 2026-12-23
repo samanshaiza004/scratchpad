@@ -55,7 +55,6 @@ recent_workspace_open :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 	if app == nil || rt == nil || !app.backend.started || path == "" { return }
 	workspace_address_request_switch(app, rt, path, false)
 	if !app.workspace_address_confirm_open { app.recent_workspaces_open = false }
-	alicorn.invalidate_root(rt, "Scratchpad selected a recent workspace")
 }
 
 recent_workspace_clear :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -64,7 +63,6 @@ recent_workspace_clear :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	response := bridge.backend_command(&app.backend, "clear_recent_workspaces")
 	handle_command_result(app, rt, &response)
 	bridge.backend_command_result_destroy(&response, context.allocator)
-	alicorn.invalidate_root(rt, "Scratchpad cleared recent workspaces")
 }
 
 recent_workspaces_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
@@ -98,7 +96,6 @@ recent_workspaces_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Run
 				}
 				if gui.button(ui, "Done", key="recent-workspaces-done", width=88, height=34) {
 					app.recent_workspaces_open = false
-					alicorn.invalidate_root(rt, "Scratchpad closed recent workspaces")
 				}
 			}
 		}

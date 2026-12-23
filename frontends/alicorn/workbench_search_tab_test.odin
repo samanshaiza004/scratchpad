@@ -29,7 +29,7 @@ test_search_is_the_only_selected_tab_in_its_pane :: proc(t: ^testing.T) {
 	h: App_Harness
 	defer app_harness_close(&h)
 	files := [?]App_Harness_File{{"notes.md", "# Notes\n"}, {"other.md", "# Other\n"}}
-	if !app_harness_open(&h, t, files[:], .Explicit, .Explicit) ||
+	if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) ||
 	   !app_harness_open_file(&h, "other.md") || !app_harness_open_file(&h, "notes.md") { return }
 	app, rt := h.app, h.ui.runtime
 	// A title bar puts one pane's tabs in it, as the Windows and macOS hosts do.

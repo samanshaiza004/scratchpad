@@ -125,7 +125,6 @@ projection_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		text_style=alicorn.Text_Style{font_size=13, overflow=.Ellipsis},
 		content_style=gui.button_content_style(.Start, padding_x=4, padding_y=0), variant=.Quiet) {
 		app.workspace_projection_mode = false
-		alicorn.invalidate_root(rt, "Scratchpad returned to the file tree")
 	}
 	active, has_active := find_document(&app.backend.state, app.backend.state.active)
 	active_text := has_active && (active.view_kind == "" || active.view_kind == "text")
@@ -268,12 +267,10 @@ projection_sidebar_navigate :: proc(app: ^App, rt: ^alicorn.Runtime, segment: br
 	if !found || document.editor_revision != segment.source_revision ||
 		segment.start_byte < 0 || u64(segment.start_byte) > document.byte_length {
 		projection_sidebar_window_clear(app)
-		alicorn.invalidate_root(rt, "Scratchpad rejected a stale structural source range")
 		return false
 	}
 	if len(app.editor_edits) > 0 || editor_active_preedit(app) {
 		set_error(app, "Finish the current edit before navigating to a structural result.")
-		alicorn.invalidate_root(rt, "Scratchpad structural navigation waited for committed edits")
 		return false
 	}
 	response := bridge.backend_command(
@@ -286,7 +283,6 @@ projection_sidebar_navigate :: proc(app: ^App, rt: ^alicorn.Runtime, segment: br
 	if !response.ok {
 		set_error(app, response.message if response.message != "" else "Could not open the structural source range.")
 		bridge.backend_command_result_destroy(&response, context.allocator)
-		alicorn.invalidate_root(rt, "Scratchpad structural source navigation failed")
 		return false
 	}
 	app.editor_focus_pending = true
@@ -298,7 +294,6 @@ projection_sidebar_navigate :: proc(app: ^App, rt: ^alicorn.Runtime, segment: br
 	if toggle_task {
 		dispatch_action(app, rt, ACTION_ITEM_TOGGLE)
 	}
-	alicorn.invalidate_root(rt, "Scratchpad navigated from a structural projection")
 	return true
 }
 

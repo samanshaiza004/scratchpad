@@ -11,7 +11,8 @@ as separate entries.
 ### Changed
 - The main window is described again after every interaction it handles and every
   background result, so a change no longer depends on each callback asking for an
-  update. A description that changes nothing draws nothing.
+  update. A description that changes nothing draws nothing. The floating window
+  now works the same way.
 - Scratchpad draws only with WebGPU. The SDL_GPU renderer, `--renderer` and
   `SCRATCHPAD_RENDERER` are gone; SDL3 still opens windows and handles input.
   `--backend=d3d12` or `--backend=vulkan` picks the graphics API on Windows. See
@@ -69,6 +70,19 @@ as separate entries.
   editor-bearing group, and pane placement is not yet persisted.
 
 ### Fixed
+- Scrolling a large file no longer slows down with its size. While an
+  accessibility client was active, each scrolled frame copied the whole
+  document's text.
+- Reading a page near the end of a large file, and preparing an 8 MB file for
+  assistive technology, no longer reads the file from its start each time.
+- Typing, pasting and saving no longer fail when parsing, Git or another file
+  changes something in the background at the same moment. Save could be refused,
+  leaving the last typed text out of the file, and typed text could be set aside
+  instead of entering the document.
+- Save no longer writes a document without text that is on screen but still
+  waiting to enter it. It adds the text first, or says that it did not save.
+- Dragging the sidebar edge resizes the tab bar as you drag while search results,
+  Git history or a preview is showing. It used to keep its old width.
 - Typing in a very long line is much faster: at 1,500 characters a key took about
   210 ms in a debug build and now takes 56 ms. Finding the caret and placing
   syntax colours compared each character with the others.
