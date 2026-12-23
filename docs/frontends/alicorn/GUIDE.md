@@ -60,13 +60,16 @@ procedures.
 They are passed to `webgpu.run`, the only renderer Scratchpad has (see
 [WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)).
 
-The main window sets `interaction_update_policy=.Correct_After_Interaction`, so
-Alicorn describes it again after every interaction it consumed. It keeps
-`wake_update_policy=.Explicit`: call `alicorn.invalidate_root` for anything a
-worker result, dialog, timer, drag or scroll changes.
+The main window sets `interaction_update_policy=.Correct_After_Interaction` and
+`wake_update_policy=.Invalidate_Root`. Alicorn describes it again after every
+interaction it consumed and after every wake, timer, dialog result and deferred
+close request. A description that changes nothing draws no frame. Call
+`alicorn.invalidate_root` for anything a drag, a scroll or pointer movement
+changes.
 
 Describing has to be safe to repeat. A description that starts backend work must
-remember that it did, whatever the answer. See `projection_sidebar_prepare`.
+remember that it did, whatever the answer: the answer wakes the application, and
+a wake describes again. See `projection_sidebar_prepare`.
 
 Checked by the clean and recovery runs of `alicorn.ps1 smoke`, and by
 [`structural_view_test.odin`](../../../frontends/alicorn/structural_view_test.odin)
@@ -235,15 +238,16 @@ Each kind of work has a lane: one worker thread, a request, a result, and the
 waker.
 
 ```
-request(identity) -> worker -> wake -> take result -> still wanted? -> adopt -> invalidate
+request(identity) -> worker -> wake -> take result -> still wanted? -> adopt -> describe
 ```
 
 The step to copy is "still wanted?". `quick_open_take_completion` drops a result
 whose generation or workspace is no longer current. The image preview, visible
 window, accessibility source and directory browser lanes check in the same way.
 
-With `wake_update_policy=.Explicit`, adopting a result does nothing on screen
-until you call `alicorn.invalidate_root`. `application_wake` in
+`wake_update_policy=.Invalidate_Root` puts an adopted result on screen without a
+call to `alicorn.invalidate_root`. Wake only for a result: each wake costs a
+description. `application_wake` in
 [`app_lifecycle.odin`](../../../frontends/alicorn/app_lifecycle.odin) is the one
 place results are collected.
 

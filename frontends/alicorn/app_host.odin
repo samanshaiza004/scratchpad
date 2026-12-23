@@ -10,11 +10,12 @@ import webgpu "alicorn:ui/webgpu"
 // The update policies for the main window. Tests open the application with the
 // same values.
 SCRATCHPAD_INTERACTION_UPDATE_POLICY :: alicorn.Interaction_Update_Policy.Correct_After_Interaction
-SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Explicit
+SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Invalidate_Root
 
-// A consumed interaction is described again automatically. Wakes stay explicit:
-// Alicorn presents a frame for every description, even one that changed nothing,
-// and describing after each wake more than doubled typing latency.
+// Alicorn describes the window again after every interaction it consumed and
+// after every wake, timer and dialog result, so those callbacks do not have to
+// ask for it. A description that changes nothing draws no frame. Existing
+// invalidate_root calls stay until each has been checked.
 run_scratchpad_application :: proc(app: ^App) {
 	window_decorations := alicorn.Window_Decoration_Mode.System
 	window_chrome_height: f32
