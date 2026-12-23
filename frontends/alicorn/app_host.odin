@@ -10,9 +10,9 @@ import webgpu "alicorn:ui/webgpu"
 // The update policies for the main window. Tests open the application with the
 // same values.
 SCRATCHPAD_INTERACTION_UPDATE_POLICY :: alicorn.Interaction_Update_Policy.Correct_After_Interaction
-SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Explicit
+SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Invalidate_Root
 
-// Worker wakes stay explicit to isolate interaction updates in typing benchmarks.
+// Retain manual requests while comparing automatic wake and interaction updates.
 run_scratchpad_application :: proc(app: ^App) {
 	window_decorations := alicorn.Window_Decoration_Mode.System
 	window_chrome_height: f32
