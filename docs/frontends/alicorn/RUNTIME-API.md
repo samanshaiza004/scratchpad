@@ -34,6 +34,7 @@ semantic set helpers, which are plain `bit_set` literals.
 |---|---|
 | `invalidate_root` | Event handlers and completions hold the Runtime, not a description context. `ui.invalidate` needs a `^ui.UI` or the application context. |
 | `focus`, `focused_node`, `captured_node`, `node_info`, `node_by_key`, `node_is_within`, `viewport_bounds`, `layout_is_pending` | Questions about the retained tree, asked while handling input. |
+| `description_requested` | After-frame work that judges the finished layout waits when another description is already due. |
 | `scroll_region_state`, `scroll_region_set_offset`, `scroll_region_set_offset_x`, `virtual_list_ensure_visible`, `virtual_list_variable_ensure_visible`, `virtual_list_variable_metrics`, `split_state` | Scroll and split position owned by Alicorn, read or moved by navigation and session restore. |
 | `restore_token_next`, `restore_state_query`, `restore_cancel` | Restoring a saved session into retained state exactly once. |
 | `roving_clamp`, `roving_propose`, `roving_first_enabled`, `tab_bar_navigate` | Keyboard movement through a composite list whose selection the application owns. |

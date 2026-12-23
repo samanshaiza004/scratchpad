@@ -1104,7 +1104,7 @@ editor_focus_needs_status_cue :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 // pending will lay out again, so this waits for it instead of judging a layout
 // that is about to be replaced.
 editor_focus_cue_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || rt.invalidated { return }
+	if app == nil || rt == nil || alicorn.description_requested(rt) { return }
 	cue := editor_focus_needs_status_cue(app, rt)
 	if cue == app.editor_focus_cue { return }
 	app.editor_focus_cue = cue
