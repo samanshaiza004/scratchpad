@@ -286,7 +286,7 @@ Tests: [`image_preview_lane_test.odin`](../../../frontends/alicorn/image_preview
 ## 9. Multiple windows
 
 [`floating_window.odin`](../../../frontends/alicorn/floating_window.odin)
-detaches an editor into its own window. `gui.window_open` takes its own render
+detaches an editor into its own window. `gui.open_window` takes its own render
 and callbacks, and the new window has its own runtime: node identities, fonts,
 materials and theme handles are not shared.
 
