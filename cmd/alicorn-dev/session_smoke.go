@@ -68,6 +68,7 @@ func runNativeSessionRestartSmoke(root, exe string, baseEnv []string, launchArgu
 	cleanEnv = setEnv(cleanEnv, "SCRATCHPAD_ALICORN_SMOKE_EXPECT_ACTIVE", string(fixture.secondID))
 	fmt.Println("native session smoke: clean two-document quit/relaunch")
 	if err := runCommandWithTimeout(root, cleanEnv, 20*time.Second, exe, launchArguments...); err != nil {
+		printSessionSmokeDiagnostics(profile)
 		return fmt.Errorf("clean-session native relaunch: %w", err)
 	}
 	if err := verifyCleanSessionAfterNativeLaunch(fixture); err != nil {
@@ -83,12 +84,34 @@ func runNativeSessionRestartSmoke(root, exe string, baseEnv []string, launchArgu
 	recoveryEnv = setEnv(recoveryEnv, "SCRATCHPAD_ALICORN_SMOKE_EXPECT_ACTIVE", string(fixture.secondID))
 	fmt.Println("native session smoke: unsaved recovery restart")
 	if err := runCommandWithTimeout(root, recoveryEnv, 20*time.Second, exe, launchArguments...); err != nil {
+		printSessionSmokeDiagnostics(profile)
 		return fmt.Errorf("recovery native relaunch: %w", err)
 	}
 	if err := verifyRecoveredSessionAfterNativeLaunch(fixture); err != nil {
 		return err
 	}
 	return nil
+}
+
+// printSessionSmokeDiagnostics echoes the failed launch's diagnostic log. The
+// application writes its errors and panics there instead of to stderr, and the
+// profile holding it is removed when the smoke run returns.
+func printSessionSmokeDiagnostics(profile string) {
+	var latest string
+	_ = filepath.WalkDir(profile, func(path string, entry os.DirEntry, err error) error {
+		// Log names begin with their creation time, so the last is the newest.
+		if err == nil && !entry.IsDir() && strings.HasPrefix(entry.Name(), "session-") &&
+			strings.HasSuffix(entry.Name(), ".log") && entry.Name() > filepath.Base(latest) {
+			latest = path
+		}
+		return nil
+	})
+	if latest == "" {
+		return
+	}
+	if text, err := os.ReadFile(latest); err == nil {
+		fmt.Fprintf(os.Stderr, "--- native diagnostic log ---\n%s--- end of diagnostic log ---\n", text)
+	}
 }
 
 func createSessionSmokeFixture(smokeRoot, profile string) (sessionSmokeFixture, error) {
