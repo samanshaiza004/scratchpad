@@ -57,7 +57,7 @@ test_editor_focus_cue_is_absent_when_the_caret_lands_on_a_new_row :: proc(t: ^te
 	h: App_Harness
 	defer app_harness_close(&h)
 	files := [?]App_Harness_File{{"notes.md", "# Notes\nfirst\n"}, {"other.md", "# Other\nsecond\n"}}
-	if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY, check_stale=true) ||
+	if !app_harness_open(&h, t, files[:]) ||
 	   !editor_focus_open_file(&h, "notes.md") { return }
 	app, rt := h.app, h.ui.runtime
 	testing.expect(t, !editor_focus_cue_shown(rt), "opening a document shows its caret")
@@ -84,7 +84,8 @@ test_editor_focus_cue_appears_when_the_caret_is_scrolled_away :: proc(t: ^testin
 	h: App_Harness
 	defer app_harness_close(&h)
 	files := [?]App_Harness_File{{"long.md", strings.to_string(source)}}
-	if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) ||
+	// This counts descriptions, and the stale-screen check adds one to every turn.
+	if !app_harness_open(&h, t, files[:], check_stale=false) ||
 	   !editor_focus_open_file(&h, "long.md") { return }
 	app, rt := h.app, h.ui.runtime
 	testing.expect(t, !editor_focus_cue_shown(rt), "an opened document shows its caret")

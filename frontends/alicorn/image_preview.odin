@@ -120,8 +120,8 @@ scratchpad_image_preview_retire_current :: proc(app: ^App) {
 	app.image_preview_handle = 0
 }
 
-scratchpad_image_preview_sync :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || !app.backend.started { return }
+scratchpad_image_preview_sync :: proc(app: ^App) {
+	if app == nil || !app.backend.started { return }
 	for index := len(app.image_preview_views)-1; index >= 0; index -= 1 {
 		view := app.image_preview_views[index]
 		document, exists := find_document(&app.backend.state, view.document_id)
@@ -206,8 +206,9 @@ image_preview_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 }
 
-build_image_preview :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document, dpi_scale: f32) {
-	if app == nil || ui == nil || rt == nil { return }
+build_image_preview :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document, dpi_scale: f32) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	view := image_preview_view_ensure(app, document.id)
 	if view == nil {
 		gui.text(ui, "Could not retain the image view.")

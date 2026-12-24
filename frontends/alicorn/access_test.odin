@@ -169,7 +169,7 @@ test_closing_an_overlay_returns_focus_where_it_was :: proc(t: ^testing.T) {
 	expect_back(t, &handle, &app, "Go to Symbol")
 
 	if !focus_the_field(t, &handle, &app) { return }
-	settings_surface_show(&app, rt)
+	settings_surface_show(&app)
 	turn(&handle, "settings")
 	screens_click(t, &handle, "Cancel")
 	testing.expect(t, !app.settings_surface_open, "Cancel closes Settings")
@@ -180,7 +180,7 @@ test_closing_an_overlay_returns_focus_where_it_was :: proc(t: ^testing.T) {
 	command_palette_open_surface(&app, rt)
 	turn(&handle, "palette")
 	command_palette_close_surface(&app, rt, true)
-	settings_surface_show(&app, rt)
+	settings_surface_show(&app)
 	turn(&handle, "settings from palette")
 	screens_click(t, &handle, "Cancel")
 	expect_back(t, &handle, &app, "Settings opened from the palette")

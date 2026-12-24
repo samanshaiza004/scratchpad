@@ -394,9 +394,9 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 	case .Theme_Import:
 		request_theme_import_dialog(app, rt)
 	case .Git_Refresh:
-		git_refresh(app, rt)
+		git_refresh(app)
 	case .Git_Select_Commit:
-		git_select_commit(app, rt, action.value)
+		git_select_commit(app, action.value)
 	case .Git_Open_Diff:
 		if git_deferred_diff_matches_repository(app, action.document_id) {
 			git_open_diff(app, rt, action.git_kind, action.path, action.value,
@@ -405,9 +405,9 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 	case .Workbench_Open_Beside:
 		git_workbench_open_beside(app, rt, action.workbench_content_kind)
 	case .Git_Path_Mutation:
-		git_path_mutation(app, rt, action.git_command, action.path, action.git_original_path)
+		git_path_mutation(app, action.git_command, action.path, action.git_original_path)
 	case .Git_Commit:
-		git_commit(app, rt, action.value)
+		git_commit(app, action.value)
 	case .Close_After_Save:
 		close_after_save(app, rt)
 	case .Close_With_Discard:
@@ -558,9 +558,9 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		case .Theme_Import:
 			request_theme_import_dialog(app, rt)
 		case .Git_Refresh:
-			git_refresh(app, rt)
+			git_refresh(app)
 		case .Git_Select_Commit:
-			git_select_commit(app, rt, action.value)
+			git_select_commit(app, action.value)
 		case .Git_Open_Diff:
 			if git_deferred_diff_matches_repository(app, action.document_id) {
 				git_open_diff(app, rt, action.git_kind, action.path, action.value,
@@ -569,9 +569,9 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		case .Workbench_Open_Beside:
 			git_workbench_open_beside(app, rt, action.workbench_content_kind)
 		case .Git_Path_Mutation:
-			git_path_mutation(app, rt, action.git_command, action.path, action.git_original_path)
+			git_path_mutation(app, action.git_command, action.path, action.git_original_path)
 		case .Git_Commit:
-			git_commit(app, rt, action.value)
+			git_commit(app, action.value)
 		case .Workspace_Mutation:
 			app.workspace_mutation_queued = false
 			workspace_mutation_execute(

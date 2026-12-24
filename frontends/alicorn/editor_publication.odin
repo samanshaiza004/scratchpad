@@ -90,7 +90,6 @@ editor_capture_source_anchor_before_publication :: proc(app: ^App, rt: ^alicorn.
 
 application_install_view_visible_window :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	result: ^bridge.Visible_Window_Lane_Result,
 ) -> (installed, changed: bool) {
 	if app == nil || result == nil || result.request.view_id == 0 { return false, false }
@@ -207,7 +206,7 @@ application_visible_window_wake :: proc(app: ^App, rt: ^alicorn.Runtime, lane: ^
 		window_result, window_found := bridge.visible_window_lane_take(lane)
 		if !window_found { break }
 		if window_result.request.view_id != 0 {
-			_, _ = application_install_view_visible_window(app, rt, &window_result)
+			_, _ = application_install_view_visible_window(app, &window_result)
 			bridge.visible_window_lane_result_destroy(&window_result, lane.allocator)
 			continue
 		}

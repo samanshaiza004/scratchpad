@@ -141,16 +141,7 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 }
 
 application_start :: proc(app: ^App, host: gui.Application_Context) {
-	application_begin(app, gui.waker(host))
-	if app.appearance_fixture_workbench {
-		// One fixture-only deadline lets document loading settle before the host
-		// captures at one second. It adds no periodic wake to ordinary operation.
-		_ = gui.schedule_after(host, .Opportunistic, 1_200_000_000)
-	}
-}
-
-// application_begin starts the backend and workers, which wake through waker.
-application_begin :: proc(app: ^App, waker: gui.Application_Waker) {
+	waker := gui.waker(host)
 	app.waker = waker
 	app.theme_compiler.waker = waker
 	start_backend(app)
@@ -167,6 +158,11 @@ application_begin :: proc(app: ^App, waker: gui.Application_Waker) {
 	}
 	if app.backend.started && app.live_theme.path != "" {
 		scratchpad_live_theme_start(&app.live_theme, waker)
+	}
+	if app.appearance_fixture_workbench {
+		// One fixture-only deadline lets document loading settle before the host
+		// captures at one second. It adds no periodic wake to ordinary operation.
+		_ = gui.schedule_after(host, .Opportunistic, 1_200_000_000)
 	}
 }
 
@@ -217,7 +213,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 				if !app.theme_preview_active { scratchpad_preferences_save(app) }
 				if app.theme_preview_restore_pending {
 					app.theme_preview_restore_pending = false
-					settings_surface_close(app, rt, accept_preview=true)
+					settings_surface_close(app, accept_preview=true)
 				}
 			} else {
 				message := "Alicorn could not safely apply the selected theme to every open window."
@@ -237,7 +233,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 				app.theme_preview_restore_pending = false
 				app.theme_preview_active = false
 				set_error(app, "The previous theme could not be restored; Scratchpad kept the last valid appearance.")
-				settings_surface_close(app, rt, accept_preview=false)
+				settings_surface_close(app, accept_preview=false)
 			}
 		}
 		if len(app.theme_compile_requested_id) > 0 { delete(app.theme_compile_requested_id, context.allocator) }
@@ -311,9 +307,9 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 		}
 	}
 	image_preview_take_completion(app, rt)
-	_ = workspace_search_sync_wake(app, rt)
-	quick_open_take_completion(app, rt)
-	workspace_address_take_completion(app, rt)
+	_ = workspace_search_sync_wake(app)
+	quick_open_take_completion(app)
+	workspace_address_take_completion(app)
 	if floating := app.floating_window; floating != nil && !document_is_open(&app.backend.state, floating.document_id) {
 		floating.return_to_tabs = false
 		gui.close_window(gui.Application_Context(rt))
@@ -323,7 +319,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 		floating_app, floating_scope := floating_editor_scope_enter(floating, floating.runtime)
 		if floating_app != nil {
 			application_visible_window_wake(floating_app, floating.runtime, &floating.visible_window_lane)
-			editor_accessibility_take_completion(floating_app, floating.runtime)
+			editor_accessibility_take_completion(floating_app)
 			editor_accessibility_requests_drain(floating_app, floating.runtime)
 			floating_editor_scope_leave(floating, floating_app, &floating_scope)
 		}
@@ -343,7 +339,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 		} else { editor_handle_edit_result(app, rt, &edit_result) }
 		bridge.editor_edit_lane_result_destroy(&edit_result, app.editor_edit_lane.allocator)
 	}
-	editor_accessibility_take_completion(app, rt)
+	editor_accessibility_take_completion(app)
 	editor_accessibility_requests_drain(app, rt)
 	shutdown_advance(app, rt)
 	// The host describes only the window that was woken.

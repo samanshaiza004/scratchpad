@@ -6,6 +6,7 @@ import "core:testing"
 import "core:strings"
 import "core:time"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 @(test)
 test_quick_open_resolves_workspace_relative_paths_before_opening :: proc(t: ^testing.T) {
@@ -100,7 +101,7 @@ test_quick_open_is_a_file_menu_command_with_primary_p_shortcut :: proc(t: ^testi
 test_native_menu_descriptors_remain_available_for_keyboard_accelerators :: proc(t: ^testing.T) {
 	app: App
 	init_menus(&app)
-	native_menus := scratchpad_native_menus(app.menus[:])
+	native_menus := app.menus[:]
 	testing.expect(t, len(native_menus) == len(app.menus),
 		"semantic menu descriptors must remain available to non-native menu hosts")
 
@@ -132,7 +133,7 @@ quick_open_test_render :: proc(t: ^testing.T, app: ^App, rt: ^alicorn.Runtime) -
 	}
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("quick-open-content-root"), style=alicorn.layout_style(.Column, grow=1))
 	alicorn.container_end(&ui)
-	quick_open_build(app, &ui, rt)
+	quick_open_build(app, &ui)
 	alicorn.end_frame(&ui)
 	return true
 }
@@ -376,6 +377,7 @@ test_quick_open_cached_projection_avoids_repeated_full_index_scans :: proc(t: ^t
 test_scratchpad_modal_effects_follow_system_accessibility_preferences :: proc(t: ^testing.T) {
 	for index in 0..<2 {
 		rt := alicorn.new_runtime(alicorn.Rect{0, 0, 800, 600})
+		ui := gui.UI{runtime=&rt}
 		app: App
 		observation := alicorn.Accessibility_Appearance_Observation{}
 		if index == 0 {
@@ -388,18 +390,18 @@ test_scratchpad_modal_effects_follow_system_accessibility_preferences :: proc(t:
 		testing.expect(t, alicorn.style_root_accessibility_observation_set(&rt, observation),
 			"the fixture should register a system accessibility preference")
 		testing.expect(t, scratchpad_modal_requires_opaque_surfaces(&app, &rt) &&
-			scratchpad_modal_backdrop_effect(&app, &rt).kind == .None,
+			scratchpad_modal_backdrop_effect(&app, &ui).kind == .None,
 			"system contrast and transparency preferences must disable modal blur")
-		testing.expect(t, scratchpad_modal_overlay_color(&app, &rt).a == 1 &&
-			scratchpad_modal_panel_fill(&app, &rt).a == 1,
+		testing.expect(t, scratchpad_modal_overlay_color(&app, &ui).a == 1 &&
+			scratchpad_modal_panel_fill(&app, &ui).a == 1,
 			"system accessibility preferences must make both modal layers opaque")
 
 		app.accessibility_appearance_override_enabled = true
 		app.accessibility_appearance = {}
 		testing.expect(t, !scratchpad_modal_requires_opaque_surfaces(&app, &rt) &&
-			scratchpad_modal_backdrop_effect(&app, &rt).kind == .Blur &&
-			scratchpad_modal_overlay_color(&app, &rt).a == SCRATCHPAD_MODAL_SCRIM_OPACITY &&
-			scratchpad_modal_panel_fill(&app, &rt).a == SCRATCHPAD_MODAL_PANEL_OPACITY,
+			scratchpad_modal_backdrop_effect(&app, &ui).kind == .Blur &&
+			scratchpad_modal_overlay_color(&app, &ui).a == SCRATCHPAD_MODAL_SCRIM_OPACITY &&
+			scratchpad_modal_panel_fill(&app, &ui).a == SCRATCHPAD_MODAL_PANEL_OPACITY,
 			"an explicit Scratchpad override should take precedence over the host snapshot")
 		alicorn.destroy_runtime(&rt)
 	}

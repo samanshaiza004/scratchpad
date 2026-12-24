@@ -27,7 +27,7 @@ settings_test_build :: proc(
 		resolved_navigation_style^ = settings_navigation_style(app, &ui, max(44, 30)*scale)
 	}
 	alicorn.container_end(&ui)
-	settings_surface_build(app, &ui, rt, scale, navigation_style)
+	settings_surface_build(app, &ui, scale, navigation_style)
 	alicorn.style_environment_pop(&ui, scope)
 	alicorn.end_frame(&ui)
 	return true

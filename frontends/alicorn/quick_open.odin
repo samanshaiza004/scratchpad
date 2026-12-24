@@ -57,7 +57,7 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		return
 	}
 	if app.quick_open.open {
-		quick_open_close_surface(app, rt)
+		quick_open_close_surface(app)
 		return
 	}
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
@@ -71,7 +71,7 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	quick_open_request_index(app)
 }
 
-quick_open_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
+quick_open_close_surface :: proc(app: ^App) {
 	if app == nil { return }
 	app.quick_open.open = false
 	app.quick_open.query_node = 0
@@ -121,7 +121,7 @@ quick_open_execute :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) -> boo
 		if !workspace_search_deactivate(app, rt) { return false }
 		app.editor_focus_pending = true
 	}
-	quick_open_close_surface(app, rt)
+	quick_open_close_surface(app)
 	quick_open_open_path(app, rt, resolved_path)
 	return true
 }
@@ -178,7 +178,7 @@ quick_open_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Point
 	if event.kind == .Down && event.button == alicorn.POINTER_BUTTON_PRIMARY && target == app.quick_open.overlay_node {
 		panel, found := alicorn.node_info(rt, app.quick_open.panel_node)
 		inside := found && event.x >= panel.bounds.x && event.x < panel.bounds.x+panel.bounds.w && event.y >= panel.bounds.y && event.y < panel.bounds.y+panel.bounds.h
-		if !inside { quick_open_close_surface(app, rt) }
+		if !inside { quick_open_close_surface(app) }
 		return true
 	}
 	return true
@@ -189,7 +189,7 @@ quick_open_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Appl
 	picker_focus_query(rt, key, app.quick_open.query_node)
 	#partial switch key {
 	case .Escape:
-		quick_open_close_surface(app, rt)
+		quick_open_close_surface(app)
 		return true
 	case .Return:
 		if !app.quick_open.loading || app.quick_open.ready { return quick_open_execute_selected(app, rt) }

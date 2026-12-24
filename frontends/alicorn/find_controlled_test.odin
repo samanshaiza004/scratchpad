@@ -106,7 +106,7 @@ controlled_find_test_render :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.
 	if !build { return {} }
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("find-dogfood-root"), style=alicorn.layout_style(.Column, grow=1))
 	response: alicorn.Text_Field_Response
-	if app.find_open { response = find_query_build(app, &ui, rt) }
+	if app.find_open { response = find_query_build(app, &ui) }
 	alicorn.container_end(&ui)
 	alicorn.end_frame(&ui)
 	return response

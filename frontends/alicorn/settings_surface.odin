@@ -45,10 +45,11 @@ settings_category_select :: proc(app: ^App, rt: ^alicorn.Runtime, category: Sett
 }
 
 settings_surface_build :: proc(
-	app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, text_scale: f32 = 1,
+	app: ^App, ui: ^gui.UI, text_scale: f32 = 1,
 	navigation_style: Maybe(Settings_Navigation_Style) = nil,
 ) {
-	if app == nil || ui == nil || rt == nil { return }
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	scale := max(text_scale, 1)
 	viewport := alicorn.viewport_bounds(rt)
 	outer_margin := max(12, 24/scale)
@@ -67,9 +68,9 @@ settings_surface_build :: proc(
 	names := SETTINGS_CATEGORY_NAMES
 
 	modal_blur_enabled := !app.editor_font_picker_open
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-settings-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-settings-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=panel_height, padding=padding, gap=gap, clip=true), role=.Surface, key=gui.key_string("scratchpad-settings"), label="scratchpad-settings", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt, translucent=modal_blur_enabled), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt, enabled=modal_blur_enabled)) {
+		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=panel_height, padding=padding, gap=gap, clip=true), role=.Surface, key=gui.key_string("scratchpad-settings"), label="scratchpad-settings", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, ui, translucent=modal_blur_enabled), backdrop_effect=scratchpad_modal_backdrop_effect(app, ui, enabled=modal_blur_enabled)) {
 			if gui.row(ui, label="scratchpad-settings-header", height=max(48, 34*scale), align=.Center) {
 				gui.text(ui, "Settings", key="settings-heading", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{font_size=24, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
 			}
@@ -114,11 +115,11 @@ settings_surface_build :: proc(
 				}
 				done_label := "Done"
 				if app.theme_compile_pending { done_label = "Applying…" }
-				if gui.button(ui, done_label, key="settings-done", width=max(96, 80*scale), height=control_height, state=alicorn.Button_State{disabled=app.theme_compile_pending}) { settings_surface_close(app, rt) }
+				if gui.button(ui, done_label, key="settings-done", width=max(96, 80*scale), height=control_height, state=alicorn.Button_State{disabled=app.theme_compile_pending}) { settings_surface_close(app) }
 			}
 		}
 	}
-	if app.theme_customize_open { settings_theme_customize_dialog_build(app, ui, rt, control_height) }
+	if app.theme_customize_open { settings_theme_customize_dialog_build(app, ui, control_height) }
 }
 
 settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
@@ -216,7 +217,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 				_ = gui.icon(ui, .Chevron_Down, key=gui.key_string("settings-editor-font-family-chevron"), size=18*form.scale)
 				gui.button_end(ui, button)
 			}
-			if button.activated { scratchpad_editor_font_picker_open(app, rt) }
+			if button.activated { scratchpad_editor_font_picker_open(app) }
 		}
 		settings_form_text(form, "settings-editor-font-size-label", "Font size", 18, alicorn.FONT_WEIGHT_MEDIUM)
 		size_control_height := control_height
@@ -225,11 +226,11 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		if ui != nil {
 			style.gap, style.align = 8, .Center
 			if gui.layout(ui, label="settings-editor-font-size-controls", style=style) {
-				if button_named(ui, gui.button(ui, "−", key="settings-editor-font-size-down", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}), "Decrease editor font size", alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, max(EDITOR_FONT_SIZE_MIN, size-1)) }
+				if button_named(ui, gui.button(ui, "−", key="settings-editor-font-size-down", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}), "Decrease editor font size", alicorn.Button_State{disabled=size <= EDITOR_FONT_SIZE_MIN}) { _ = scratchpad_editor_font_request(app, app.editor_font_family, max(EDITOR_FONT_SIZE_MIN, size-1)) }
 				if gui.layout(ui, gui.layout_style(.Row, grow=1, height=size_control_height, padding=10*form.scale, align=.Center), label="settings-editor-font-size-display", color=gui.style_color(ui, .Subtle_Surface)) {
 					gui.text(ui, fmt.tprintf("%.1f px", size), key="settings-editor-font-size-value", style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 				}
-				if button_named(ui, gui.button(ui, "+", key="settings-editor-font-size-up", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}), "Increase editor font size", alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}) { _ = scratchpad_editor_font_request(app, rt, app.editor_font_family, min(EDITOR_FONT_SIZE_MAX, size+1)) }
+				if button_named(ui, gui.button(ui, "+", key="settings-editor-font-size-up", width=control_height, height=control_height, state=alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}), "Increase editor font size", alicorn.Button_State{disabled=size >= EDITOR_FONT_SIZE_MAX}) { _ = scratchpad_editor_font_request(app, app.editor_font_family, min(EDITOR_FONT_SIZE_MAX, size+1)) }
 			}
 		}
 		style = settings_form_row(form)
@@ -242,7 +243,7 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 		if ui != nil {
 			style.width = alicorn.LAYOUT_SIZE_FIT_CONTENT
 			style.max_width = max(180, 150*form.scale)
-			if gui.button(ui, "Reset to default", key="settings-editor-font-reset", style=style) { _ = scratchpad_editor_font_request(app, rt, "", EDITOR_FONT_SIZE_DEFAULT) }
+			if gui.button(ui, "Reset to default", key="settings-editor-font-reset", style=style) { _ = scratchpad_editor_font_request(app, "", EDITOR_FONT_SIZE_DEFAULT) }
 		}
 	case .Workspace:
 		settings_form_text(form, "settings-page-title", "Workspace", 24, alicorn.FONT_WEIGHT_SEMIBOLD)
@@ -279,11 +280,11 @@ settings_page_build :: proc(app: ^App, form: ^Settings_Form) {
 }
 
 // Alicorn moves focus into the Settings modal and returns it on close.
-settings_surface_show :: proc(app: ^App, rt: ^alicorn.Runtime) {
+settings_surface_show :: proc(app: ^App) {
 	app.settings_surface_open = true
 }
 
-settings_surface_close :: proc(app: ^App, rt: ^alicorn.Runtime, accept_preview := true) {
+settings_surface_close :: proc(app: ^App, accept_preview := true) {
 	if app == nil || !app.settings_surface_open { return }
 	if accept_preview && app.theme_compile_pending { return }
 	if accept_preview { scratchpad_theme_preview_accept(app) }
@@ -303,7 +304,7 @@ settings_surface_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		return
 	}
 	scratchpad_theme_preview_cancel(app, rt)
-	if !app.theme_preview_restore_pending { settings_surface_close(app, rt, accept_preview=false) }
+	if !app.theme_preview_restore_pending { settings_surface_close(app, accept_preview=false) }
 }
 
 settings_surface_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {

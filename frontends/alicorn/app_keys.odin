@@ -23,7 +23,7 @@ application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.A
 		workbench_group_activate_from_focus(app, rt)
 	}
 	if app.shutdown_intent != .None {
-		if key == .Escape { shutdown_cancel(app, rt); return true }
+		if key == .Escape { shutdown_cancel(app); return true }
 		return key != .Return
 	}
 	if app.save_as_confirmation_open {
@@ -54,8 +54,8 @@ application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.A
 	if app.quick_open.open { return quick_open_handle_key(app, rt, key) }
 	if app.symbol_picker_open { return symbol_picker_handle_key(app, rt, key) }
 	if app.go_to_line_open {
-		if key == .Escape { go_to_line_close(app, rt, true); return true }
-		if key == .Return { return go_to_line_submit(app, rt) }
+		if key == .Escape { go_to_line_close(app, true); return true }
+		if key == .Return { return go_to_line_submit(app) }
 		return true
 	}
 	if app.workspace_mutation_kind != .None {
@@ -115,7 +115,7 @@ application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.A
 			find_open_surface(app)
 			return true
 		case .Workspace_Search:
-			workspace_search_open_surface(app, rt)
+			workspace_search_open_surface(app)
 			return true
 		case:
 			// Find navigation deliberately stays below workspace-search and Git
@@ -141,10 +141,10 @@ application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.A
 	}
 	if git_history_handle_key(app, rt, key) { return true }
 	if global_command, found := scratchpad_global_command_for_key(key); found && global_command == .Find_Next {
-		return find_move_match(app, rt, 1)
+		return find_move_match(app, 1)
 	}
 	if global_command, found := scratchpad_global_command_for_key(key); found && global_command == .Find_Previous {
-		return find_move_match(app, rt, -1)
+		return find_move_match(app, -1)
 	}
 	if key == .Escape && app.find_open {
 		find_close_surface(app)

@@ -119,8 +119,8 @@ projection_sidebar_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, requested_fi
 	find_set_message(&app.structural_view_error, "")
 }
 
-projection_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+projection_sidebar_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
 	if gui.button(ui, "Back to Files", key="projection-back-to-files", width=104, height=26,
 		text_style=alicorn.Text_Style{font_size=13, overflow=.Ellipsis},
 		content_style=gui.button_content_style(.Start, padding_x=4, padding_y=0), variant=.Quiet) {
@@ -197,12 +197,13 @@ projection_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			continue
 		}
 		segment := window.segments[segment_index]
-		projection_sidebar_row(app, ui, rt, segment)
+		projection_sidebar_row(app, ui, segment)
 	}
 	gui.virtual_list_end(ui, list)
 }
 
-projection_sidebar_row :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, segment: bridge.Semantic_View_Segment) {
+projection_sidebar_row :: proc(app: ^App, ui: ^gui.UI, segment: bridge.Semantic_View_Segment) {
+	rt := gui.runtime_of(ui)
 	kind := app.structural_projection_kind
 	title := segment.text
 	switch kind {

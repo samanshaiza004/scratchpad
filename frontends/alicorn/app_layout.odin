@@ -50,7 +50,7 @@ scratchpad_build_prepare :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	}
 	scratchpad_editor_font_apply_pending(app, rt)
 	scratchpad_application_assets_release_retired(app, rt)
-	scratchpad_image_preview_sync(app, rt)
+	scratchpad_image_preview_sync(app)
 	session_ui_prepare(app, rt)
 	session_ui_expand_focus_ancestors(app)
 	app_workbench_sync_open_documents(app)
@@ -145,12 +145,12 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 			}
 		}
 		if !app.backend.started || (!app.backend.state.has_workspace && len(app.backend.state.documents) == 0) {
-			scratchpad_content_titlebar_build(app, ui, rt, logical_width)
+			scratchpad_content_titlebar_build(app, ui, logical_width)
 		}
 	}
 
 	if app.backend.started && !app.backend.state.has_workspace && len(app.backend.state.documents) == 0 {
-		build_start_screen(app, ui, rt)
+		build_start_screen(app, ui)
 	} else if app.backend.started {
 		state := &app.backend.state
 		sidebar_min_width := f32(180)
@@ -186,7 +186,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 		app.workspace_sidebar_width = workspace_split.position
 		if gui.split_first(ui, workspace_split) {
 			when CUSTOM_TITLEBAR {
-				scratchpad_sidebar_titlebar_build(app, ui, rt)
+				scratchpad_sidebar_titlebar_build(app, ui)
 				app.workspace_search_edit_node = 0
 			}
 			if gui.surface(ui, gui.layout_style(.Column, grow=1, padding=8, gap=6, clip=true), role=.Surface, label="files-sidebar", material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Recessed)) {
@@ -194,21 +194,20 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					_ = scratchpad_workspace_panel_tabs_build(app, ui,
 						style=gui.layout_style(.Row, height=30, gap=4),
 						button_height=28,
-						rt=rt,
 					)
 					app.workspace_search_edit_node = 0
 				}
 				if !app.workspace_address_open {
-					git_sidebar_navigation_build(app, ui, rt)
+					git_sidebar_navigation_build(app, ui)
 				}
 				if app.workspace_address_open {
-					workspace_address_suggestions_build(app, ui, rt)
+					workspace_address_suggestions_build(app, ui)
 				} else if app.git.sidebar_open {
-					git_sidebar_build(app, ui, rt)
+					git_sidebar_build(app, ui)
 				} else if app.workspace_projection_mode {
-					projection_sidebar_build(app, ui, rt)
+					projection_sidebar_build(app, ui)
 				} else {
-					build_workspace_tree(app, ui, rt)
+					build_workspace_tree(app, ui)
 				}
 			}
 		}
@@ -220,14 +219,14 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 		}
 		if gui.split_second(ui, workspace_split) {
 			when CUSTOM_TITLEBAR {
-				scratchpad_document_titlebar_build(app, ui, rt, logical_width)
+				scratchpad_document_titlebar_build(app, ui, logical_width)
 			}
 
 			if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), label="document-workbench", color=gui.style_color(ui, .Surface)) {
 				if !workbench_group_split_has_multiple(app) {
 					when !CUSTOM_TITLEBAR {
-					if gui.surface(ui, gui.layout_style(.Row, height=scaled(rt, 42), gap=2, padding=5, clip=true), role=.Subtle_Surface, key=gui.key_string("document-tabs"), label="document-tabs", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.65)) {
-						scratchpad_document_tabs_build(app, ui, rt, width=0, height=scaled(rt, 32), compact=false, show_empty=true)
+					if gui.surface(ui, gui.layout_style(.Row, height=scaled(ui, 42), gap=2, padding=5, clip=true), role=.Subtle_Surface, key=gui.key_string("document-tabs"), label="document-tabs", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.65)) {
+						scratchpad_document_tabs_build(app, ui, width=0, height=scaled(ui, 32), compact=false, show_empty=true)
 					}
 					}
 				}
@@ -242,19 +241,19 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 							top_right=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 						})
 					}
-					if gui.surface(ui, gui.layout_style(.Column, height=scaled(rt, 94), gap=4, padding=5), role=.Subtle_Surface, label="scratchpad-find-panel", shape=find_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
-						if gui.row(ui, label="scratchpad-find-bar", height=scaled(rt, 38), gap=8, align=.Center) {
-							_ = find_query_build(app, ui, rt)
-							if button_named(ui, gui.button(ui, "Aa", key="find-match-case", width=scaled(rt, 38), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar), "Match case", alicorn.Button_State{selected=app.find_match_case}) {
+					if gui.surface(ui, gui.layout_style(.Column, height=scaled(ui, 94), gap=4, padding=5), role=.Subtle_Surface, label="scratchpad-find-panel", shape=find_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
+						if gui.row(ui, label="scratchpad-find-bar", height=scaled(ui, 38), gap=8, align=.Center) {
+							_ = find_query_build(app, ui)
+							if button_named(ui, gui.button(ui, "Aa", key="find-match-case", width=scaled(ui, 38), height=scaled(ui, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar), "Match case", alicorn.Button_State{selected=app.find_match_case}) {
 								app.find_match_case = !app.find_match_case
 								app.find_presentation.editor_revision = 0
-								find_refresh_if_needed(app, rt)
+								find_refresh_if_needed(app)
 							}
 							_ = gui.tooltip(ui, "Match case")
-							if button_named(ui, gui.button(ui, "W", key="find-whole-word", width=scaled(rt, 34), height=scaled(rt, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar), "Match whole word", alicorn.Button_State{selected=app.find_whole_word}) {
+							if button_named(ui, gui.button(ui, "W", key="find-whole-word", width=scaled(ui, 34), height=scaled(ui, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar), "Match whole word", alicorn.Button_State{selected=app.find_whole_word}) {
 								app.find_whole_word = !app.find_whole_word
 								app.find_presentation.editor_revision = 0
-								find_refresh_if_needed(app, rt)
+								find_refresh_if_needed(app)
 							}
 							_ = gui.tooltip(ui, "Whole word")
 							find_status := ""
@@ -266,21 +265,21 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 								if app.find_presentation.truncated { find_status = fmt.tprintf("%s+", find_status) }
 							}
 							gui.text(ui, find_status)
-							if button_named(ui, gui.button(ui, "↑", key="find-previous", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar), "Previous match") { _ = find_move_match(app, rt, -1) }
-							if button_named(ui, gui.button(ui, "↓", key="find-next", width=scaled(rt, 34), height=scaled(rt, 28), variant=.Toolbar), "Next match") { _ = find_move_match(app, rt, 1) }
-							if button_named(ui, gui.button(ui, "×", key="find-close", width=scaled(rt, 30), height=scaled(rt, 28), variant=.Toolbar), "Close Find") { find_close_surface(app) }
+							if button_named(ui, gui.button(ui, "↑", key="find-previous", width=scaled(ui, 34), height=scaled(ui, 28), variant=.Toolbar), "Previous match") { _ = find_move_match(app, -1) }
+							if button_named(ui, gui.button(ui, "↓", key="find-next", width=scaled(ui, 34), height=scaled(ui, 28), variant=.Toolbar), "Next match") { _ = find_move_match(app, 1) }
+							if button_named(ui, gui.button(ui, "×", key="find-close", width=scaled(ui, 30), height=scaled(ui, 28), variant=.Toolbar), "Close Find") { find_close_surface(app) }
 						}
-						if gui.row(ui, label="scratchpad-replace-bar", height=scaled(rt, 38), gap=8, align=.Center) {
+						if gui.row(ui, label="scratchpad-replace-bar", height=scaled(ui, 38), gap=8, align=.Center) {
 							gui.text(ui, "Replace")
 							find_text_history_initialize(&app.find_replace_edit_history, app.find_replace_text.text)
-							replacement := scratchpad_text_field(ui, rt, "Replace with", &app.find_replace_text, gui.key_string("scratchpad-find-replace-text"), gui.layout_style(.Row, grow=1, height=scaled(rt, 36)), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
+							replacement := scratchpad_text_field(ui, "Replace with", &app.find_replace_text, gui.key_string("scratchpad-find-replace-text"), gui.layout_style(.Row, grow=1, height=scaled(ui, 36)), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
 							app.find_replace_node = replacement.node
 							if replacement.changed { find_text_history_observe(&app.find_replace_edit_history, app.find_replace_text.text) }
 							can_replace := app.find_query.text != "" && len(app.find_presentation.matches) > 0 && len(app.editor_edits) == 0 && !editor_active_preedit(app)
-							if button_named(ui, gui.button(ui, "Replace", key="find-replace-current", width=scaled(rt, 82), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace this match", alicorn.Button_State{disabled=!can_replace}) {
+							if button_named(ui, gui.button(ui, "Replace", key="find-replace-current", width=scaled(ui, 82), height=scaled(ui, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace this match", alicorn.Button_State{disabled=!can_replace}) {
 								_ = find_replace_current(app, rt)
 							}
-							if button_named(ui, gui.button(ui, "All", key="find-replace-all", width=scaled(rt, 58), height=scaled(rt, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace all matches", alicorn.Button_State{disabled=!can_replace}) {
+							if button_named(ui, gui.button(ui, "All", key="find-replace-all", width=scaled(ui, 58), height=scaled(ui, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace all matches", alicorn.Button_State{disabled=!can_replace}) {
 								_ = find_replace_all(app, rt)
 							}
 							if app.find_replace_message != "" { gui.text(ui, app.find_replace_message) }
@@ -318,7 +317,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					window := app_workbench_window(app)
 					if window != nil {
 						workbench_pane_render_node(
-							app, ui, rt, dpi_scale, workbench_content_width,
+							app, ui, dpi_scale, workbench_content_width,
 							f32(logical_height)-SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT,
 							window.root_node_id,
 						)
@@ -329,11 +328,11 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					gui.split_first_end(ui,pinned_split,pinned_first)
 					gui.split_divider(ui,pinned_split)
 					pinned_second, _ := gui.split_second_begin(ui,pinned_split)
-					pinned_surface_build(app,ui,rt,dpi_scale)
+					pinned_surface_build(app,ui,dpi_scale)
 					gui.split_second_end(ui,pinned_split,pinned_second)
 					gui.split_end(ui,pinned_split)
 				} else if app.pinned.visible && !show_source {
-					pinned_surface_build(app,ui,rt,dpi_scale)
+					pinned_surface_build(app,ui,dpi_scale)
 				}
 			}
 		}
@@ -358,16 +357,16 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	ui := ctx
 
 	if app.shutdown_intent == .None && app.close_document_id == "" && !app.save_as_confirmation_open && app.workspace_mutation_kind == .None && !app.settings_surface_open && !app.recent_workspaces_open && !app.command_palette_open && !app.quick_open.open && !app.symbol_picker_open {
-		pinned_context_menu_build(app,ui,rt)
-		workspace_context_menu_build(app, ui, rt)
+		pinned_context_menu_build(app,ui)
+		workspace_context_menu_build(app, ui)
 	}
 
 	if app.shutdown_intent != .None {
-		build_shutdown_dialog(app, ui, rt)
+		build_shutdown_dialog(app, ui)
 	} else if app.close_document_id != "" {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("dirty-close-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("dirty-close-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("dirty-close-dialog"), "dirty-close-dialog", gui.layout_style(.Column, width=440, height=190, padding=22, gap=14, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("dirty-close-dialog"), "dirty-close-dialog", gui.layout_style(.Column, width=440, height=190, padding=22, gap=14, align=.Start, clip=true))
 			defer gui.surface_end(ui, dialog)
 			recovery_pending := editor_document_has_recoverable_preedit(app, app.close_document_id)
 			if recovery_pending {
@@ -419,9 +418,9 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 			}
 		}
 	} else if app.save_as_confirmation_open {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("save-as-confirmation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("save-as-confirmation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("save-as-confirmation-dialog"), "save-as-confirmation-dialog", gui.layout_style(.Column, width=480, height=176, padding=22, gap=12, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("save-as-confirmation-dialog"), "save-as-confirmation-dialog", gui.layout_style(.Column, width=480, height=176, padding=22, gap=12, align=.Start, clip=true))
 			defer gui.surface_end(ui, dialog)
 			gui.text(ui, "Replace the existing file?")
 			gui.text(ui, app.save_as_confirmation_path, style=gui.layout_style(.Row, height=52), text_style=alicorn.Text_Style{overflow=.Wrap})
@@ -437,37 +436,37 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 			}
 		}
 	} else if app.workspace_mutation_kind != .None {
-		workspace_mutation_build_dialog(app, ui, rt)
+		workspace_mutation_build_dialog(app, ui)
 	} else if app.go_to_line_open {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("go-to-line-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("go-to-line-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("go-to-line-dialog"), "go-to-line-dialog", gui.layout_style(.Column, width=420, height=150, padding=20, gap=10, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("go-to-line-dialog"), "go-to-line-dialog", gui.layout_style(.Column, width=420, height=150, padding=20, gap=10, align=.Start, clip=true))
 			defer gui.surface_end(ui, dialog)
 			gui.text(ui, "Go to Line")
-			app.go_to_line_query_node = scratchpad_text_field(ui, rt, "Line number", &app.go_to_line_query, gui.key_string("go-to-line-query"), gui.layout_style(.Row, height=34)).node
+			app.go_to_line_query_node = scratchpad_text_field(ui, "Line number", &app.go_to_line_query, gui.key_string("go-to-line-query"), gui.layout_style(.Row, height=34)).node
 			if app.go_to_line_error != "" { gui.text(ui, app.go_to_line_error) }
 			if gui.row(ui, label="go-to-line-actions", height=36, gap=8, align=.Center) {
-				if gui.button(ui, "Go", key="go-to-line-submit", width=80, height=32, variant=.Primary) { _ = go_to_line_submit(app, rt) }
-				if gui.button(ui, "Cancel", key="go-to-line-cancel", width=88, height=32, variant=.Quiet) { go_to_line_close(app, rt, true) }
+				if gui.button(ui, "Go", key="go-to-line-submit", width=80, height=32, variant=.Primary) { _ = go_to_line_submit(app) }
+				if gui.button(ui, "Cancel", key="go-to-line-cancel", width=88, height=32, variant=.Quiet) { go_to_line_close(app, true) }
 			}
 		}
 	} else if app.recent_workspaces_open {
-		recent_workspaces_surface_build(app, ui, rt)
+		recent_workspaces_surface_build(app, ui)
 	} else if app.settings_surface_open {
-		settings_surface_build(app, ui, rt, text_scale(rt))
-		if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, ui, rt) }
+		settings_surface_build(app, ui, text_scale(ui))
+		if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, ui) }
 	} else if app.quick_open.open {
-		quick_open_build(app, ui, rt)
+		quick_open_build(app, ui)
 	} else if app.symbol_picker_open {
-		symbol_picker_build(app, ui, rt)
+		symbol_picker_build(app, ui)
 	} else if app.command_palette_open {
-		command_palette_build(app, ui, rt)
+		command_palette_build(app, ui)
 	}
 }
 
 // After runs only once end_frame has reconciled and laid out the described tree.
 scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	app_workbench_view_close_pending_apply(app, rt)
+	app_workbench_view_close_pending_apply(app)
 	scene_fixture_after_frame(app, rt)
 	app_workbench_view_scroll_restore_after_frame(app, rt)
 	app_workbench_view_focus_after_frame(app, rt)
@@ -555,7 +554,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	scratchpad_application_assets_build_completed(app)
 }
 
-build_startup_notice :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+build_startup_notice :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil || app.recovery_notice_dismissed || app.backend.state.startup_notice == "" { return }
 	if gui.layout(ui, gui.layout_style(.Column, height=72, padding=6, gap=4), label="scratchpad-startup-notice", color=gui.style_color(ui, .Subtle_Surface)) {
 		gui.text(ui, app.backend.state.startup_notice, style=gui.layout_style(.Row, height=42), text_style=alicorn.Text_Style{overflow=.Wrap})
@@ -611,10 +610,10 @@ scratchpad_workspace_panel_tabs_build :: proc(
 	style: alicorn.Layout_Style,
 	button_height: f32,
 	register_chrome_regions := false,
-	rt: ^alicorn.Runtime = nil,
 ) -> Workspace_Panel_Tabs_Nodes {
 	result := Workspace_Panel_Tabs_Nodes{}
 	if app == nil || ui == nil { return result }
+	rt := gui.runtime_of(ui)
 	row, row_open := gui.layout_begin(ui, style, key=gui.key_string("workspace-panel-tabs"), label="workspace-panel-tabs")
 	if !row_open { return result }
 	result.row = row.node
@@ -624,7 +623,7 @@ scratchpad_workspace_panel_tabs_build :: proc(
 		result.workspace_path = gui.current_container(ui)
 		path := app.backend.state.workspace_root if app.backend.state.has_workspace else "No workspace open"
 		if app.workspace_address_open {
-			app.workspace_address_node = scratchpad_text_field(ui, ui.runtime, "Workspace address", &app.workspace_address_query,
+			app.workspace_address_node = scratchpad_text_field(ui, "Workspace address", &app.workspace_address_query,
 				gui.key_string("workspace-panel-root-path-text"),
 				gui.layout_style(.Row, grow=1, height=button_height, clip=true),
 				alicorn.Text_Style{font_size=12, overflow=.Ellipsis}).node
@@ -637,7 +636,7 @@ scratchpad_workspace_panel_tabs_build :: proc(
 			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis},
 			content_style=gui.button_content_style(.Start, padding_x=6, padding_y=1),
 		) {
-			workspace_address_open_surface(app, ui.runtime)
+			workspace_address_open_surface(app, rt)
 		}
 		if register_chrome_regions { scratchpad_content_titlebar_region_add(app, result.workspace_path, .Interactive) }
 		workspace_address_shortcut := "Ctrl+L"
@@ -654,10 +653,10 @@ scratchpad_workspace_panel_tabs_build :: proc(
 	if register_chrome_regions { scratchpad_content_titlebar_region_add(app, result.search, .Interactive) }
 	_ = gui.tooltip(ui, "Search Workspace (Ctrl+Shift+F)")
 	if search_clicked {
-		workspace_search_open_surface(app, ui.runtime)
+		workspace_search_open_surface(app)
 	}
 	gui.layout_end(ui, row)
-	if app.workspace_address_open && result.workspace_path != 0 && rt != nil {
+	if app.workspace_address_open && result.workspace_path != 0 {
 		_ = gui.interaction_scope(ui, result.workspace_path, rawptr(app), gui.Interaction_Scope_Options{
 			keys={.Escape, .Up, .Down},
 			on_text_change=workspace_address_scope_text_change,
@@ -671,16 +670,16 @@ scratchpad_workspace_panel_tabs_build :: proc(
 	return result
 }
 
-git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
-	if gui.row(ui, label="workspace-sidebar-navigation", height=scaled(rt, 32), gap=4, align=.Center) {
-		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), width=scaled(rt, 62), height=scaled(rt, 28),
+git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
+	if gui.row(ui, label="workspace-sidebar-navigation", height=scaled(ui, 32), gap=4, align=.Center) {
+		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), width=scaled(ui, 62), height=scaled(ui, 28),
 			state=alicorn.Button_State{selected=!app.git.sidebar_open}, variant=.Quiet) {
 			if app.git.sidebar_open {
 				app.git.sidebar_open = false
 			}
 		}
-		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=scaled(rt, 58), height=scaled(rt, 28),
+		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=scaled(ui, 58), height=scaled(ui, 28),
 			state=alicorn.Button_State{selected=app.git.sidebar_open}, variant=.Quiet) {
 			if !app.git.sidebar_open {
 				app.git.sidebar_open = true
@@ -705,8 +704,8 @@ workspace_projection_select :: proc(app: ^App, rt: ^alicorn.Runtime, kind: strin
 	}
 }
 
-scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil || app.window_chrome_metrics.header.h <= 0 { return }
+scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil || app.window_chrome_metrics.header.h <= 0 { return }
 	metrics := app.window_chrome_metrics
 	header: alicorn.Node_ID
 	// This is in the first Split pane. Let cross-axis stretch use the
@@ -736,7 +735,6 @@ scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 			style=gui.layout_style(.Row, grow=1, height=32, gap=2, align=.Center, clip=true),
 			button_height=30,
 			register_chrome_regions=true,
-			rt=rt,
 		)
 		_ = tabs
 		drag_space: alicorn.Node_ID
@@ -750,8 +748,8 @@ scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 // This header is the first child of the same Split pane as document-surface.
 // A retained splitter drag therefore moves both at once, without re-description
 // or a previous-frame geometry snapshot in the application.
-scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, logical_width: int) {
-	if app == nil || ui == nil || rt == nil || app.window_chrome_metrics.header.h <= 0 { return }
+scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, logical_width: int) {
+	if app == nil || ui == nil || app.window_chrome_metrics.header.h <= 0 { return }
 	metrics := app.window_chrome_metrics
 	header: alicorn.Node_ID
 	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar", color=gui.style_color(ui, .Subtle_Surface)) {
@@ -766,7 +764,7 @@ scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.
 					height=metrics.header.h, align=.Center, clip=true), label="scratchpad-titlebar-tabs-region") {
 				tabs = gui.current_container(ui)
 				scratchpad_content_titlebar_region_add(app, tabs, .Interactive)
-				scratchpad_document_tabs_build(app, ui, rt, width=0, height=metrics.header.h, compact=true, show_empty=false)
+				scratchpad_document_tabs_build(app, ui, width=0, height=metrics.header.h, compact=true, show_empty=false)
 			}
 		}
 		// The native controls retain their host-owned rectangles. Reserving their
@@ -779,8 +777,8 @@ scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.
 	scratchpad_content_titlebar_region_add(app, header, .Window_Drag)
 }
 
-scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, logical_width: int) {
-	if app == nil || ui == nil || rt == nil { return }
+scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, logical_width: int) {
+	if app == nil || ui == nil { return }
 	app.window_chrome_header_node = 0
 	app.window_chrome_region_count = 0
 	metrics := app.window_chrome_metrics
@@ -810,15 +808,14 @@ scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 				visible_tabs = app_workbench_tab_count(app, window.groups[0].id)
 			}
 			drag_reserve := min(160, available_width*0.2)
-			tab_width := min(f32(visible_tabs)*scaled(rt, SCRATCHPAD_TAB_MAX_WIDTH), max(available_width-drag_reserve, 0))
+			tab_width := min(f32(visible_tabs)*scaled(ui, SCRATCHPAD_TAB_MAX_WIDTH), max(available_width-drag_reserve, 0))
 			if visible_tabs > 0 && tab_width > 0 {
 				tab_region: alicorn.Node_ID
 				if gui.layout(ui, gui.layout_style(.Row, width=tab_width, height=metrics.header.h, align=.Center, clip=true), label="scratchpad-titlebar-tabs-region") {
 					tab_region = gui.current_container(ui)
 					scratchpad_content_titlebar_region_add(app, tab_region, .Interactive)
 					scratchpad_document_tabs_build(
-						app, ui, rt,
-						width=tab_width,
+						app, ui, width=tab_width,
 						height=metrics.header.h,
 						compact=true,
 						show_empty=false,
@@ -838,12 +835,11 @@ scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.R
 scratchpad_document_tabs_build :: proc(
 	app: ^App,
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	width, height: f32,
 	compact: bool,
 	show_empty: bool,
 ) {
-	if app == nil || ui == nil || rt == nil { return }
+	if app == nil || ui == nil { return }
 	window := app_workbench_window(app)
 	if window == nil || len(window.groups) != 1 {
 		if show_empty && (window == nil || len(window.groups) == 0) {
@@ -852,7 +848,7 @@ scratchpad_document_tabs_build :: proc(
 		return
 	}
 	scratchpad_workbench_group_tabs_build(
-		app, ui, rt, window.groups[0].id, width, height, compact, show_empty,
+		app, ui, window.groups[0].id, width, height, compact, show_empty,
 	)
 }
 
@@ -876,13 +872,13 @@ scratchpad_document_tab_selection_is_noop :: proc(
 scratchpad_document_tabs_reorder_motion :: proc(
 	app: ^App,
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	documents: []bridge.State_Document,
 	tab_document_indices: []int,
 	tab_nodes: []alicorn.Node_ID,
 	enabled: bool,
 ) {
-	if app == nil || ui == nil || rt == nil || len(tab_nodes) != len(tab_document_indices) { return }
+	if app == nil || ui == nil || len(tab_nodes) != len(tab_document_indices) { return }
+	rt := gui.runtime_of(ui)
 	if app.workspace_drag_motion_reset_pending {
 		intent := gui.Motion_Intent.Settle
 		if app.workspace_drag_motion_reset_snap { intent = .Snap }

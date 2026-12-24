@@ -25,7 +25,7 @@ test_symbol_picker_sizes_to_results_with_bounded_height :: proc(t: ^testing.T) {
 		alicorn.container_begin(&ui, .Root, style=alicorn.layout_style(.Column, width=1000, height=800))
 		alicorn.container_end(&ui)
 		// Modal overlays are described after the root, as in ui.run's overlay pass.
-		symbol_picker_build(&app, &ui, &rt)
+		symbol_picker_build(&app, &ui)
 		alicorn.end_frame(&ui)
 		panel, found := alicorn.node_info(&rt, app.symbol_picker_panel_node)
 		testing.expect(t, found && panel.bounds.h <= 520 && panel.bounds.h > previous_height,
@@ -62,7 +62,7 @@ test_symbol_picker_tabs_straight_to_its_rows :: proc(t: ^testing.T) {
 		ui, _ := alicorn.begin_frame(rt)
 		alicorn.container_begin(&ui, .Root, style=alicorn.layout_style(.Column, width=1000, height=800))
 		alicorn.container_end(&ui)
-		symbol_picker_build(app, &ui, rt)
+		symbol_picker_build(app, &ui)
 		alicorn.end_frame(&ui)
 	}
 	focused_label :: proc(rt: ^alicorn.Runtime) -> string {

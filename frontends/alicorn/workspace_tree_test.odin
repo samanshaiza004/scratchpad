@@ -316,9 +316,9 @@ test_render_workspace_tree :: proc(t: ^testing.T, app: ^App, rt: ^alicorn.Runtim
 	ui, should_build := alicorn.begin_frame(rt)
 	if !should_build { return false }
 	alicorn.container_begin(&ui, .Root, label="scratchpad-tree-integration-test", style=alicorn.layout_style(.Column, width=width, height=height, clip=true))
-	build_workspace_tree(app, &ui, rt)
+	build_workspace_tree(app, &ui)
 	alicorn.container_end(&ui)
-	workspace_context_menu_build(app, &ui, rt)
+	workspace_context_menu_build(app, &ui)
 	alicorn.end_frame(&ui)
 	// What a host runs from after_frame.
 	frame_deferred_action_run(app, rt)

@@ -67,7 +67,7 @@ quick_open_invalidate_index :: proc(app: ^App) {
 
 // quick_open_take_completion runs on a wake. A result for a workspace or request
 // that is no longer current is dropped.
-quick_open_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
+quick_open_take_completion :: proc(app: ^App) {
 	if app == nil { return }
 	result, found := bridge.workspace_files_lane_take(&app.quick_open.lane)
 	if !found { return }

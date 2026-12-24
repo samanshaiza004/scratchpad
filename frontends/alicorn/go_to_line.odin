@@ -5,8 +5,8 @@ import gui "alicorn:ui"
 
 // The Go to Line surface.
 
-go_to_line_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || !app.backend.started { return }
+go_to_line_open_surface :: proc(app: ^App) {
+	if app == nil || !app.backend.started { return }
 	if _, found := find_document(&app.backend.state, app.backend.state.active); !found { return }
 	app.go_to_line_open = true
 	app.go_to_line_query_node = 0
@@ -17,7 +17,7 @@ go_to_line_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.editor_focus_pending = false
 }
 
-go_to_line_close :: proc(app: ^App, rt: ^alicorn.Runtime, restore_editor: bool) {
+go_to_line_close :: proc(app: ^App, restore_editor: bool) {
 	if app == nil { return }
 	app.go_to_line_open = false
 	app.go_to_line_focus_pending = false
@@ -61,8 +61,8 @@ go_to_line_parse :: proc(query: string, line_count: u64) -> (line, column: u64, 
 	return line, column, true
 }
 
-go_to_line_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
-	if app == nil || rt == nil || !app.backend.started { return true }
+go_to_line_submit :: proc(app: ^App) -> bool {
+	if app == nil || !app.backend.started { return true }
 	document, found := find_document(&app.backend.state, app.backend.state.active)
 	if !found { app.go_to_line_error = "No active document."; return true }
 	line_count := document.line_count

@@ -48,7 +48,7 @@ editor_font_picker_test_build_frame :: proc(t: ^testing.T, app: ^App, rt: ^alico
 		color=alicorn.style_theme_color(rt, app.workbench_theme, .Window_Background))
 	alicorn.container_end(&ui)
 	theme_scope := alicorn.style_environment_push(&ui, scratchpad_workbench_style_environment(app))
-	scratchpad_editor_font_picker_build(app, &ui, rt)
+	scratchpad_editor_font_picker_build(app, &ui)
 	alicorn.style_environment_pop(&ui, theme_scope)
 	alicorn.end_frame(&ui)
 	return true
@@ -163,8 +163,8 @@ editor_font_picker_dual_modal_test_build :: proc(t: ^testing.T, app: ^App, rt: ^
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("settings-font-picker-test-root"), style=alicorn.layout_style(grow=1), color=alicorn.style_theme_color(rt, app.workbench_theme, .Window_Background))
 	scope := alicorn.style_environment_push(&ui, alicorn.Style_Environment{theme=app.workbench_theme, text_scale=1})
 	alicorn.container_end(&ui)
-	settings_surface_build(app, &ui, rt, 1)
-	if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, &ui, rt) }
+	settings_surface_build(app, &ui, 1)
+	if app.editor_font_picker_open { scratchpad_editor_font_picker_build(app, &ui) }
 	alicorn.style_environment_pop(&ui, scope)
 	alicorn.end_frame(&ui)
 	return true
@@ -191,7 +191,7 @@ test_editor_font_picker_keeps_settings_modal_behind_and_restores_family_focus ::
 	testing.expect(t, family_found && alicorn.focus(&rt, family_button),
 		"the Settings family control should be focusable before opening the nested picker")
 	if !family_found { return }
-	scratchpad_editor_font_picker_open(&app, &rt)
+	scratchpad_editor_font_picker_open(&app)
 	if !editor_font_picker_dual_modal_test_build(t, &app, &rt) { return }
 	query_focus := alicorn.focused_node(&rt)
 	testing.expect(t, query_focus == app.editor_font_picker_query_node,

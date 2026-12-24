@@ -61,7 +61,7 @@ editor_accessibility_clear_source_error :: proc(app: ^App) {
 	app.accessibility_source_error_revision = 0
 }
 
-editor_accessibility_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
+editor_accessibility_take_completion :: proc(app: ^App) {
 	if app == nil { return }
 	result, found := accessibility_source_lane_take(editor_accessibility_lane(app))
 	if !found { return }
@@ -100,12 +100,12 @@ editor_accessibility_document_has_pending_edit :: proc(app: ^App, document_id: s
 editor_accessibility_build_semantics :: proc(
 	app: ^App,
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	document: bridge.State_Document,
 	area_node: alicorn.Node_ID,
 	view: ^Editor_View_State,
 ) {
-	if app == nil || ui == nil || rt == nil || view == nil || area_node == 0 || document.id == "" { return }
+	if app == nil || ui == nil || view == nil || area_node == 0 || document.id == "" { return }
+	rt := gui.runtime_of(ui)
 	if view.authoritative_revision == 0 && len(app.editor_edits) == 0 {
 		view.authoritative_revision = document.editor_revision
 	}

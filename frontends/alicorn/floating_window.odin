@@ -359,8 +359,8 @@ floating_editor_scope_leave :: proc(state: ^Floating_Window_State, app: ^App, sc
 	app.relief_materials = scope.relief_materials
 }
 
-floating_window_drag_detached :: proc(rt: ^alicorn.Runtime, event: alicorn.Drag_Event) -> bool {
-	return rt != nil && event.kind == .Cancelled && event.has_pointer_position &&
+floating_window_drag_detached :: proc(event: alicorn.Drag_Event) -> bool {
+	return event.kind == .Cancelled && event.has_pointer_position &&
 		event.presentation_state == .Detached
 }
 
@@ -404,7 +404,7 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 	title := fmt.tprintf("%s — Scratchpad", document_title(document.path))
 	program := gui.Program(Floating_Window_State){
 		render=floating_window_render,
-		menus=scratchpad_native_menus(state.caption_actions[:]),
+		menus=state.caption_actions[:],
 		menu_presentation=.Labels,
 		window_decorations=.Integrated_Title_Bar when ODIN_OS == .Windows else .System,
 		window_chrome_appearance=floating_window_chrome_appearance,
@@ -562,7 +562,7 @@ floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
 	if gui.surface(ui, gui.layout_style(.Column, grow=1, align=.Start, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string("floating-document-surface"), label="floating-document-surface", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
 		if document, found := find_document(&app.backend.state, window.document_id); found {
 			if gui.key_scope(ui, gui.key_string(document.id)) {
-				build_document_editor(app, ui, rt, document)
+				build_document_editor(app, ui, document)
 			}
 		} else {
 			gui.text(ui, "This document was closed in Scratchpad.")
@@ -730,10 +730,10 @@ test_floating_window_drag_requires_magnetic_breakout :: proc(t: ^testing.T) {
 	attached := alicorn.Drag_Event{kind=.Cancelled, pointer_x=641, pointer_y=20, has_pointer_position=true, presentation_state=.Horizontal_Track}
 	escape := alicorn.Drag_Event{kind=.Cancelled, pointer_x=641, pointer_y=20, has_pointer_position=false, presentation_state=.Detached}
 	started := alicorn.Drag_Event{kind=.Started, pointer_x=641, pointer_y=20, has_pointer_position=true, presentation_state=.Detached}
-	testing.expect(t, floating_window_drag_detached(&rt, detached), "a tab released after magnetic breakout should detach even inside the window")
-	testing.expect(t, !floating_window_drag_detached(&rt, attached), "a horizontally displaced but attached tab should not detach")
-	testing.expect(t, !floating_window_drag_detached(&rt, escape), "keyboard cancellation must not detach a tab")
-	testing.expect(t, !floating_window_drag_detached(&rt, started), "only a released drag may detach a tab")
+	testing.expect(t, floating_window_drag_detached(detached), "a tab released after magnetic breakout should detach even inside the window")
+	testing.expect(t, !floating_window_drag_detached(attached), "a horizontally displaced but attached tab should not detach")
+	testing.expect(t, !floating_window_drag_detached(escape), "keyboard cancellation must not detach a tab")
+	testing.expect(t, !floating_window_drag_detached(started), "only a released drag may detach a tab")
 }
 
 @(test)

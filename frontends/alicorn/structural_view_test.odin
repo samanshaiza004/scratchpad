@@ -67,7 +67,7 @@ test_structural_views_read_the_backend_once_for_each_change :: proc(t: ^testing.
 		h: App_Harness
 		defer app_harness_close(&h)
 		files := [?]App_Harness_File{{"notes.md", STRUCTURAL_NOTES}, {"other.md", STRUCTURAL_OTHER}}
-		if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) || !app_harness_open_file(&h, "notes.md") { return }
+		if !app_harness_open(&h, t, files[:]) || !app_harness_open_file(&h, "notes.md") { return }
 
 		if !app_harness_key(&h, fixture.key) || !app_harness_settle(&h, fixture.name) { return }
 		structural_expect_loaded(&h, fixture.name, fixture.total)
@@ -96,7 +96,7 @@ test_structural_view_pages_and_failures_are_read_once :: proc(t: ^testing.T) {
 	h: App_Harness
 	defer app_harness_close(&h)
 	files := [?]App_Harness_File{{"notes.md", strings.to_string(headings)}}
-	if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) || !app_harness_open_file(&h, "notes.md") { return }
+	if !app_harness_open(&h, t, files[:]) || !app_harness_open_file(&h, "notes.md") { return }
 
 	if !app_harness_key(&h, APP_HARNESS_GO_TO_SYMBOL) || !app_harness_settle(&h, "first page") { return }
 	structural_expect_loaded(&h, "first page", total)
@@ -137,7 +137,7 @@ test_opening_a_structural_view_returns_to_idle :: proc(t: ^testing.T) {
 		h: App_Harness
 		defer app_harness_close(&h)
 		files := [?]App_Harness_File{{"notes.md", STRUCTURAL_NOTES}}
-		if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, .Invalidate_Root) ||
+		if !app_harness_open(&h, t, files[:]) ||
 		   !app_harness_open_file(&h, "notes.md") { return }
 		opened := fmt.tprintf("%s in an unedited document", fixture.name)
 		if app_harness_key(&h, fixture.key) && app_harness_settle(&h, opened) {

@@ -1123,8 +1123,8 @@ settings_theme_customize_open :: proc(app: ^App) {
 	app.theme_customize_open = app.theme_customize_name.initialized && app.theme_customize_hex.initialized
 }
 
-scratchpad_theme_customize_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
-	if app == nil || rt == nil || !app.theme_customize_open || !app.theme_customize_name.initialized || !app.theme_customize_hex.initialized { return false }
+scratchpad_theme_customize_submit :: proc(app: ^App) -> bool {
+	if app == nil || !app.theme_customize_open || !app.theme_customize_name.initialized || !app.theme_customize_hex.initialized { return false }
 	name := strings.trim_space(app.theme_customize_name.text)
 	if name == "" || name == "Copy" {
 		message := "Enter a name for the duplicated theme."
@@ -1197,12 +1197,13 @@ scratchpad_theme_customize_submit :: proc(app: ^App, rt: ^alicorn.Runtime) -> bo
 	return queued
 }
 
-settings_theme_customize_dialog_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, control_height: f32) {
-	if app == nil || ui == nil || rt == nil { return }
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("theme-customize-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+settings_theme_customize_dialog_build :: proc(app: ^App, ui: ^gui.UI, control_height: f32) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("theme-customize-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
 		panel_width := min(600, max(alicorn.viewport_bounds(rt).w-48, 1))
-		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=360, padding=20, gap=12), role=.Surface, key=gui.key_string("theme-customize-dialog"), label="theme-customize-dialog", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt)) {
+		if gui.surface(ui, gui.layout_style(.Column, width=panel_width, height=360, padding=20, gap=12), role=.Surface, key=gui.key_string("theme-customize-dialog"), label="theme-customize-dialog", shape=scratchpad_surface_shape(app, 6), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, ui), backdrop_effect=scratchpad_modal_backdrop_effect(app, ui)) {
 			gui.text(ui, "Duplicate and customize", key="theme-customize-heading", text_style=alicorn.Text_Style{font_size=22, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
 			gui.text(ui, "Color declarations are preserved; component styling remains Scratchpad-owned.")
 			if app.theme_compile_error != "" { gui.text(ui, app.theme_compile_error, key="theme-customize-error") }
@@ -1215,7 +1216,7 @@ settings_theme_customize_dialog_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alico
 			gui.text_field(ui, "Hex color (#RRGGBB)", &app.theme_customize_hex, key=gui.key_string("theme-customize-hex"), style=gui.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
 			if gui.row(ui, label="theme-customize-actions", height=control_height, gap=10, align=.End) {
 				if gui.button(ui, "Cancel", key="theme-customize-cancel", width=100, height=control_height, variant=.Quiet) { app.theme_customize_open = false }
-				if gui.button(ui, "Duplicate", key="theme-customize-submit", width=130, height=control_height, variant=.Primary) { _ = scratchpad_theme_customize_submit(app, rt) }
+				if gui.button(ui, "Duplicate", key="theme-customize-submit", width=130, height=control_height, variant=.Primary) { _ = scratchpad_theme_customize_submit(app) }
 			}
 		}
 	}

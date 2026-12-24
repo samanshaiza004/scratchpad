@@ -17,7 +17,7 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		return
 	}
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
-	if app.quick_open.open { quick_open_close_surface(app, rt) }
+	if app.quick_open.open { quick_open_close_surface(app) }
 	// Alicorn returns focus to whatever had it. Nothing to return to in search
 	// mode means the search field takes it instead.
 	app.symbol_picker_refocus_search = app.workspace_search_mode && alicorn.focused_node(rt) == 0
@@ -35,7 +35,7 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	projection_sidebar_window_clear(app)
 }
 
-symbol_picker_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore_focus: bool) {
+symbol_picker_close_surface :: proc(app: ^App, restore_focus: bool) {
 	if app == nil { return }
 	app.symbol_picker_open = false
 	app.symbol_picker_query_node = 0
@@ -87,17 +87,18 @@ symbol_picker_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, direction:
 	}
 }
 
-symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil || !app.symbol_picker_open { return }
+symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil || !app.symbol_picker_open { return }
+	rt := gui.runtime_of(ui)
 	filtered := symbol_picker_filter_indices(app, alicorn.runtime_scratch_allocator(rt))
 	defer delete(filtered)
 	if len(filtered) == 0 { app.symbol_picker_selected_index = 0
 	} else { app.symbol_picker_selected_index = clamp(app.symbol_picker_selected_index, 0, len(filtered)-1) }
 	panel_height := f32(140)+f32(clamp(len(filtered), 1, 10))*SYMBOL_PICKER_ROW_HEIGHT
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-symbol-picker-overlay"), gui.layout_style(.Column, grow=1, padding=32, align=.Center, justify=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-symbol-picker-overlay"), gui.layout_style(.Column, grow=1, padding=32, align=.Center, justify=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
 		app.symbol_picker_overlay_node = gui.current_container(ui)
-		if gui.surface(ui, gui.layout_style(.Column, width=760, max_width=760, max_height=520, height=panel_height, padding=14, gap=8, clip=true), role=.Surface, key=gui.key_string("scratchpad-symbol-picker-panel"), label="scratchpad-symbol-picker-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt)) {
+		if gui.surface(ui, gui.layout_style(.Column, width=760, max_width=760, max_height=520, height=panel_height, padding=14, gap=8, clip=true), role=.Surface, key=gui.key_string("scratchpad-symbol-picker-panel"), label="scratchpad-symbol-picker-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, ui), backdrop_effect=scratchpad_modal_backdrop_effect(app, ui)) {
 			app.symbol_picker_panel_node = gui.current_container(ui)
 			_ = gui.interaction_scope(ui, app.symbol_picker_panel_node, rawptr(app), gui.Interaction_Scope_Options{
 				// Return remains on the application-key path because selecting a symbol
@@ -116,7 +117,7 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			}
 			gui.text(ui, "Go to Symbol", style=gui.layout_style(.Row, height=24),
 				text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
-			app.symbol_picker_query_node = scratchpad_text_field(ui, rt, "Filter document symbols", &app.symbol_picker_query,
+			app.symbol_picker_query_node = scratchpad_text_field(ui, "Filter document symbols", &app.symbol_picker_query,
 				gui.key_string("scratchpad-symbol-picker-query"),
 				gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 			_ = gui.initial_focus(ui, app.symbol_picker_query_node)
@@ -170,7 +171,7 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 							if projection_sidebar_navigate(app, rt, segment, false) {
 								app.workspace_search_mode = false
 								app.workspace_projection_mode = false
-								symbol_picker_close_surface(app, rt, false)
+								symbol_picker_close_surface(app, false)
 							}
 						}
 						gui.text(ui, fmt.tprintf("%d", segment.source_start_line),
@@ -223,7 +224,7 @@ symbol_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.A
 	defer delete(filtered)
 	#partial switch key {
 	case .Escape:
-		symbol_picker_close_surface(app, rt, true)
+		symbol_picker_close_surface(app, true)
 		return true
 	case .Up:
 		symbol_picker_move_selection(app, rt, -1)
@@ -252,7 +253,7 @@ symbol_picker_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.A
 			if projection_sidebar_navigate(app, rt, segment, false) {
 				app.workspace_search_mode = false
 				app.workspace_projection_mode = false
-				symbol_picker_close_surface(app, rt, false)
+				symbol_picker_close_surface(app, false)
 			}
 		}
 		return true
@@ -267,7 +268,7 @@ symbol_picker_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Po
 		panel, found := alicorn.node_info(rt, app.symbol_picker_panel_node)
 		inside := found && event.x >= panel.bounds.x && event.x < panel.bounds.x+panel.bounds.w &&
 			event.y >= panel.bounds.y && event.y < panel.bounds.y+panel.bounds.h
-		if !inside { symbol_picker_close_surface(app, rt, true) }
+		if !inside { symbol_picker_close_surface(app, true) }
 	}
 	return true
 }

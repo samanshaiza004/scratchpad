@@ -128,7 +128,7 @@ test_command_palette_focus_keyboard_and_dismissal_are_local :: proc(t: ^testing.
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("command-palette-content-root"), style=alicorn.layout_style(.Column, grow=1))
 	_ = alicorn.text_field(&ui, "", key=alicorn.key_string("command-palette-prior-focus"))
 	alicorn.container_end(&ui)
-	command_palette_build(&app, &ui, &rt)
+	command_palette_build(&app, &ui)
 	alicorn.end_frame(&ui)
 	command_palette_restore_focus_after_frame(&app, &rt)
 	testing.expect(t, app.command_palette_open && rt.focused == app.command_palette_node,
@@ -159,7 +159,7 @@ command_palette_test_build :: proc(t: ^testing.T, app: ^App, rt: ^alicorn.Runtim
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("command-palette-content-root"), style=alicorn.layout_style(.Column, grow=1))
 	_ = alicorn.text_field(&ui, "", key=alicorn.key_string("command-palette-prior-focus"))
 	alicorn.container_end(&ui)
-	command_palette_build(app, &ui, rt)
+	command_palette_build(app, &ui)
 	alicorn.end_frame(&ui)
 	return true
 }
@@ -178,7 +178,7 @@ command_palette_styled_test_build :: proc(t: ^testing.T, app: ^App, rt: ^alicorn
 	_ = alicorn.text_field(&ui, "", key=alicorn.key_string("command-palette-prior-focus"))
 	alicorn.container_end(&ui)
 	scope := alicorn.style_environment_push(&ui, scratchpad_workbench_style_environment(app))
-	command_palette_build(app, &ui, rt)
+	command_palette_build(app, &ui)
 	alicorn.style_environment_pop(&ui, scope)
 	alicorn.end_frame(&ui)
 	return true
@@ -217,7 +217,7 @@ test_command_palette_component_owns_pointer_dismissal_and_focus_restoration :: p
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("command-palette-content-root"), style=alicorn.layout_style(.Column, grow=1))
 	previous_focus = alicorn.text_field(&ui, "", key=alicorn.key_string("command-palette-prior-focus"))
 	alicorn.container_end(&ui)
-	command_palette_build(&app, &ui, &rt)
+	command_palette_build(&app, &ui)
 	alicorn.end_frame(&ui)
 	command_palette_restore_focus_after_frame(&app, &rt)
 	testing.expect(t, rt.focused == previous_focus,
@@ -271,7 +271,7 @@ test_command_palette_pointer_activation_defers_current_scratchpad_action :: proc
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("command-palette-content-root"), style=alicorn.layout_style(.Column, grow=1))
 	_ = alicorn.text_field(&ui, "", key=alicorn.key_string("command-palette-prior-focus"))
 	alicorn.container_end(&ui)
-	command_palette_build(&app, &ui, &rt)
+	command_palette_build(&app, &ui)
 	alicorn.end_frame(&ui)
 	testing.expect(t, !app.command_palette_open && len(app.frame_deferred) == 1 &&
 		app.frame_deferred[0].kind == .Menu_Command && app.frame_deferred[0].source_start == u64(action_id_for("file.open")) &&

@@ -43,7 +43,7 @@ application_drag :: proc(app: ^App, host: gui.Application_Context, event: alicor
 		workspace_drag_clear(app, reset_motion=true, snap_motion=true)
 	case .Cancelled:
 		if app.workspace_drag_kind == .Tabs && app.workspace_drag_source_document_id != "" &&
-		   floating_window_drag_detached(rt, event) {
+		   floating_window_drag_detached(event) {
 			_ = floating_window_open(app, rt, app.workspace_drag_source_document_id)
 		}
 		workspace_drag_clear(app, reset_motion=true, snap_motion=true)

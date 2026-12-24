@@ -200,12 +200,11 @@ app_workbench_view_ensure_kind :: proc(app: ^App, kind: Workbench_View_Kind) -> 
 
 app_workbench_activate_view :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	view_id: View_ID,
 	focus_after_frame := true,
 ) -> bool {
 	window := app_workbench_window(app)
-	if window == nil || rt == nil { return false }
+	if window == nil { return false }
 	view_index := workbench_view_find(window, view_id)
 	if view_index < 0 { return false }
 	view := window.views[view_index]
@@ -222,28 +221,27 @@ app_workbench_activate_view :: proc(
 
 app_workbench_open_kind_beside :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	kind: Workbench_View_Kind,
 ) -> bool {
 	window := app_workbench_window(app)
-	if window == nil || rt == nil { return false }
+	if window == nil { return false }
 	source_group_id := window.focused_group_id
 	if existing_id, existing_group_id := app_workbench_group_find_view_kind(app, kind); existing_id != 0 {
 		if existing_group_id != source_group_id {
-			activated := app_workbench_activate_view(app, rt, existing_id)
+			activated := app_workbench_activate_view(app, existing_id)
 			return activated
 		}
 		group_view_count := 0
 		for view in window.views { if view.group_id == source_group_id { group_view_count += 1 } }
 		if group_view_count <= 1 {
-			activated := app_workbench_activate_view(app, rt, existing_id)
+			activated := app_workbench_activate_view(app, existing_id)
 			return activated
 		}
 		_, moved := workbench_model_view_move_to_new_group(
 			&app.workbench_model, app.primary_workbench_window_id, existing_id, .Horizontal, 0.55,
 		)
 		if moved {
-			if !app_workbench_activate_view(app, rt, existing_id) { return false }
+			if !app_workbench_activate_view(app, existing_id) { return false }
 		}
 		return moved
 	}
@@ -260,13 +258,13 @@ app_workbench_open_kind_beside :: proc(
 		0.55,
 	)
 	if opened {
-		if !app_workbench_activate_view(app, rt, opened_id) { return false }
+		if !app_workbench_activate_view(app, opened_id) { return false }
 	}
 	return opened
 }
 
-app_workbench_view_close_pending_apply :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || app.workbench_pending_close_view_id == 0 { return }
+app_workbench_view_close_pending_apply :: proc(app: ^App) {
+	if app == nil || app.workbench_pending_close_view_id == 0 { return }
 	view_id := app.workbench_pending_close_view_id
 	app.workbench_pending_close_view_id = {}
 	window := app_workbench_window(app)

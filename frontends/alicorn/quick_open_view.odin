@@ -23,43 +23,44 @@ quick_open_panel_height :: proc(rt: ^alicorn.Runtime) -> f32 {
 	return min(scaled(rt, QUICK_OPEN_PANEL_HEIGHT_BASE), max(alicorn.viewport_bounds(rt).h-48, 1))
 }
 
-quick_open_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil || !app.quick_open.open { return }
+quick_open_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil || !app.quick_open.open { return }
+	rt := gui.runtime_of(ui)
 	modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-quick-open-overlay"),
 		gui.layout_style(.Column, grow=1, padding=24, align=.Center, clip=true),
-		backdrop_color=scratchpad_modal_overlay_color(app, rt))
+		backdrop_color=scratchpad_modal_overlay_color(app, ui))
 	if !modal_ok { return }
 	defer gui.modal_end(ui, modal)
 	app.quick_open.overlay_node = gui.current_container(ui)
 
-	panel, panel_ok := scratchpad_modal_surface_begin(ui, app, rt,
-		gui.key_string("scratchpad-quick-open-panel"), "scratchpad-quick-open-panel",
+	panel, panel_ok := scratchpad_modal_surface_begin(ui, app, gui.key_string("scratchpad-quick-open-panel"), "scratchpad-quick-open-panel",
 		gui.layout_style(.Column, width=-1, max_width=760, height=quick_open_panel_height(rt), padding=12, gap=8, clip=true),
 		radius=7)
 	if !panel_ok { return }
 	defer gui.surface_end(ui, panel)
 	app.quick_open.panel_node = gui.current_container(ui)
 
-	quick_open_panel_input(app, ui, rt)
+	quick_open_panel_input(app, ui)
 	if !app.quick_open.open { return }
 
 	// Read after input: a key above may have moved the selection.
 	results, _ := quick_open_results_get(app)
 
-	if gui.layout(ui, gui.layout_style(.Row, height=scaled(rt, 28), justify=.Space_Between, align=.Center), label="quick-open-heading") {
+	if gui.layout(ui, gui.layout_style(.Row, height=scaled(ui, 28), justify=.Space_Between, align=.Center), label="quick-open-heading") {
 		gui.text(ui, "Quick Open", style=gui.layout_style(.Row, grow=1))
 	}
-	app.quick_open.query_node = scratchpad_text_field(ui, rt, "Find a file", &app.quick_open.query,
-		gui.key_string("scratchpad-quick-open-query"), gui.layout_style(.Row, height=scaled(rt, 40)),
+	app.quick_open.query_node = scratchpad_text_field(ui, "Find a file", &app.quick_open.query,
+		gui.key_string("scratchpad-quick-open-query"), gui.layout_style(.Row, height=scaled(ui, 40)),
 		SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 	_ = gui.initial_focus(ui, app.quick_open.query_node)
-	quick_open_results_view(app, ui, rt, results)
-	quick_open_footer(app, ui, rt, len(results))
+	quick_open_results_view(app, ui, results)
+	quick_open_footer(app, ui, len(results))
 }
 
 // The panel owns Escape, Return and the arrows while it is open, including when
 // the query field has focus.
-quick_open_panel_input :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+quick_open_panel_input :: proc(app: ^App, ui: ^gui.UI) {
+	rt := gui.runtime_of(ui)
 	_ = gui.interaction_scope(ui, app.quick_open.panel_node, rawptr(app), gui.Interaction_Scope_Options{
 		keys={.Escape, .Return, .Up, .Down},
 		modal=true,
@@ -74,8 +75,9 @@ quick_open_panel_input :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 
 // The slot keeps one height whatever it holds, so the panel does not jump as the
 // query narrows.
-quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, results: []Quick_Open_Result) {
-	slot, slot_ok := gui.layout_begin(ui, gui.layout_style(.Column, height=-1, grow=1, max_height=scaled(rt, QUICK_OPEN_RESULTS_HEIGHT), clip=true),
+quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, results: []Quick_Open_Result) {
+	rt := gui.runtime_of(ui)
+	slot, slot_ok := gui.layout_begin(ui, gui.layout_style(.Column, height=-1, grow=1, max_height=scaled(ui, QUICK_OPEN_RESULTS_HEIGHT), clip=true),
 		key=gui.key_string("quick-open-result-slot"), label="quick-open-result-slot")
 	if !slot_ok { return }
 	defer gui.layout_end(ui, slot)
@@ -96,9 +98,9 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, re
 	list, _ := gui.virtual_list_begin(
 		ui,
 		len(results),
-		scaled(rt, QUICK_OPEN_ROW_HEIGHT),
+		scaled(ui, QUICK_OPEN_ROW_HEIGHT),
 		key=gui.key_string("scratchpad-quick-open-results"),
-		style=gui.layout_style(height=-1, max_height=scaled(rt, QUICK_OPEN_RESULTS_HEIGHT), grow=1, clip=true),
+		style=gui.layout_style(height=-1, max_height=scaled(ui, QUICK_OPEN_RESULTS_HEIGHT), grow=1, clip=true),
 		label="scratchpad-quick-open-results",
 	)
 	defer gui.virtual_list_end(ui, list)
@@ -113,7 +115,7 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, re
 	for index := list.first; index < list.last; index += 1 {
 		result := results[index]
 		// Keyed by path, so a row keeps its identity as ranking moves it.
-		clicked := gui.button(ui, result.path, key=result.path, height=scaled(rt, QUICK_OPEN_ROW_HEIGHT),
+		clicked := gui.button(ui, result.path, key=result.path, height=scaled(ui, QUICK_OPEN_ROW_HEIGHT),
 			state=alicorn.Button_State{selected=index == state.selected}, variant=.Quiet,
 			text_style=alicorn.Text_Style{overflow=.Ellipsis},
 			content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4))
@@ -126,8 +128,8 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, re
 	}
 }
 
-quick_open_footer :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, count: int) {
+quick_open_footer :: proc(app: ^App, ui: ^gui.UI, count: int) {
 	footer := fmt.tprintf("%d files  ·  ↑/↓ navigate  ·  Enter open  ·  Esc close", count)
 	if app.quick_open.truncated { footer = fmt.tprintf("%s  ·  index capped at 5,000 files", footer) }
-	gui.text(ui, footer, style=gui.layout_style(.Row, height=scaled(rt, 20)))
+	gui.text(ui, footer, style=gui.layout_style(.Row, height=scaled(ui, 20)))
 }

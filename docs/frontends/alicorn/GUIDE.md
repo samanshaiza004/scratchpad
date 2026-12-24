@@ -52,16 +52,23 @@ procedures.
 
 - `on_initialize` runs once per runtime: fonts and images are loaded here
   (`scratchpad_application_initialize`).
-- `on_start` receives the waker. The backend and its workers start here, so each
-  can wake the interface when it has something.
+- `on_start` starts the backend and its workers. Each keeps the waker from
+  `ui.waker(window)`, so it can wake the interface when it has something.
 - `on_stop` shuts down in order: workers join, pending edits drain, the session
   is saved, then memory is released (`application_stop`, `stop_backend`).
 
-They are passed to `webgpu.run`, the only renderer Scratchpad has (see
-[WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)).
+`scratchpad_program` gathers them into one `ui.Program`. `webgpu.run`, the only
+renderer Scratchpad has (see [WEBGPU-RENDERER.md](WEBGPU-RENDERER.md)), opens it
+in the native window and the tests open the same value, so register a callback
+there and nowhere else. The floating window has its own program.
 
-Both windows set `interaction_update_policy=.Correct_After_Interaction` and
-`wake_update_policy=.Invalidate_Root`. Alicorn describes it again after every
+Callbacks take a `ui.Application_Context`: the window they belong to. Ask it for
+host work (`ui.quit`, `ui.open_file_dialog`, `ui.clipboard_get`,
+`ui.schedule_after`) rather than storing a service. A view takes `app` and `ui`;
+it reaches the runtime with `ui.runtime_of(ui)` only for the calls listed in
+[RUNTIME-API.md](RUNTIME-API.md). Do not add a runtime parameter beside a `ui`.
+
+Alicorn describes a window again after every
 interaction it consumed and after every wake, timer, dialog result and deferred
 close request. A description that changes nothing draws no frame.
 
@@ -267,8 +274,8 @@ The step to copy is "still wanted?". `quick_open_take_completion` drops a result
 whose generation or workspace is no longer current. The image preview, visible
 window, accessibility source and directory browser lanes check in the same way.
 
-`wake_update_policy=.Invalidate_Root` puts an adopted result on screen without a
-call to `alicorn.invalidate_root`. Wake only for a result: each wake costs a
+A wake describes the window again, so an adopted result reaches the screen without
+a call to `alicorn.invalidate_root`. Wake only for a result: each wake costs a
 description. `application_wake` in
 [`app_lifecycle.odin`](../../../frontends/alicorn/app_lifecycle.odin) is the one
 place results are collected.
@@ -329,6 +336,11 @@ input, step a frame, find by label or text, inspect semantics and paint
 commands. [`access_test.odin`](../../../frontends/alicorn/access_test.odin) is a
 short example. [VALIDATION.md](VALIDATION.md) describes the layers above that,
 up to screenshots read back from the GPU.
+
+`app_harness_open` opens `scratchpad_program` with the real backend. Every turn
+fails if describing once more would change the screen. That check describes an
+extra time, so a test that counts descriptions passes `check_stale=false` and
+says why; nothing else should.
 
 To investigate a running application:
 

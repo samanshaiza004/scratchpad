@@ -108,13 +108,13 @@ git_workbench_select :: proc(app: ^App, rt: ^alicorn.Runtime, view: Workbench_Co
 	if app.workspace_search_mode && !workspace_search_deactivate(app, rt) { return false }
 	kind := Workbench_View_Kind.History if view == .Git_History else Workbench_View_Kind.Diff
 	view_id, ok := app_workbench_view_ensure_kind(app, kind)
-	if !ok || !app_workbench_activate_view(app, rt, view_id) {
+	if !ok || !app_workbench_activate_view(app, view_id) {
 		set_error(app, "Could not activate this workbench view.")
 		return false
 	}
 	if view == .Git_History {
 		if !app.backend.state.git.available && !app.backend.state.git.loading {
-			git_defer_refresh(app, rt)
+			git_defer_refresh(app)
 		}
 	}
 	return true
@@ -124,13 +124,13 @@ git_workbench_open_beside :: proc(app: ^App, rt: ^alicorn.Runtime, view: Workben
 	if app == nil || rt == nil || view == .Document { return false }
 	if app.workspace_search_mode && !workspace_search_deactivate(app, rt) { return false }
 	kind := Workbench_View_Kind.History if view == .Git_History else Workbench_View_Kind.Diff
-	if !app_workbench_open_kind_beside(app, rt, kind) {
+	if !app_workbench_open_kind_beside(app, kind) {
 		set_error(app, "Could not open this workbench view beside the current pane.")
 		return false
 	}
 	if view == .Git_History {
 		if !app.backend.state.git.available && !app.backend.state.git.loading {
-			git_defer_refresh(app, rt)
+			git_defer_refresh(app)
 		}
 	}
 	return true
@@ -156,20 +156,20 @@ git_open_diff :: proc(app: ^App, rt: ^alicorn.Runtime, kind, path, revision: str
 	bridge.backend_command_result_destroy(&response, context.allocator)
 }
 
-git_defer_refresh :: proc(app: ^App, rt: ^alicorn.Runtime) {
+git_defer_refresh :: proc(app: ^App) {
 	if !frame_deferred_action_schedule(app, .Git_Refresh) {
 		set_error(app, "Could not queue the Git refresh until the current view finishes rendering.")
 	}
 }
 
-git_refresh :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil { return }
+git_refresh :: proc(app: ^App) {
+	if app == nil { return }
 	response := bridge.backend_command(&app.backend, "git_refresh")
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
 }
 
-git_defer_select_commit :: proc(app: ^App, rt: ^alicorn.Runtime, hash: string) {
+git_defer_select_commit :: proc(app: ^App, hash: string) {
 	if !frame_deferred_action_schedule(app, .Git_Select_Commit, value=hash) {
 		set_error(app, "Could not queue the selected Git commit.")
 	}
@@ -177,7 +177,6 @@ git_defer_select_commit :: proc(app: ^App, rt: ^alicorn.Runtime, hash: string) {
 
 git_defer_workbench_open_beside :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	view: Workbench_Content_Kind,
 ) {
 	if !frame_deferred_action_schedule(app, .Workbench_Open_Beside,
@@ -188,7 +187,6 @@ git_defer_workbench_open_beside :: proc(
 
 git_defer_open_diff :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	kind, path, revision: string,
 	untracked := false,
 	beside := false,

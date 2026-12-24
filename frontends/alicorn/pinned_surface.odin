@@ -705,7 +705,8 @@ pinned_context_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.P
 	return true
 }
 
-pinned_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+pinned_context_menu_build :: proc(app: ^App, ui: ^gui.UI) {
+	rt := gui.runtime_of(ui)
 	if app==nil || ui==nil || rt==nil || !app.pinned.context_menu_open { return }
 	if !alicorn.context_menu_is_open(rt) { app.pinned.context_menu_open=false;app.pinned.action_menu_pin=0;return }
 	menu, menu_open := gui.context_menu_begin(ui,gui.key_string("scratchpad-pinned-source-context-menu"))
@@ -852,7 +853,7 @@ pinned_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: string, pin: br
 						view:=&app.editor_views[index];view.selection_anchor=selection.anchor_byte;view.caret_byte=selection.cursor_byte
 						semantic_zoom_destroy(&view.zoom)
 						_ = editor_reveal_request_set(view,selection.document_id,selection.editor_revision,selection.anchor_byte,selection.cursor_byte,selection.cursor_line,.Center_When_Needed)
-						pinned_source_focus_request(app,rt,selection.document_id)
+						pinned_source_focus_request(app,selection.document_id)
 					}
 				}
 			case "move": app.pinned.force_refresh=true;app.pinned.focus_pending=true
@@ -896,7 +897,7 @@ pinned_appearance_fixture_prepare :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.appearance_fixture_pinned_ready=true
 }
 
-pinned_source_focus_request :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: string) {
+pinned_source_focus_request :: proc(app: ^App, document_id: string) {
 	if app==nil {return}
 	if floating_window_contains(app,document_id) {
 		app.pinned.narrow_source=false
@@ -915,7 +916,7 @@ pinned_apply_deferred :: proc(app: ^App, rt: ^alicorn.Runtime, action: Deferred_
 	pinned_command(app,rt,action.value,bridge.Pin_ID(action.source_start),int(action.source_end)-1)
 }
 
-pinned_focus_request :: proc(app: ^App, rt: ^alicorn.Runtime) {
+pinned_focus_request :: proc(app: ^App) {
 	app.pinned.visible=true;app.pinned.narrow_source=false;app.pinned.focus_pending=true;app.pinned.force_refresh=true
 }
 
@@ -988,7 +989,8 @@ pinned_more_button :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pin_ID) -> bool {
 	return clicked
 }
 
-pinned_hide_button :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+pinned_hide_button :: proc(app: ^App, ui: ^gui.UI) {
+	rt := gui.runtime_of(ui)
 	clicked:=gui.icon_button(ui,"Hide Pinned",.Close,key=gui.key_string("pinned-hide"),style=gui.layout_style(.Row,width=28,height=28),variant=.Quiet)
 	id:=gui.last_node(ui)
 	append(&app.pinned.controls,Pinned_Control{id,0,"hide"})
@@ -1080,7 +1082,8 @@ pinned_card_actions :: proc(app: ^App, ui: ^gui.UI, pin: bridge.Pinned_Range) {
 	}
 }
 
-pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_scale: f32) {
+pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale: f32) {
+	rt := gui.runtime_of(ui)
 	s := &app.pinned
 	clear(&s.controls)
 	clear(&s.read_row_targets)
@@ -1100,7 +1103,7 @@ pinned_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, dpi_s
 					app.editor_focus_pending=true;s.narrow_source=true
 				}
 			}
-			pinned_hide_button(app,ui,rt)
+			pinned_hide_button(app,ui)
 		}
 		if len(s.snapshot.ranges)==0 {
 			gui.text(ui,"Select a passage in source, then choose Document → Pin Selection.",style=gui.layout_style(padding=8),text_style=alicorn.Text_Style{overflow=.Wrap},color=gui.style_color(ui,.Muted_Text))

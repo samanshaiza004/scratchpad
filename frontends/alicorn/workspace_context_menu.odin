@@ -89,8 +89,9 @@ workspace_context_menu_item_is_current :: proc(app: ^App) -> bool {
 	return false
 }
 
-workspace_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+workspace_context_menu_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	if app.pinned.context_menu_open { return }
 	if app.workspace_search_context_menu_open {
 		if !alicorn.context_menu_is_open(rt) {

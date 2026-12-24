@@ -55,7 +55,8 @@ readable_fill :: proc(fill, ink, under, away: alicorn.Color, minimum: f32) -> al
 	return readable_ink(shown, away, ink, minimum)
 }
 
-diff_colors :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, change: Diff_Change) -> Diff_Colors {
+diff_colors :: proc(app: ^App, ui: ^gui.UI, change: Diff_Change) -> Diff_Colors {
+	rt := gui.runtime_of(ui)
 	hue := gui.style_color(ui, .Success if change == .Added else .Danger)
 	fill := hue
 	fill.a = DIFF_FILL_ALPHA

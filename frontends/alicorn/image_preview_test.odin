@@ -18,7 +18,7 @@ image_preview_test_build :: proc(app: ^App, rt: ^alicorn.Runtime, document: brid
 		if !build { return }
 		alicorn.container_begin(&ui, .Root, key=alicorn.key_string("image-viewer-test-root"), style=alicorn.layout_style(.Column, padding=12, gap=6, clip=true))
 		if alicorn.component_begin(&ui, alicorn.key_string(document.id)) {
-			build_image_preview(app, &ui, rt, document, dpi)
+			build_image_preview(app, &ui, document, dpi)
 			alicorn.component_end(&ui)
 		}
 		alicorn.container_end(&ui)

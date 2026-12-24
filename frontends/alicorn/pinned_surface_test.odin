@@ -27,12 +27,12 @@ test_pinned_source_focus_respects_detached_owner :: proc(t: ^testing.T) {
 	app.pinned.visible=true
 	window:=Floating_Window_State{owner=&app,document_id="detached-document"}
 	app.floating_window=&window
-	pinned_source_focus_request(&app,nil,"detached-document")
+	pinned_source_focus_request(&app,"detached-document")
 	testing.expect(t,window.editor_focus_pending && !app.editor_focus_pending && !app.pinned.narrow_source,
 		"navigating to a pinned detached source should request focus in its existing window")
 	app.floating_window=nil
 	app.editor_focus_pending=false
-	pinned_source_focus_request(&app,nil,"ordinary-document")
+	pinned_source_focus_request(&app,"ordinary-document")
 	testing.expect(t,app.editor_focus_pending && app.pinned.narrow_source,
 		"ordinary pinned source navigation should return to the main editor")
 }
@@ -43,10 +43,10 @@ pinned_surface_test_frame :: proc(f: ^Semantic_Zoom_Test_Editor, dpi_scale: f32 
 	if !build { return }
 	_ = alicorn.container_begin(&ui,.Root,label="pinned-surface-test-root",style=alicorn.layout_style(.Column,grow=1,clip=true))
 	workbench_scope:=alicorn.style_environment_push(&ui,scratchpad_workbench_style_environment(&f.app))
-	pinned_surface_build(&f.app,&ui,&f.rt,dpi_scale)
+	pinned_surface_build(&f.app,&ui,dpi_scale)
 	alicorn.style_environment_pop(&ui,workbench_scope)
 	alicorn.container_end(&ui)
-	pinned_context_menu_build(&f.app,&ui,&f.rt)
+	pinned_context_menu_build(&f.app,&ui)
 	alicorn.end_frame(&ui)
 	pinned_after_frame(&f.app,&f.rt)
 }

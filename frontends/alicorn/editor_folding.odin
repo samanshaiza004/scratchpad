@@ -226,8 +226,8 @@ manual_folding_has_candidates :: proc(view: ^Editor_View_State) -> bool {
 	       len(view.manual_folding.plan.folds) > 0 && view.optimistic_pending_edits == 0
 }
 
-manual_folding_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.State_Document, view: ^Editor_View_State) {
-	if app == nil || rt == nil || view == nil || view.zoom.depth != 0 || document.view_kind == "image" || document.view_kind == "unsupported" {
+manual_folding_prepare :: proc(app: ^App, document: bridge.State_Document, view: ^Editor_View_State) {
+	if app == nil || view == nil || view.zoom.depth != 0 || document.view_kind == "image" || document.view_kind == "unsupported" {
 		return
 	}
 	if view.document_instance_id != document.instance_id {
@@ -524,20 +524,20 @@ manual_folding_toggle_at_caret :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 }
 
-manual_folding_reveal_pending :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.State_Document, view: ^Editor_View_State) {
+manual_folding_reveal_pending :: proc(app: ^App, document: bridge.State_Document, view: ^Editor_View_State) {
 	if !manual_folding_plan_matches(&view.manual_folding, document) || view.zoom.depth != 0 || view.optimistic_pending_edits != 0 { return }
 	if view.reveal_request.pending && view.reveal_request.document_id == document.id &&
 	   view.reveal_request.editor_revision == document.editor_revision {
-		manual_folding_reveal_range(app, rt, view, view.reveal_request.source_start, view.reveal_request.source_end)
+		manual_folding_reveal_range(app, view, view.reveal_request.source_start, view.reveal_request.source_end)
 		return
 	}
 	if view.pending_goto_line && view.pending_goto_target_line > 0 {
 		line := view.pending_goto_target_line-1
-		manual_folding_reveal_lines(app, rt, view, line, line+1)
+		manual_folding_reveal_lines(app, view, line, line+1)
 	}
 }
 
-manual_folding_reveal_range :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Editor_View_State, start_byte, end_byte: u64) {
+manual_folding_reveal_range :: proc(app: ^App, view: ^Editor_View_State, start_byte, end_byte: u64) {
 	if view == nil { return }
 	folding := &view.manual_folding
 	changed := false
@@ -559,7 +559,7 @@ manual_folding_reveal_range :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Edit
 	view.restore_y_pending = true
 }
 
-manual_folding_reveal_lines :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Editor_View_State, start_line, end_line: u64) {
+manual_folding_reveal_lines :: proc(app: ^App, view: ^Editor_View_State, start_line, end_line: u64) {
 	folding := &view.manual_folding
 	changed := false
 	previous: [4096]bool
@@ -588,9 +588,10 @@ Manual_Folding_Ellipsis :: struct {
 // Overlay the marker at the end of the last visual line. Keep the source in
 // its own Row so the marker grid cannot change the text's layout constraints.
 manual_folding_ellipsis_begin :: proc(
-	ui: ^gui.UI, rt: ^alicorn.Runtime, line: ^Editor_Display_Line,
+	ui: ^gui.UI, line: ^Editor_Display_Line,
 	width, row_height, scale: f32, wraps: bool, spans: []alicorn.Text_Style_Span,
 ) -> (ellipsis: Manual_Folding_Ellipsis, ok: bool) {
+	rt := gui.runtime_of(ui)
 	overflow := alicorn.Text_Overflow.Wrap if wraps else .Clip
 	run, run_ok := editor_temporary_text_run(rt, line, width if wraps else 0, overflow, spans, scale)
 	if !run_ok { return }

@@ -15,7 +15,7 @@ import "alicorn:testui"
 @(private="file")
 deferred_commands_open :: proc(h: ^App_Harness, t: ^testing.T) -> bool {
 	files := [?]App_Harness_File{{"a.md", "# Alpha\n"}, {"b.md", "# Beta\n"}, {"c.md", "# Gamma\n"}}
-	return app_harness_open(h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, .Invalidate_Root, check_stale=true)
+	return app_harness_open(h, t, files[:])
 }
 
 @(private="file")

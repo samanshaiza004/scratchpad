@@ -13,7 +13,7 @@ session_ui_test_build :: proc(app: ^App, rt: ^alicorn.Runtime, show_tree: bool) 
 	ui, build := alicorn.begin_frame(rt)
 	if !build { return }
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("session-test-root"), style=alicorn.layout_style(.Column, grow=1, clip=true))
-	if show_tree { build_workspace_tree(app, &ui, rt) }
+	if show_tree { build_workspace_tree(app, &ui) }
 	alicorn.container_end(&ui)
 	alicorn.end_frame(&ui)
 	session_ui_after_frame(app, rt)

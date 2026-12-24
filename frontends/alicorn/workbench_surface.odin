@@ -8,8 +8,9 @@ RECENT_WORKSPACE_ROW_HEIGHT :: f32(36)
 RECENT_WORKSPACE_MODAL_LIST_HEIGHT :: f32(324)
 RECENT_WORKSPACE_START_LIST_HEIGHT :: f32(238)
 
-build_start_screen :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+build_start_screen :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	viewport := alicorn.viewport_bounds(rt)
 	card_width := min(520, max(viewport.w-48, 200))
 	card_max_height := min(640, max(viewport.h-40, 180))
@@ -65,11 +66,12 @@ recent_workspace_clear :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	bridge.backend_command_result_destroy(&response, context.allocator)
 }
 
-recent_workspaces_surface_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil || !app.recent_workspaces_open { return }
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("recent-workspaces-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+recent_workspaces_surface_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil || !app.recent_workspaces_open { return }
+	rt := gui.runtime_of(ui)
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("recent-workspaces-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		if gui.surface(ui, gui.layout_style(.Column, max_width=680, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=560, padding=18, gap=8, clip=true), role=.Surface, key=gui.key_string("recent-workspaces-panel"), label="recent-workspaces-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, rt), backdrop_effect=scratchpad_modal_backdrop_effect(app, rt)) {
+		if gui.surface(ui, gui.layout_style(.Column, max_width=680, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=560, padding=18, gap=8, clip=true), role=.Surface, key=gui.key_string("recent-workspaces-panel"), label="recent-workspaces-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, ui), backdrop_effect=scratchpad_modal_backdrop_effect(app, ui)) {
 			gui.text(ui, "Recent Workspaces")
 			if len(app.backend.state.recent_workspaces) == 0 {
 				gui.text(ui, "No workspaces have been opened yet.")

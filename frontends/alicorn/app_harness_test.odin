@@ -22,6 +22,7 @@ App_Harness :: struct {
 	binding_keys: [3][1]alicorn.Binding_Key,
 	binding_strokes: [3][1][]alicorn.Binding_Key,
 	bindings: [3]alicorn.Command_Binding,
+	services: alicorn.Application_Host_Services,
 	pending_wakes: int,
 	wakes: int,
 	descriptions: int,
@@ -42,10 +43,9 @@ app_harness_open :: proc(
 	h: ^App_Harness,
 	t: ^testing.T,
 	files: []App_Harness_File,
-	interaction_update_policy: alicorn.Interaction_Update_Policy,
-	wake_update_policy: alicorn.Wake_Update_Policy,
 	// Fail any turn that leaves the screen different from a fresh description.
-	check_stale := false,
+	// It describes twice, so only a test that counts work turns it off.
+	check_stale := true,
 ) -> bool {
 	h.t = t
 	current_harness = h
@@ -63,27 +63,9 @@ app_harness_open :: proc(
 
 	app := new(App)
 	h.app = app
-	app.tree_directories = make([dynamic]Tree_Directory)
-	app.retired_brand_marks = make([dynamic]Scratchpad_Image_Retirement)
-	app.workspace_search_selected = -1
-	app.workspace_search_pointer_targets = make([dynamic]Workspace_Search_Pointer_Target)
-	app.editor_views = make([dynamic]Editor_View_State)
-	app.editor_row_targets = make([dynamic]Editor_Row_Target)
-	app.editor_edits = make([dynamic]Editor_Edit_Intent)
-	app.deferred_actions = make([dynamic]Deferred_Action)
-	app.editor_text_scale = 1
-	app.theme_choice = .Warm
-	app.surface_treatment = .Standard
-	app.selected_theme_id = strings.clone(SCRATCHPAD_THEME_BUILTIN_WARM)
-	app.selected_theme_name = strings.clone("Warm")
-	if !testing.expect(t, app_workbench_initialize(app), "the workbench should be created") { return false }
-	init_menus(app)
+	if !testing.expect(t, application_create(app), "the workbench should be created") { return false }
 	app.backend_library = strings.clone(library)
 	app.workspace_path = strings.clone(workspace)
-	application_begin(app, gui.Application_Waker{data=h, wake=proc(data: rawptr) {
-		sync.atomic_add(&(cast(^App_Harness)data).pending_wakes, 1)
-	}})
-	if !testing.expect(t, app.backend.started, app.error_message) { return false }
 
 	keys := [?]alicorn.Key_Spec{.F1, .F2, .F3}
 	actions := [?]string{ACTION_WORKSPACE_GO_TO_SYMBOL, ACTION_DOCUMENT_SHOW_TASKS, ACTION_DOCUMENT_SHOW_LINKS}
@@ -92,40 +74,14 @@ app_harness_open :: proc(
 		h.binding_strokes[index] = {h.binding_keys[index][:]}
 		binding = {command=action_id_for(actions[index]), strokes=h.binding_strokes[index][:], scope="Global", preempt_text=true}
 	}
+	program := scratchpad_program(app)
+	program.render = app_harness_render
+	program.on_start = app_harness_start
+	program.bindings = {bindings=h.bindings[:]}
+	program.on_command = application_menu_command
 	status: testui.Status
-	h.ui, status = testui.open_host(app, app_harness_render, width=1200, height=760,
-		render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
-		on_key=proc(state: rawptr, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-			return application_key(cast(^App)state, gui.Application_Context(rt), key)
-		},
-		on_text_key=proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
-			return editor_text_key(cast(^App)state, gui.Application_Context(rt), owner, event)
-		},
-		on_text_input=proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Input_Event) {
-			editor_text_input(cast(^App)state, gui.Application_Context(rt), owner, {
-				kind=alicorn.Hosted_Text_Input_Kind(int(event.kind)), text=event.text,
-				selection_start_byte=event.selection_start_byte, selection_end_byte=event.selection_end_byte,
-			})
-		},
-		on_scroll_capture=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
-			return semantic_zoom_scroll_capture(cast(^App)state, gui.Application_Context(rt), event, target)
-		},
-		on_drag=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Drag_Event) {
-			application_drag(cast(^App)state, gui.Application_Context(rt), event)
-		},
-		on_pointer=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
-			application_pointer(cast(^App)state, gui.Application_Context(rt), event, target)
-		},
-		on_wake=proc(state: rawptr, rt: ^alicorn.Runtime) {
-			application_wake(cast(^App)state, gui.Application_Context(rt))
-		},
-		on_command=proc(app: ^App, rt: ^alicorn.Runtime, action: alicorn.Action_ID) {
-			application_menu_command(app, gui.Application_Context(rt), action)
-		},
-		bindings=alicorn.Binding_Table{bindings=h.bindings[:]},
-		interaction_update_policy=interaction_update_policy,
-		wake_update_policy=wake_update_policy,
-		check_stale=check_stale)
+	h.ui, status = testui.open(app, program, width=1200, height=760, check_stale=check_stale)
+	if !testing.expect(t, app.backend.started, app.error_message) { return false }
 	return app_harness_expect_ok(h, "open Scratchpad", status) && app_harness_settle(h, "startup")
 }
 
@@ -134,8 +90,8 @@ app_harness_close :: proc(h: ^App_Harness) {
 		// No test may leave a description reading state a command has freed.
 		testing.expectf(h.t, h.app.state_replaced_during_description == 0,
 			"%d descriptions had backend state replaced underneath them", h.app.state_replaced_during_description)
-		application_stop(h.app)
-		if h.ui.runtime != nil { testui.close(&h.ui) }
+		// Closing stops the application, as its host does.
+		if h.ui.runtime != nil { testui.close(&h.ui) } else { application_stop(h.app) }
 		delete(h.app.backend_library)
 		delete(h.app.workspace_path)
 		free(h.app)
@@ -145,6 +101,17 @@ app_harness_close :: proc(h: ^App_Harness) {
 		delete(h.workspace)
 	}
 	current_harness = nil
+}
+
+// testui has no thread to wake, so the harness counts the workers' wakes and
+// delivers them itself. The application asks its window for the waker as usual.
+app_harness_start :: proc(app: ^App, host: gui.Application_Context) {
+	h := current_harness
+	h.services.waker = {data=h, wake=proc(data: rawptr) {
+		sync.atomic_add(&(cast(^App_Harness)data).pending_wakes, 1)
+	}}
+	alicorn.application_services_bind(gui.runtime_of(host), &h.services)
+	application_start(app, host)
 }
 
 app_harness_render :: proc(app: ^App, ui: ^gui.UI) {

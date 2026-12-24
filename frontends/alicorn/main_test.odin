@@ -381,7 +381,7 @@ test_macos_content_titlebar_uses_retained_tab_and_drag_regions :: proc(t: ^testi
 	testing.expect(t, ready, "titlebar fixture should begin a normal application description")
 	if !ready { return }
 	alicorn.container_begin(&ui, .Root, style=alicorn.layout_style(.Column, grow=1))
-	scratchpad_content_titlebar_build(&app, &ui, &rt, 900)
+	scratchpad_content_titlebar_build(&app, &ui, 900)
 	alicorn.container_end(&ui)
 	alicorn.end_frame(&ui)
 
@@ -1233,7 +1233,7 @@ scratchpad_test_sidebar_titlebar_frame :: proc(app: ^App, rt: ^alicorn.Runtime) 
 	pane := alicorn.container_begin(&ui, .Container, label="sidebar-titlebar-focus-fixture-pane",
 		key=alicorn.key_string("sidebar-titlebar-focus-fixture-pane"),
 		style=alicorn.layout_style(.Column, width=app.workspace_sidebar_width, grow=1))
-	scratchpad_sidebar_titlebar_build(app, &ui, rt)
+	scratchpad_sidebar_titlebar_build(app, &ui)
 	alicorn.container_end(&ui)
 	alicorn.container_end(&ui)
 	_ = root

@@ -123,7 +123,7 @@ scene_fixture_apply :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		app.git.sidebar_open = true
 		if !app.backend.state.git.available { return false }
 		if fixture.name == "git-diff" {
-			git_defer_open_diff(app, rt, "working", SCENE_FIXTURE_DOCUMENT, "", untracked=false)
+			git_defer_open_diff(app, "working", SCENE_FIXTURE_DOCUMENT, "", untracked=false)
 		} else {
 			return git_workbench_select(app, rt, .Git_History)
 		}

@@ -29,7 +29,7 @@ test_search_is_the_only_selected_tab_in_its_pane :: proc(t: ^testing.T) {
 	h: App_Harness
 	defer app_harness_close(&h)
 	files := [?]App_Harness_File{{"notes.md", "# Notes\n"}, {"other.md", "# Other\n"}}
-	if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) ||
+	if !app_harness_open(&h, t, files[:]) ||
 	   !app_harness_open_file(&h, "other.md") || !app_harness_open_file(&h, "notes.md") { return }
 	app, rt := h.app, h.ui.runtime
 	// A title bar puts one pane's tabs in it, as the Windows and macOS hosts do.
@@ -42,7 +42,7 @@ test_search_is_the_only_selected_tab_in_its_pane :: proc(t: ^testing.T) {
 	search_tab_expect_selected(&h, "search in one pane", "notes.md", "Search")
 	_ = workspace_search_close_tab(app, rt)
 
-	if !testing.expect(t, app_workbench_open_kind_beside(app, rt, .History), "History should open beside the documents") { return }
+	if !testing.expect(t, app_workbench_open_kind_beside(app, .History), "History should open beside the documents") { return }
 	history := window.focused_group_id
 	history_view := window.groups[workbench_group_find(window, history)].active_view_id
 	testing.expect(t, history != documents && app_workbench_group_count(app) == 2)
@@ -51,7 +51,7 @@ test_search_is_the_only_selected_tab_in_its_pane :: proc(t: ^testing.T) {
 	search_tab_expect_selected(&h, "before search", "History", "History")
 
 	// Search belongs to whichever pane has focus.
-	if !app_workbench_activate_view(app, rt, document_view) { testing.expect(t, false, "the document pane should take focus"); return }
+	if !app_workbench_activate_view(app, document_view) { testing.expect(t, false, "the document pane should take focus"); return }
 	if !app_harness_describe(&h) || !app_harness_settle(&h, "focus the documents") { return }
 	testing.expect_value(t, window.focused_group_id, documents)
 	if !app_harness_key(&h, .Workspace_Search) || !app_harness_settle(&h, "search over documents") { return }

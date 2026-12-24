@@ -23,7 +23,7 @@ test_git_diff_deferred_action_owns_snapshot_and_rejects_repository_switch :: pro
 	defer delete(path, context.allocator)
 	defer delete(revision, context.allocator)
 
-	queued := git_defer_open_diff(&app, nil, "commit", path, revision, beside=true)
+	queued := git_defer_open_diff(&app, "commit", path, revision, beside=true)
 	defer frame_deferred_actions_clear(&app)
 	testing.expect(t, queued && len(app.frame_deferred) == 1,
 		"opening a History diff should queue an owned post-frame request")
@@ -66,7 +66,7 @@ test_workbench_open_beside_is_deferred_until_after_description :: proc(t: ^testi
 	window := app_workbench_window(&app)
 	if window == nil { testing.expect(t, false, "the initialized pane model should have a window"); return }
 	initial_nodes, initial_groups, initial_views := len(window.nodes), len(window.groups), len(window.views)
-	git_defer_workbench_open_beside(&app, nil, .Git_History)
+	git_defer_workbench_open_beside(&app, .Git_History)
 
 	window = app_workbench_window(&app)
 	testing.expect(t, len(app.frame_deferred) == 1 &&
@@ -221,9 +221,7 @@ test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
 		defer scratchpad_workbench_test_destroy(&app)
 		defer delete(app.git.repository_root, context.allocator)
 
-		handle, status := testui.open_host(&app, scratchpad_render, width=window_width, height=760,
-			render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
-			interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY)
+		handle, status := testui.open(&app, screens_test_program(&app), width=window_width, height=760)
 		if !testing.expect_value(t, status, testui.Status.Ok) { return }
 		defer testui.close(&handle)
 		if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }

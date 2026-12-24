@@ -10,10 +10,10 @@ import bridge "./bridge"
 // top down like the screen. Go runs Git; this side shows what it reported and
 // sends commands back.
 
-git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+git_sidebar_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
 	state := &app.backend.state.git
-	git_sidebar_header(app, ui, rt)
+	git_sidebar_header(app, ui)
 	if !app.backend.state.has_workspace {
 		gui.text(ui, "Open a workspace to use Git.")
 		return
@@ -25,7 +25,7 @@ git_sidebar_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		return
 	}
 	git_sidebar_branch(ui, state)
-	git_sidebar_changes(app, ui, rt)
+	git_sidebar_changes(app, ui)
 }
 
 // The title and the actions sit on separate rows, so the title never competes
@@ -38,25 +38,26 @@ GIT_SIDEBAR_INLINE_WIDTH :: f32(176)
 
 // git_sidebar_is_compact reports whether controls that normally share a row need
 // their own.
-git_sidebar_is_compact :: proc(app: ^App, rt: ^alicorn.Runtime, needed: f32) -> bool {
+git_sidebar_is_compact :: proc(app: ^App, ui: ^gui.UI, needed: f32) -> bool {
 	width := app.workspace_sidebar_width
 	if width <= 0 { width = 250 }
-	return width/text_scale(rt) < needed
+	return width/text_scale(ui) < needed
 }
 
-git_sidebar_header :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+git_sidebar_header :: proc(app: ^App, ui: ^gui.UI) {
+	rt := gui.runtime_of(ui)
 	gui.text(ui, "Source Control", text_style=TEXT_TITLE)
-	stacked := git_sidebar_is_compact(app, rt, GIT_SIDEBAR_INLINE_WIDTH)
+	stacked := git_sidebar_is_compact(app, ui, GIT_SIDEBAR_INLINE_WIDTH)
 	direction := alicorn.Layout_Direction.Column if stacked else .Row
 	if gui.layout(ui, gui.layout_style(direction, height=FIT, gap=6), label="git-sidebar-actions") {
 		if git_sidebar_action(ui, "Refresh", "Refresh Git status", key="git-refresh", stacked=stacked) {
-			git_defer_refresh(app, rt)
+			git_defer_refresh(app)
 		}
 		if git_sidebar_action(ui, "History", "Show repository history", key="git-open-history", stacked=stacked) {
 			git_workbench_select(app, rt, .Git_History)
 		}
 		if git_sidebar_action(ui, "Beside", "Open history beside this pane", key="git-open-history-beside", stacked=stacked) {
-			git_defer_workbench_open_beside(app, rt, .Git_History)
+			git_defer_workbench_open_beside(app, .Git_History)
 		}
 		_ = gui.tooltip(ui, "Open history beside the current pane")
 	}
@@ -79,7 +80,7 @@ git_sidebar_branch :: proc(ui: ^gui.UI, state: ^bridge.Git_State) {
 	if state.error != "" { gui.text(ui, state.error, text_style=alicorn.Text_Style{font_size=12, overflow=.Wrap}) }
 }
 
-git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI) {
 	state := &app.backend.state.git
 	staged_count, unstaged_count := 0, 0
 	for file in state.files {
@@ -88,24 +89,24 @@ git_sidebar_changes :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	}
 	scroll, _ := gui.scroll_region_begin(ui,
 		key=gui.key_string("scratchpad-git-sidebar-scroll"),
-		content_height_auto=true, line_height=scaled(rt, 42),
+		content_height_auto=true, line_height=scaled(ui, 42),
 		style=gui.layout_style(.Column, grow=1, clip=true),
 		label="git-sidebar-scroll", axes=.Vertical, scrollbars=.Auto, focusable=true)
 	defer gui.scroll_region_end(ui, scroll)
 	// A plain column, which the region scrolls. Alicorn cannot measure a
 	// scroll_content node, so an auto-height region would give it no height.
 	if gui.column(ui, key=gui.key_string("scratchpad-git-sidebar-content"), label="git-sidebar-content", padding=5, gap=4) {
-		git_change_group(app, ui, rt, fmt.tprintf("Staged · %d", staged_count), staged=true)
-		git_change_group(app, ui, rt, fmt.tprintf("Changes · %d", unstaged_count), staged=false)
+		git_change_group(app, ui, fmt.tprintf("Staged · %d", staged_count), staged=true)
+		git_change_group(app, ui, fmt.tprintf("Changes · %d", unstaged_count), staged=false)
 		if staged_count == 0 && unstaged_count == 0 { gui.text(ui, "Working tree clean.") }
-		git_commit_form(app, ui, rt, staged_count)
+		git_commit_form(app, ui, staged_count)
 	}
 }
 
-git_change_group :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, title: string, staged: bool) {
+git_change_group :: proc(app: ^App, ui: ^gui.UI, title: string, staged: bool) {
 	gui.text(ui, title, key=title, text_style=TEXT_GROUP)
 	for file in app.backend.state.git.files {
-		if (staged && file.staged) || (!staged && file.unstaged) { git_file_row_build(app, ui, rt, file, staged) }
+		if (staged && file.staged) || (!staged && file.unstaged) { git_file_row_build(app, ui, file, staged) }
 	}
 }
 
@@ -117,7 +118,7 @@ git_file_label :: proc(path: string) -> string {
 	return fmt.tprintf("%s  %s", path[slash+1:], path[:slash])
 }
 
-git_file_row_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: bridge.Git_File, staged: bool) {
+git_file_row_build :: proc(app: ^App, ui: ^gui.UI, file: bridge.Git_File, staged: bool) {
 	key := fmt.tprintf("git-file-%s-%s", "staged" if staged else "working", file.path)
 	display_path := git_file_label(file.path)
 	if file.original_path != "" { display_path = fmt.tprintf("%s ← %s", display_path, file.original_path) }
@@ -126,37 +127,37 @@ git_file_row_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: b
 	// sidebar would leave it a few characters.
 	if gui.column(ui, key=key, label=key, height=FIT, gap=2) {
 		gui.text(ui, display_path, key=fmt.tprintf("%s-path", key), text_style=TEXT_SMALL)
-		git_file_actions(app, ui, rt, file, staged, key, busy)
+		git_file_actions(app, ui, file, staged, key, busy)
 	}
 }
 
 // Buttons in a content-width row are as wide as their labels at any text size.
-git_file_actions :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, file: bridge.Git_File, staged: bool, key: string, busy: alicorn.Button_State) {
-	stacked := git_sidebar_is_compact(app, rt, 140)
+git_file_actions :: proc(app: ^App, ui: ^gui.UI, file: bridge.Git_File, staged: bool, key: string, busy: alicorn.Button_State) {
+	stacked := git_sidebar_is_compact(app, ui, 140)
 	direction := alicorn.Layout_Direction.Column if stacked else .Row
 	if gui.layout(ui, gui.layout_style(direction, width=FIT, height=FIT, gap=6), label="git-file-actions") {
 		if button_named(ui, gui.button(ui, "Diff", key=fmt.tprintf("%s-diff", key), variant=.Toolbar), fmt.tprintf("Show changes in %s", file.path)) {
 			kind := "staged" if staged else "working"
-			git_defer_open_diff(app, rt, kind, file.path, "", untracked=!staged && file.untracked)
+			git_defer_open_diff(app, kind, file.path, "", untracked=!staged && file.untracked)
 		}
 		// Words, not + and −: a button's label is also its accessible name.
 		if staged {
 			if button_named(ui, gui.button(ui, "Unstage", key=fmt.tprintf("%s-unstage", key), state=busy, variant=.Toolbar), fmt.tprintf("Unstage %s", file.path), busy) {
-				git_defer_path_mutation(app, rt, "git_unstage", file.path, file.original_path)
+				git_defer_path_mutation(app, "git_unstage", file.path, file.original_path)
 			}
 		} else if button_named(ui, gui.button(ui, "Stage", key=fmt.tprintf("%s-stage", key), state=busy, variant=.Toolbar), fmt.tprintf("Stage %s", file.path), busy) {
-			git_defer_path_mutation(app, rt, "git_stage", file.path, file.original_path)
+			git_defer_path_mutation(app, "git_stage", file.path, file.original_path)
 		}
 	}
 }
 
-git_commit_form :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, staged_count: int) {
+git_commit_form :: proc(app: ^App, ui: ^gui.UI, staged_count: int) {
 	gui.text(ui, "Commit message", text_style=TEXT_LABEL)
-	app.git.commit.message_node = scratchpad_text_field(ui, rt, "Commit message", &app.git.commit.message,
+	app.git.commit.message_node = scratchpad_text_field(ui, "Commit message", &app.git.commit.message,
 		gui.key_string("scratchpad-git-commit-message"),
-		gui.layout_style(.Row, height=scaled(rt, 34))).node
+		gui.layout_style(.Row, height=scaled(ui, 34))).node
 	if gui.button(ui, "Commit Staged", key="git-commit-staged",
-		style=gui.layout_style(.Row, height=FIT, min_height=scaled(rt, 34)),
+		style=gui.layout_style(.Row, height=FIT, min_height=scaled(ui, 34)),
 		state=alicorn.Button_State{disabled=staged_count == 0 || app.backend.state.git.loading}, variant=.Primary,
 		text_style=alicorn.Text_Style{overflow=.Wrap}, content_style=GIT_SIDEBAR_ACTION_CONTENT) {
 		if !frame_deferred_action_schedule(app, .Git_Commit, value=app.git.commit.message.text) {
@@ -179,22 +180,22 @@ git_commit_sync :: proc(app: ^App) {
 	commit.submitted = ""
 }
 
-git_defer_path_mutation :: proc(app: ^App, rt: ^alicorn.Runtime, command, path, original_path: string) {
+git_defer_path_mutation :: proc(app: ^App, command, path, original_path: string) {
 	if !frame_deferred_action_schedule(app, .Git_Path_Mutation, path=path,
 		git_command=command, git_original_path=original_path) {
 		set_error(app, "Could not queue the Git path update until the current view finishes rendering.")
 	}
 }
 
-git_path_mutation :: proc(app: ^App, rt: ^alicorn.Runtime, command, path, original_path: string) {
-	if app == nil || rt == nil { return }
+git_path_mutation :: proc(app: ^App, command, path, original_path: string) {
+	if app == nil { return }
 	response := bridge.backend_command(&app.backend, command, path=path, git_original_path=original_path)
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
 }
 
-git_commit :: proc(app: ^App, rt: ^alicorn.Runtime, message: string) {
-	if app == nil || rt == nil { return }
+git_commit :: proc(app: ^App, message: string) {
+	if app == nil { return }
 	response := bridge.backend_command(&app.backend, "git_commit", git_message=message)
 	if !response.ok { set_error(app, response.message) }
 	else {

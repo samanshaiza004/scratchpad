@@ -120,7 +120,7 @@ screen_open :: proc(t: ^testing.T, h: ^App_Harness) -> bool {
 		{"sample.go", strings.to_string(code)},
 		{"other.md", "# Other\n\nA result here too.\n"},
 	}
-	if !app_harness_open(h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY, check_stale=true) { return false }
+	if !app_harness_open(h, t, files[:]) { return false }
 	// The document tabs are part of the title bar.
 	h.app.window_chrome_metrics = {
 		header={0, 0, 1200, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT}, content_start_x=80, content_end_x=1056, display_scale=1,

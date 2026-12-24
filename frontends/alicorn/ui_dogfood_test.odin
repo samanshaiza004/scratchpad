@@ -39,7 +39,7 @@ ui_dogfood_build_document_status :: proc(app: ^App, rt: ^alicorn.Runtime) -> boo
 	alicorn.container_begin(&ui, .Root, key="ui-dogfood-document-root", style=alicorn.layout_style(.Column, grow=1))
 	scope := alicorn.style_environment_push(&ui, scratchpad_workbench_style_environment(app))
 	if len(app.backend.state.documents) > 0 {
-		build_document_status(app, &ui, rt, app.backend.state.documents[0])
+		build_document_status(app, &ui, app.backend.state.documents[0])
 	}
 	alicorn.style_environment_pop(&ui, scope)
 	alicorn.container_end(&ui)
@@ -54,9 +54,9 @@ ui_dogfood_build_startup_recent :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool
 	if !should_build { return false }
 	alicorn.container_begin(&ui, .Root, key="ui-dogfood-startup-root", style=alicorn.layout_style(.Column, grow=1, clip=true))
 	scope := alicorn.style_environment_push(&ui, scratchpad_workbench_style_environment(app))
-	build_start_screen(app, &ui, rt)
+	build_start_screen(app, &ui)
 	alicorn.container_end(&ui)
-	recent_workspaces_surface_build(app, &ui, rt)
+	recent_workspaces_surface_build(app, &ui)
 	alicorn.style_environment_pop(&ui, scope)
 	alicorn.end_frame(&ui)
 	return true

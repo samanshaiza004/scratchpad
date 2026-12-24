@@ -106,7 +106,7 @@ semantic_zoom_navigation_leave_fold :: proc(
 				affinity := alicorn.Text_Affinity.Leading if direction > 0 else .Trailing
 				if target_context, context_ok := semantic_zoom_navigation_context(app, rt, document, view, boundary); context_ok {
 					word_direction := -1 if direction < 0 else 1
-					next, next_affinity, moved := semantic_zoom_navigation_move_word(rt, &target_context.display,
+					next, next_affinity, moved := semantic_zoom_navigation_move_word(&target_context.display,
 						boundary, affinity, word_direction, event.control && event.alt)
 					if moved { return next, next_affinity }
 				}
@@ -120,7 +120,6 @@ semantic_zoom_navigation_leave_fold :: proc(
 }
 
 semantic_zoom_navigation_move_word :: proc(
-	rt: ^alicorn.Runtime,
 	line: ^Editor_Display_Line,
 	source: u64,
 	affinity: alicorn.Text_Affinity,
@@ -193,7 +192,7 @@ semantic_zoom_navigation_key :: proc(
 			word := event.key == .Word_Left || event.key == .Word_Right
 			subword := event.control && event.alt
 			if word {
-				next_caret, next_affinity, _ = semantic_zoom_navigation_move_word(rt, &current.display, old_caret, old_affinity, direction, subword)
+				next_caret, next_affinity, _ = semantic_zoom_navigation_move_word(&current.display, old_caret, old_affinity, direction, subword)
 			} else {
 				next_caret, next_affinity, _ = editor_move_horizontal(&current.display, old_caret, old_affinity, direction)
 			}
@@ -204,7 +203,7 @@ semantic_zoom_navigation_key :: proc(
 						if next_context, context_ok := semantic_zoom_navigation_context(app, rt, document, view, next_line.source_start if direction > 0 else next_line.source_end); context_ok {
 							boundary := next_line.source_start if direction > 0 else next_line.source_end
 							affinity := alicorn.Text_Affinity.Leading if direction > 0 else .Trailing
-							next_caret, next_affinity, _ = semantic_zoom_navigation_move_word(rt, &next_context.display, boundary, affinity, direction, subword)
+							next_caret, next_affinity, _ = semantic_zoom_navigation_move_word(&next_context.display, boundary, affinity, direction, subword)
 						}
 					} else if direction > 0 {
 						next_caret, next_affinity = next_line.source_start, .Leading

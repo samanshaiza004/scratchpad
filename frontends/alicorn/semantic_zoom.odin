@@ -206,7 +206,6 @@ semantic_zoom_anchor_capture :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Edi
 
 semantic_zoom_load :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	document: bridge.State_Document,
 	view: ^Editor_View_State,
 	request_generation: u64 = 0,
@@ -274,7 +273,7 @@ semantic_zoom_set_depth :: proc(app: ^App, rt: ^alicorn.Runtime, depth: int, sou
 	view.zoom.depth = next_depth
 	view.zoom.waiting = false
 	view.zoom.restart_after_input = false
-	if next_depth > 0 && !semantic_zoom_load(app, rt, document, view) {
+	if next_depth > 0 && !semantic_zoom_load(app, document, view) {
 		view.zoom.depth, view.zoom.waiting = 0, false
 		view.restore_y_pending = true
 		view.restore_token = alicorn.RESTORE_TOKEN_NONE
@@ -324,7 +323,7 @@ semantic_zoom_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.
 		}
 		semantic_zoom_anchor_capture(app, rt, view, view.caret_byte)
 		z.restart_after_input = false
-		if !semantic_zoom_load(app, rt, document, view) {
+		if !semantic_zoom_load(app, document, view) {
 			semantic_zoom_destroy(z)
 			z.depth = 0
 			view.restore_y_pending = true
@@ -342,7 +341,7 @@ semantic_zoom_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.
 	}
 	if z.waiting && z.request_generation != 0 &&
 		app.backend.state.semantic_zoom_generation == z.request_generation && app.backend.state.semantic_zoom_ready {
-		if !semantic_zoom_load(app, rt, document, view, z.request_generation) {
+		if !semantic_zoom_load(app, document, view, z.request_generation) {
 			semantic_zoom_cancel_request(app, z)
 			semantic_zoom_destroy(z)
 			alicorn.invalidate_root(rt, "Scratchpad discarded an unavailable semantic zoom plan")
@@ -351,7 +350,7 @@ semantic_zoom_prepare :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.
 	}
 	if z.waiting && z.request_generation == 0 && document.presentation_ready &&
 		(!z.waiting_ready || document.presentation_revision != z.waiting_presentation) {
-		_ = semantic_zoom_load(app, rt, document, view)
+		_ = semantic_zoom_load(app, document, view)
 	}
 }
 

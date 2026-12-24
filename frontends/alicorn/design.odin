@@ -14,16 +14,23 @@ import gui "alicorn:ui"
 FIT :: alicorn.LAYOUT_SIZE_FIT_CONTENT
 
 // text_scale is the text size the host reports for this person, 1 by default.
-text_scale :: proc(rt: ^alicorn.Runtime) -> f32 {
+// Views pass their ui; key and after-frame handlers have only the runtime.
+text_scale :: proc{text_scale_ui, text_scale_runtime}
+
+text_scale_ui :: proc(ui: ^gui.UI) -> f32 { return text_scale_runtime(gui.runtime_of(ui)) }
+
+text_scale_runtime :: proc(rt: ^alicorn.Runtime) -> f32 {
 	observation := alicorn.style_root_accessibility_observation_get(rt)
 	if observation.text_scale_known && observation.text_scale > 0 { return observation.text_scale }
 	return 1
 }
 
 // scaled is a length authored at the default text size.
-scaled :: proc(rt: ^alicorn.Runtime, length: f32) -> f32 {
-	return length * text_scale(rt)
-}
+scaled :: proc{scaled_ui, scaled_runtime}
+
+scaled_ui :: proc(ui: ^gui.UI, length: f32) -> f32 { return length * text_scale_ui(ui) }
+
+scaled_runtime :: proc(rt: ^alicorn.Runtime, length: f32) -> f32 { return length * text_scale_runtime(rt) }
 
 // The type scale. Views choose a level rather than a size.
 TEXT_CAPTION :: alicorn.Text_Style{font_size=11, overflow=.Ellipsis}

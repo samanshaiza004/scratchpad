@@ -414,7 +414,7 @@ editor_text_key :: proc(
 	view.caret_byte = next_caret
 	view.caret_affinity = next_affinity
 	if !pinned_owner && manual_folding_projection_active(view) {
-		manual_folding_reveal_range(app, rt, view, next_caret, next_caret)
+		manual_folding_reveal_range(app, view, next_caret, next_caret)
 	}
 	when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 		application_selection_diagnostic_revision_advance(app)

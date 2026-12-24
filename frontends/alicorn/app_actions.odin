@@ -13,10 +13,10 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 	defer context.temp_allocator = previous_temp
 	if manual_folding_action(app, rt, string_for_action_id(command)) { return }
 	if command == action_id_for(ACTION_PIN_SELECTION) { pinned_command(app, rt, "add"); return }
-	if command == action_id_for(ACTION_PINNED_FOCUS) { pinned_focus_request(app, rt); return }
+	if command == action_id_for(ACTION_PINNED_FOCUS) { pinned_focus_request(app); return }
 	if command == action_id_for(ACTION_PINNED_TOGGLE) {
 		if app.pinned.visible { if app.pinned.editing {pinned_edit_finish(app,rt);if app.pinned.editing{return}};app.pinned.visible=false; app.pinned.narrow_source=true; app.editor_focus_pending=true }
-		else { pinned_focus_request(app,rt) }
+		else { pinned_focus_request(app) }
 		return
 	}
 	if pinned_edit_command(app,rt,command) { return }
@@ -37,7 +37,7 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 		return
 	}
 	if command == action_id_for(ACTION_WORKSPACE_SEARCH_OPEN) {
-		workspace_search_open_surface(app, rt)
+		workspace_search_open_surface(app)
 		return
 	}
 	if command == action_id_for(ACTION_DOCUMENT_SHOW_TASKS) { workspace_projection_select(app, rt, "tasks"); return }
@@ -61,8 +61,8 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 	if command == action_id_for(ACTION_VIEW_THEME_RELIEF) { _ = scratchpad_theme_select(app, rt, .Workbench_Relief); return }
 	if command == action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK) { _ = scratchpad_theme_select(app, rt, .Charcoal_Ink); return }
 	if command == action_id_for(ACTION_VIEW_COMMAND_PALETTE) { command_palette_open_surface(app, rt); return }
-	if command == action_id_for(ACTION_DOCUMENT_GO_TO_LINE) { go_to_line_open_surface(app, rt); return }
-	if command == action_id_for(ACTION_DOCUMENT_TOGGLE_WRAP) { editor_toggle_wrap_mode(app, rt); return }
+	if command == action_id_for(ACTION_DOCUMENT_GO_TO_LINE) { go_to_line_open_surface(app); return }
+	if command == action_id_for(ACTION_DOCUMENT_TOGGLE_WRAP) { editor_toggle_wrap_mode(app); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FILE) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FILE); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FOLDER) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FOLDER); return }
 	if command == action_id_for(ACTION_WORKSPACE_SETTINGS) { dispatch_action(app, rt, ACTION_WORKSPACE_SETTINGS); return }
@@ -101,8 +101,8 @@ editor_command_focus_owned :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	return app.editor_scroll_owner != 0 && alicorn.focused_node(rt) == app.editor_scroll_owner
 }
 
-editor_toggle_wrap_mode :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || !app.backend.started { return }
+editor_toggle_wrap_mode :: proc(app: ^App) {
+	if app == nil || !app.backend.started { return }
 	document, found := find_document(&app.backend.state, app.backend.state.active)
 	if !found { return }
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
@@ -145,10 +145,10 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 	if action_id == ACTION_DOCUMENT_SHOW_TASKS { workspace_projection_select(app, rt, "tasks"); return }
 	if action_id == ACTION_DOCUMENT_SHOW_LINKS { workspace_projection_select(app, rt, "links"); return }
 	if action_id == ACTION_PIN_SELECTION { pinned_command(app,rt,"add"); return }
-	if action_id == ACTION_PINNED_FOCUS { pinned_focus_request(app,rt); return }
+	if action_id == ACTION_PINNED_FOCUS { pinned_focus_request(app); return }
 	if action_id == ACTION_PINNED_TOGGLE {
 		if app.pinned.visible { if app.pinned.editing {pinned_edit_finish(app,rt);if app.pinned.editing{return}};app.pinned.visible=false; app.pinned.narrow_source=true; app.editor_focus_pending=true }
-		else { pinned_focus_request(app,rt) }
+		else { pinned_focus_request(app) }
 		return
 	}
 	if pinned_edit_command(app,rt,action_id_for(action_id)) { return }
@@ -188,7 +188,7 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 			set_error(app, "Could not open Settings because the current theme could not be retained for Cancel.")
 			return
 		}
-		settings_surface_show(app, rt)
+		settings_surface_show(app)
 		return
 	}
 	if editor_active_preedit(app) && (action_id == ACTION_EDIT_UNDO || action_id == ACTION_EDIT_REDO || action_id == ACTION_SELECTION_EXPAND) {
@@ -793,10 +793,4 @@ init_menus :: proc(app: ^App) {
 		{label="Document", items=app.document_items[:]},
 		{label="View", items=app.view_items[:]},
 	}
-}
-
-scratchpad_native_menus :: proc(menus: []alicorn.Menu) -> []alicorn.Menu {
-	// Native rendering remains platform-specific, but every host can consume
-	// the borrowed menu model for semantic keyboard accelerators.
-	return menus
 }

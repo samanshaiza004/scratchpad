@@ -28,7 +28,6 @@ editor_render_table_pipe :: proc(ui: ^gui.UI, pipe_index: int, row_height, text_
 editor_render_table_cells :: proc(
 	ui: ^gui.UI,
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	view: ^Editor_View_State,
 	window: ^Editor_Window,
 	line: ^Editor_Display_Line,
@@ -38,7 +37,8 @@ editor_render_table_cells :: proc(
 	scroll_owner: alicorn.Node_ID,
 	window_matches, paint_current: bool,
 ) {
-	if ui == nil || app == nil || rt == nil || view == nil || window == nil || line == nil || !table.ok || !table.wraps { return }
+	if ui == nil || app == nil || view == nil || window == nil || line == nil || !table.ok || !table.wraps { return }
+	rt := gui.runtime_of(ui)
 	text_scale := editor_text_scale_effective(app)
 	if gui.row(
 		ui,
@@ -334,7 +334,8 @@ app_editor_view_ensure :: proc(app: ^App, document_id: string) -> (index: int, o
 	return app_editor_transient_view_ensure(app, document_id)
 }
 
-build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
+build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document) {
+	rt := gui.runtime_of(ui)
 	view_created := editor_view_find(app.editor_views[:], document.id) < 0
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
 	if !view_ok {
@@ -445,9 +446,9 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	}
 
 	semantic_zoom_prepare(app, rt, document, view)
-	manual_folding_prepare(app, rt, document, view)
+	manual_folding_prepare(app, document, view)
 	if view.reveal_request.pending { semantic_zoom_reveal_input(app, rt, view) }
-	manual_folding_reveal_pending(app, rt, document, view)
+	manual_folding_reveal_pending(app, document, view)
 
 	window, window_matches := editor_presentation_window(
 		view,
@@ -684,7 +685,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	if alicorn.focused_node(rt) == editor_scroll.id {
 		_ = editor_view_set_focused(app.editor_views[:], view.view_id)
 	}
-	editor_accessibility_build_semantics(app, ui, rt, document, editor_scroll.id, view)
+	editor_accessibility_build_semantics(app, ui, document, editor_scroll.id, view)
 	list_metrics := alicorn.virtual_list_variable_metrics(
 		geometry_index,
 		editor_scroll.offset_y,
@@ -848,7 +849,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 						paint_table := row_window_covers_view && row_presentation_visual &&
 						               window.document_id == document.id && !view.preedit_active && !view.preedit_recoverable
 						editor_render_table_cells(
-							ui, app, rt, view, window, line, table_row, markdown_palette,
+							ui, app, view, window, line, table_row, markdown_palette,
 							row_height, wrap_width, list.scroll.id, row_window_matches, paint_table,
 						)
 					} else {
@@ -902,7 +903,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 					fold_open := false
 					if fold_collapsed && manual_folding_projection_active(view) && row_window_matches &&
 					   !view.preedit_active && !view.preedit_recoverable {
-						fold, fold_open = manual_folding_ellipsis_begin(ui, rt, line, wrap_width, row_height, text_scale, line_wraps, text_style_spans)
+						fold, fold_open = manual_folding_ellipsis_begin(ui, line, wrap_width, row_height, text_scale, line_wraps, text_style_spans)
 					}
 					line_node := gui.text(
 						ui,
@@ -1111,14 +1112,14 @@ editor_focus_cue_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	alicorn.invalidate_root(rt, "Scratchpad editor focus cue changed")
 }
 
-build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, document: bridge.State_Document) {
+build_document_status :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document) {
 	if app == nil || ui == nil { return }
 	if document.view_kind == "image" || document.view_kind == "unsupported" {
 		label := "Preview unavailable"
 		if document.view_kind == "image" && document.image_width > 0 && document.image_height > 0 {
 			label = fmt.tprintf("%d x %d pixels  |  %s  |  Read-only", document.image_width, document.image_height, document.image_format)
 		} else if document.view_kind == "image" { label = "Image preview unavailable | Read-only" }
-		if gui.layout(ui, gui.layout_style(.Row, height=scaled(rt, 32), padding=8, align=.Center), label="image-document-status-bar", color=gui.style_color(ui, .Subtle_Surface)) {
+		if gui.layout(ui, gui.layout_style(.Row, height=scaled(ui, 32), padding=8, align=.Center), label="image-document-status-bar", color=gui.style_color(ui, .Subtle_Surface)) {
 			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
 		}
 		return
@@ -1160,12 +1161,12 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 	muted := gui.style_color(ui, .Muted_Text)
 	text_style := alicorn.Text_Style{font_size=13, overflow=.Ellipsis}
 	text_slot := gui.layout_style(.Row, compress_weight=1)
-	control_height := scaled(rt, 28)
+	control_height := scaled(ui, 28)
 	padding :: f32(6)
-	metadata_width := scaled(rt, 184)
-	metadata_min_width := scaled(rt, 120)
-	wide_side_min_width := scaled(rt, 248)
-	compact_controls_width := scaled(rt, 184)
+	metadata_width := scaled(ui, 184)
+	metadata_min_width := scaled(ui, 120)
+	wide_side_min_width := scaled(ui, 248)
+	compact_controls_width := scaled(ui, 184)
 	group_gap :: f32(8)
 	wide_min_width := metadata_min_width + 2*(wide_side_min_width+group_gap)
 	button_content := gui.button_content_style(padding_x=4, padding_y=0)
@@ -1211,8 +1212,8 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 				gap=4, align=.Baseline, justify=.End, clip=true)
 			// With large text the narrow bar keeps the position and the wrap
 			// control and leaves the detail level out.
-			show_detail := wide || text_scale(rt) <= 1.25
-			if !show_detail { compact_controls_width = scaled(rt, 80) }
+			show_detail := wide || text_scale(ui) <= 1.25
+			if !show_detail { compact_controls_width = scaled(ui, 80) }
 			if !show_detail { controls_style.width = compact_controls_width }
 			if !wide {
 				controls_style.grow = 0
@@ -1227,13 +1228,13 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime, docu
 					_ = gui.tooltip(ui, detail_tooltip)
 				}
 				if gui.button(ui, wrap, key="document-wrap" if wide else "document-wrap-compact",
-					style=gui.layout_style(.Row, min_width=scaled(rt, 71), height=control_height),
+					style=gui.layout_style(.Row, min_width=scaled(ui, 71), height=control_height),
 					text_style=text_style, content_style=button_content, variant=.Quiet) {
-					editor_toggle_wrap_mode(app, rt)
+					editor_toggle_wrap_mode(app)
 				}
 				if wide && gui.button(ui, "Go to Line…", key="document-goto-line", height=control_height,
 					text_style=text_style, content_style=button_content, variant=.Quiet) {
-					go_to_line_open_surface(app, rt)
+					go_to_line_open_surface(app)
 				}
 			}
 			gui.adaptive_alternative_end(ui, alternative)

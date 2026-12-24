@@ -91,11 +91,11 @@ workbench_navigate_tab :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) 
 	if !found { return false }
 	entry := entries[index]
 	if entry.search {
-		workspace_search_open_surface(app, rt)
+		workspace_search_open_surface(app)
 		return true
 	}
 	if app.workspace_search_mode && !workspace_search_deactivate(app, rt) { return true }
-	if !app_workbench_activate_view(app, rt, entry.view_id, focus_after_navigation) { return false }
+	if !app_workbench_activate_view(app, entry.view_id, focus_after_navigation) { return false }
 	if view_index := workbench_view_find(window, entry.view_id); view_index >= 0 {
 		if focus_after_navigation && window.views[view_index].kind == .Editor {
 			app.editor_focus_pending = true

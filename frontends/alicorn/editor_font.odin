@@ -24,8 +24,8 @@ scratchpad_editor_font_catalog_ensure :: proc(app: ^App) {
 
 // One pending choice is applied before begin_frame, after the previous native
 // presentation has completed. Typing/searching never replaces an active face.
-scratchpad_editor_font_request :: proc(app: ^App, rt: ^alicorn.Runtime, family: string, size: f32) -> bool {
-	if app == nil || rt == nil || !(size >= EDITOR_FONT_SIZE_MIN && size <= EDITOR_FONT_SIZE_MAX) { return false }
+scratchpad_editor_font_request :: proc(app: ^App, family: string, size: f32) -> bool {
+	if app == nil || !(size >= EDITOR_FONT_SIZE_MIN && size <= EDITOR_FONT_SIZE_MAX) { return false }
 	next, err := strings.clone(family, context.allocator)
 	if err != nil { return false }
 	delete(app.editor_font_pending_family, context.allocator)

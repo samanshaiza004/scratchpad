@@ -498,8 +498,9 @@ command_palette_capture_initial_text :: proc(app: ^App, rt: ^alicorn.Runtime, te
 	return true
 }
 
-command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil || !app.command_palette_open || !app.command_palette_component.initialized { return }
+command_palette_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil || !app.command_palette_open || !app.command_palette_component.initialized { return }
+	rt := gui.runtime_of(ui)
 	allocator := alicorn.runtime_scratch_allocator(rt)
 	results, filtered, items := command_palette_prepare_items(app, allocator)
 	defer delete(results)
@@ -514,25 +515,25 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 			hide_title=true,
 			query_accessible_name="Search commands",
 			// AliKit gives the prefix a fixed width, which large text outgrows.
-			query_prefix=">" if text_scale(rt) <= 1.1 else "",
-			query_height=scaled(rt, 44),
+			query_prefix=">" if text_scale(ui) <= 1.1 else "",
+			query_height=scaled(ui, 44),
 			query_text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
 			empty_message="No matching commands",
 			footer_label="commands  ·  ↑/↓ navigate  ·  Enter run  ·  Esc close",
 			panel_max_width=760,
-			list_max_height=scaled(rt, COMMAND_PALETTE_MAX_LIST_HEIGHT),
-			row_height=scaled(rt, COMMAND_PALETTE_ROW_HEIGHT),
+			list_max_height=scaled(ui, COMMAND_PALETTE_MAX_LIST_HEIGHT),
+			row_height=scaled(ui, COMMAND_PALETTE_ROW_HEIGHT),
 			appearance=alikit.Appearance{
 				enabled=true,
 				overlay_padding=48,
 				panel_padding=12,
 				panel_gap=8,
-				backdrop_color=scratchpad_modal_overlay_color(app, rt),
+				backdrop_color=scratchpad_modal_overlay_color(app, ui),
 				panel_shape=scratchpad_surface_shape(app, 7),
 				panel_material=scratchpad_surface_material(app, app.floating_surface_material),
 				physical_height=scratchpad_surface_height(app, 1),
-				panel_fill=scratchpad_modal_panel_fill(app, rt),
-				backdrop_effect=scratchpad_modal_backdrop_effect(app, rt),
+				panel_fill=scratchpad_modal_panel_fill(app, ui),
+				backdrop_effect=scratchpad_modal_backdrop_effect(app, ui),
 			},
 		},
 	)

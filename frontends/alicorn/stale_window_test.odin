@@ -18,7 +18,7 @@ editor_stale_window_test_render :: proc(app: ^App, rt: ^alicorn.Runtime, documen
 		key=alicorn.key_string("stale-window-test-root"),
 		style=alicorn.layout_style(.Column, width=800, height=180, clip=true),
 	)
-	build_document_editor(app, &ui, rt, document)
+	build_document_editor(app, &ui, document)
 	alicorn.container_end(&ui)
 	alicorn.end_frame(&ui)
 }
@@ -164,7 +164,7 @@ test_published_presentation_window_supersedes_the_rebased_optimistic_window :: p
 		},
 		window_owned=true,
 	}
-	installed, _ := application_install_view_visible_window(&app, &rt, &result)
+	installed, _ := application_install_view_visible_window(&app, &result)
 	testing.expect(t, installed && view.source_window_ready,
 		"the exact published window should install as the view's source window")
 	testing.expect(t, !view.optimistic_window_ready && len(view.optimistic_window.source) == 0,

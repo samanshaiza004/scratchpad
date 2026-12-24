@@ -64,12 +64,12 @@ workbench_group_views_ordered :: proc(window: ^Workbench_State, group_id: Pane_G
 scratchpad_workbench_group_tabs_build :: proc(
 	app: ^App,
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	group_id: Pane_Group_ID,
 	width, height: f32,
 	compact, show_empty: bool,
 ) {
-	if app == nil || ui == nil || rt == nil { return }
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	window := app_workbench_window(app)
 	if window == nil { return }
 	ordered := workbench_group_views_ordered(window, group_id)
@@ -147,8 +147,8 @@ scratchpad_workbench_group_tabs_build :: proc(
 	}
 	options := alicorn.DEFAULT_TAB_BAR_OPTIONS
 	options.height = height
-	options.min_tab_width = scaled(rt, SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH)
-	options.max_tab_width = scaled(rt, options.max_tab_width)
+	options.min_tab_width = scaled(ui, SCRATCHPAD_CONTENT_TITLEBAR_MIN_TAB_WIDTH)
+	options.max_tab_width = scaled(ui, options.max_tab_width)
 	options.close_policy = .Selected_Or_Hover
 	options.drag_type = SCRATCHPAD_DRAG_TABS
 	options.animate_drag_reorder = true
@@ -156,7 +156,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		options.drag_tracking = alicorn.DRAG_TRACKING_HORIZONTAL_MAGNETIC
 	}
 	if compact {
-		options.max_tab_width = scaled(rt, SCRATCHPAD_TAB_MAX_WIDTH)
+		options.max_tab_width = scaled(ui, SCRATCHPAD_TAB_MAX_WIDTH)
 		options.gap = 0
 		options.presentation = .Compact
 		if !app.find_open {
@@ -191,7 +191,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		}
 		if all_editors {
 			scratchpad_document_tabs_reorder_motion(
-				app, ui, rt, app.backend.state.documents, document_indices[:], result.item_nodes[:],
+				app, ui, app.backend.state.documents, document_indices[:], result.item_nodes[:],
 				app.floating_window == nil,
 			)
 		}
@@ -200,7 +200,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 	if result.action == .None || result.item_index < 0 || result.item_index >= len(entries) { return }
 	entry := entries[result.item_index]
 	if entry.search {
-		if result.action == .Select { workspace_search_open_surface(app, rt) }
+		if result.action == .Select { workspace_search_open_surface(app) }
 		else { _ = workspace_search_close_tab(app, rt) }
 		return
 	}
@@ -222,7 +222,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		return
 	}
 	if app.workspace_search_mode && !workspace_search_deactivate(app, rt) { return }
-	if !app_workbench_activate_view(app, rt, view.id) {
+	if !app_workbench_activate_view(app, view.id) {
 		set_error(app, "Could not activate the selected workbench view.")
 		return
 	}
@@ -231,17 +231,16 @@ scratchpad_workbench_group_tabs_build :: proc(
 workbench_pane_render_node :: proc(
 	app: ^App,
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	dpi_scale, width, height: f32,
 	node_id: Pane_Node_ID,
 ) {
 	window := app_workbench_window(app)
-	if window == nil || ui == nil || rt == nil { return }
+	if window == nil || ui == nil { return }
 	node_index := workbench_node_find(window, node_id)
 	if node_index < 0 { return }
 	node := window.nodes[node_index]
 	if node.kind == .Group {
-		workbench_group_render(app, ui, rt, dpi_scale, width, height, node.group_id)
+		workbench_group_render(app, ui, dpi_scale, width, height, node.group_id)
 		return
 	}
 	dimension := width if node.axis == .Horizontal else height
@@ -273,11 +272,11 @@ workbench_pane_render_node :: proc(
 		second_height = max(height-split.position-2, 1)
 	}
 	if gui.split_first(ui, split) {
-		workbench_pane_render_node(app, ui, rt, dpi_scale, first_width, first_height, node.first_child_id)
+		workbench_pane_render_node(app, ui, dpi_scale, first_width, first_height, node.first_child_id)
 	}
 	gui.split_divider(ui, split)
 	if gui.split_second(ui, split) {
-		workbench_pane_render_node(app, ui, rt, dpi_scale, second_width, second_height, node.second_child_id)
+		workbench_pane_render_node(app, ui, dpi_scale, second_width, second_height, node.second_child_id)
 	}
 	gui.split_end(ui, split)
 }
@@ -285,10 +284,10 @@ workbench_pane_render_node :: proc(
 workbench_group_render :: proc(
 	app: ^App,
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	dpi_scale, width, height: f32,
 	group_id: Pane_Group_ID,
 ) {
+	rt := gui.runtime_of(ui)
 	window := app_workbench_window(app)
 	if window == nil { return }
 	group_index := workbench_group_find(window, group_id)
@@ -302,13 +301,13 @@ workbench_group_render :: proc(
 		_ = gui.semantic_bind(ui, workbench_group_semantic_id(group_id))
 		_ = gui.drop_target(ui, SCRATCHPAD_DRAG_TABS, workbench_group_semantic_id(group_id), .On)
 		if app_workbench_group_count(app) > 1 {
-			if gui.surface(ui, gui.layout_style(.Row, height=scaled(rt, 34), gap=1, padding=2, clip=true), role=.Subtle_Surface, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.55)) {
-				scratchpad_workbench_group_tabs_build(app, ui, rt, group_id, width, scaled(rt, 30), false, true)
+			if gui.surface(ui, gui.layout_style(.Row, height=scaled(ui, 34), gap=1, padding=2, clip=true), role=.Subtle_Surface, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.55)) {
+				scratchpad_workbench_group_tabs_build(app, ui, group_id, width, scaled(ui, 30), false, true)
 			}
 		}
 		if app.workspace_search_mode && window.focused_group_id == group_id {
 			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=.Surface, key=gui.key_string(fmt.tprintf("workbench-content-%d", u64(group_id))), label="workbench-view-content", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
-				workspace_search_editor_build(app, ui, rt)
+				workspace_search_editor_build(app, ui)
 			}
 			return
 		}
@@ -328,7 +327,7 @@ workbench_group_render :: proc(
 						centered_text(ui, "No document open", TEXT_TITLE)
 						centered_text(ui, "Open a file from this workspace to begin editing.", muted=true)
 						if gui.column(ui, label="empty-editor-spacer", width=1, height=6) {}
-						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=scaled(rt, 160), height=scaled(rt, 36), variant=.Primary) {
+						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=scaled(ui, 160), height=scaled(ui, 36), variant=.Primary) {
 							quick_open_open_surface(app, rt)
 						}
 						shortcut := "Ctrl+P"
@@ -349,7 +348,7 @@ workbench_group_render :: proc(
 		if gui.surface(ui, gui.layout_style(.Column, grow=1, align=.Start, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=content_key, label=content_label, material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75), open_top_edge=app.document_connected_tab_node if group_count == 1 else 0) {
 			content = gui.current_container(ui)
 			_ = content
-			if window.focused_group_id == group_id { build_startup_notice(app, ui, rt) }
+			if window.focused_group_id == group_id { build_startup_notice(app, ui) }
 			switch view.kind {
 			case .Editor:
 				if document, found := find_document(&app.backend.state, view.resource.id); found {
@@ -365,19 +364,19 @@ workbench_group_render :: proc(
 							centered_text(ui, document_title(document.path), TEXT_TITLE)
 							centered_text(ui, "This editor is not active in the shared editing session.", muted=true)
 							if gui.button(ui, "Activate Editor", key=fmt.tprintf("activate-editor-view-%d", u64(view.id)), width=150, height=32, variant=.Toolbar) {
-								_ = app_workbench_activate_view(app, rt, view.id)
+								_ = app_workbench_activate_view(app, view.id)
 							}
 						}
 					} else if gui.key_scope(ui, gui.key_string(document.id)) {
 						switch document.view_kind {
 						case "image":
 							editor_accessibility_retire(app, rt)
-							build_image_preview(app, ui, rt, document, dpi_scale)
+							build_image_preview(app, ui, document, dpi_scale)
 						case "unsupported":
 							editor_accessibility_retire(app, rt)
 							build_unsupported_file_view(app, ui, document)
 						case:
-							build_document_editor(app, ui, rt, document)
+							build_document_editor(app, ui, document)
 						}
 					}
 				} else {
@@ -386,14 +385,14 @@ workbench_group_render :: proc(
 			case .History:
 				app.git.history.graph.node = 0
 				app.git.history.list_node = 0
-				git_history_build(app, ui, rt, dpi_scale, width)
+				git_history_build(app, ui, dpi_scale, width)
 			case .Diff:
-				git_diff_build(app, ui, rt)
+				git_diff_build(app, ui)
 			}
 		}
 		if view.kind == .Editor {
 			if document, found := find_document(&app.backend.state, view.resource.id); found && !floating_window_contains(app, document.id) {
-				build_document_status(app, ui, rt, document)
+				build_document_status(app, ui, document)
 			}
 		}
 	}

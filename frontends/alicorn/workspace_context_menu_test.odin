@@ -163,9 +163,9 @@ workspace_context_menu_test_render :: proc(app: ^App, rt: ^alicorn.Runtime) -> b
 	if !should_build { return false }
 	alicorn.container_begin(&ui, .Root, label="scratchpad-context-menu-theme-test", style=alicorn.layout_style(.Column, width=800, height=600, clip=true))
 	theme_scope := alicorn.style_environment_push(&ui, scratchpad_workbench_style_environment(app))
-	build_workspace_tree(app, &ui, rt)
+	build_workspace_tree(app, &ui)
 	alicorn.container_end(&ui)
-	workspace_context_menu_build(app, &ui, rt)
+	workspace_context_menu_build(app, &ui)
 	alicorn.style_environment_pop(&ui, theme_scope)
 	alicorn.end_frame(&ui)
 	// What a host runs from after_frame.

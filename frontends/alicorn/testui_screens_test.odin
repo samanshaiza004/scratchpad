@@ -11,15 +11,17 @@ import bridge "./bridge"
 
 screens_test_open :: proc(t: ^testing.T, app: ^App) -> (handle: testui.Test_Handle(App), ok: bool) {
 	status: testui.Status
-	handle, status = testui.open_host(app, scratchpad_render, width=1200, height=760,
-		render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
-		interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY)
+	handle, status = testui.open(app, screens_test_program(app), width=1200, height=760)
 	ok = testing.expectf(t, status == .Ok, "open Scratchpad: %v (%s)", status, testui.last_turn_diagnostic(&handle))
 	return
 }
 
-screens_test_initialize :: proc(state: rawptr, rt: ^alicorn.Runtime) {
-	scratchpad_application_initialize(cast(^App)state, gui.Application_Context(rt))
+// The real program without the backend: these tests fill in the App themselves.
+screens_test_program :: proc(app: ^App) -> gui.Program(App) {
+	program := scratchpad_program(app)
+	program.on_start = nil
+	program.on_stop = nil
+	return program
 }
 
 screens_expect_text :: proc(t: ^testing.T, handle: ^testui.Test_Handle(App), text: string) -> bool {
@@ -88,7 +90,7 @@ test_quick_open_lists_and_filters_files :: proc(t: ^testing.T) {
 screens_editor_render :: proc(app: ^App, ui: ^alicorn.UI) {
 	alicorn.container_begin(ui, .Root, key=alicorn.key_string("screens-editor-root"), style=alicorn.layout_style(.Column, width=800, height=180, clip=true))
 	clear(&app.editor_row_targets)
-	build_document_editor(app, ui, ui.runtime, app.backend.state.documents[0])
+	build_document_editor(app, ui, app.backend.state.documents[0])
 	alicorn.container_end(ui)
 }
 

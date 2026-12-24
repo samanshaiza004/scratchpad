@@ -281,7 +281,7 @@ semantic_zoom_safety_tall_frame :: proc(f: ^Semantic_Zoom_Test_Editor, t: ^testi
 	alicorn.container_begin(&ui, .Root, key=alicorn.key_string("semantic-safety-tall-root"),
 		style=alicorn.layout_style(.Column, width=800, height=5000, clip=true))
 	document, _ := find_document(&f.app.backend.state, f.document_id)
-	build_document_editor(&f.app, &ui, &f.rt, document)
+	build_document_editor(&f.app, &ui, document)
 	alicorn.container_end(&ui)
 	headings := 0
 	for target in f.app.editor_row_targets {

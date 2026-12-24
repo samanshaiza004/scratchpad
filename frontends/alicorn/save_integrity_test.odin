@@ -70,7 +70,7 @@ test_typing_then_saving_at_once_writes_every_character :: proc(t: ^testing.T) {
 	source := save_integrity_source(1)
 	h: App_Harness
 	defer app_harness_close(&h)
-	if !app_harness_open(&h, t, {{"typed.go", source}, {"other.go", save_integrity_source(2)}}, SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) { return }
+	if !app_harness_open(&h, t, {{"typed.go", source}, {"other.go", save_integrity_source(2)}}) { return }
 	if !app_harness_open_file(&h, "other.go") || !app_harness_open_file(&h, "typed.go") { return }
 	view := save_integrity_view(&h)
 	start := strings.index(source, "\n")+1
@@ -107,7 +107,7 @@ test_save_never_leaves_out_held_text :: proc(t: ^testing.T) {
 	source := save_integrity_source(1)
 	h: App_Harness
 	defer app_harness_close(&h)
-	if !app_harness_open(&h, t, {{"held.go", source}}, SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) { return }
+	if !app_harness_open(&h, t, {{"held.go", source}}) { return }
 	if !app_harness_open_file(&h, "held.go") { return }
 	view := save_integrity_view(&h)
 	view.caret_byte, view.selection_anchor = 0, 0
@@ -142,7 +142,7 @@ test_closing_right_after_typing_never_loses_text :: proc(t: ^testing.T) {
 	source := save_integrity_source(1)
 	h: App_Harness
 	defer app_harness_close(&h)
-	if !app_harness_open(&h, t, {{"typed.go", source}, {"other.go", save_integrity_source(2)}}, SCRATCHPAD_INTERACTION_UPDATE_POLICY, SCRATCHPAD_WAKE_UPDATE_POLICY) { return }
+	if !app_harness_open(&h, t, {{"typed.go", source}, {"other.go", save_integrity_source(2)}}) { return }
 	if !app_harness_open_file(&h, "other.go") || !app_harness_open_file(&h, "typed.go") { return }
 	view := save_integrity_view(&h)
 	view.caret_byte, view.selection_anchor = 0, 0

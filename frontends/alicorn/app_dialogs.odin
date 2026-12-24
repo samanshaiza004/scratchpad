@@ -32,7 +32,7 @@ shutdown_recoverable_document :: proc(app: ^App) -> string {
 	return ""
 }
 
-shutdown_begin :: proc(app: ^App, rt: ^alicorn.Runtime, intent: Shutdown_Intent) {
+shutdown_begin :: proc(app: ^App, intent: Shutdown_Intent) {
 	if app == nil || intent == .None { return }
 	app.shutdown_intent = intent
 	app.shutdown_edit_failed = false
@@ -46,11 +46,11 @@ application_close_requested :: proc(app: ^App, host: gui.Application_Context) ->
 	if app == nil || !app.backend.started { return .Allow }
 	if app.shutdown_intent != .None { return .Defer }
 	if !shutdown_has_uncommitted_work(app) { return .Allow }
-	shutdown_begin(app, rt, .Quit_Application)
+	shutdown_begin(app, .Quit_Application)
 	return .Defer
 }
 
-shutdown_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
+shutdown_cancel :: proc(app: ^App) {
 	if app == nil { return }
 	app.shutdown_intent = .None
 	app.shutdown_edit_failed = false
@@ -114,11 +114,12 @@ shutdown_discard_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	shutdown_finish(app, rt)
 }
 
-build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil { return }
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("shutdown-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+	rt := gui.runtime_of(ui)
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("shutdown-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("shutdown-dialog"), "shutdown-dialog", gui.layout_style(.Column, width=540, height=320, padding=22, gap=12, align=.Start, clip=true))
+		dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("shutdown-dialog"), "shutdown-dialog", gui.layout_style(.Column, width=540, height=320, padding=22, gap=12, align=.Start, clip=true))
 		defer gui.surface_end(ui, dialog)
 		gui.text(ui, "Save changes before closing Scratchpad?")
 		if len(app.editor_edits) > 0 {
@@ -167,7 +168,7 @@ build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 		}
 		if gui.row(ui, label="shutdown-cancel-actions", height=38, gap=8, align=.End) {
 			if gui.button(ui, "Cancel", key="shutdown-cancel", width=90, height=34, variant=.Quiet) {
-				shutdown_cancel(app, rt)
+				shutdown_cancel(app)
 			}
 			// Without Save All, the first button would be one that loses work.
 			if app.shutdown_edit_failed && shutdown_dirty_document_count(app) == 0 { _ = gui.initial_focus(ui) }
@@ -267,7 +268,7 @@ save_as_to_path :: proc(app: ^App, rt: ^alicorn.Runtime, document_id, path: stri
 			set_error(app, "Could not retain the Save As overwrite confirmation.")
 		}
 	} else {
-		if response.ok { editor_migrate_after_save_as(app, rt, document_id) }
+		if response.ok { editor_migrate_after_save_as(app, document_id) }
 		handle_command_result(app, rt, &response)
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
@@ -281,7 +282,7 @@ save_as_confirm_overwrite :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		document_id=app.save_as_confirmation_document_id,
 		save_as_token=app.save_as_confirmation_token,
 	)
-	if response.ok { editor_migrate_after_save_as(app, rt, app.save_as_confirmation_document_id) }
+	if response.ok { editor_migrate_after_save_as(app, app.save_as_confirmation_document_id) }
 	save_as_confirmation_clear(app)
 	handle_command_result(app, rt, &response)
 	bridge.backend_command_result_destroy(&response, context.allocator)
@@ -312,7 +313,7 @@ save_as_confirmation_clear :: proc(app: ^App) {
 	app.save_as_confirmation_open = false
 }
 
-editor_migrate_after_save_as :: proc(app: ^App, rt: ^alicorn.Runtime, old_id: string) {
+editor_migrate_after_save_as :: proc(app: ^App, old_id: string) {
 	if app == nil || old_id == "" { return }
 	new_id := app.backend.state.active
 	if new_id == "" || new_id == old_id { return }

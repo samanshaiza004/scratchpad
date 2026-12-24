@@ -37,7 +37,8 @@ Tree_Row :: struct {
 	expanded:  bool,
 }
 
-build_workspace_tree :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
+build_workspace_tree :: proc(app: ^App, ui: ^gui.UI) {
+	rt := gui.runtime_of(ui)
 	if !app.backend.state.has_workspace {
 		app.tree_scroll_owner = 0
 		if gui.layout(ui, gui.layout_style(grow=1, padding=12), label="workspace-tree-empty", color=gui.style_color(ui, .Subtle_Surface)) {

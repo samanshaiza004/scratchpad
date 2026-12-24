@@ -26,7 +26,7 @@ test_background_reads_do_not_wake_the_application :: proc(t: ^testing.T) {
 	h: App_Harness
 	defer app_harness_close(&h)
 	files := [?]App_Harness_File{{"notes.md", "# Notes\n\nOne line.\n"}}
-	if !app_harness_open(&h, t, files[:], SCRATCHPAD_INTERACTION_UPDATE_POLICY, .Invalidate_Root) ||
+	if !app_harness_open(&h, t, files[:]) ||
 	   !app_harness_open_file(&h, "notes.md") { return }
 	backend := &h.app.backend
 

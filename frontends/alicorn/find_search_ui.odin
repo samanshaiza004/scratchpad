@@ -75,7 +75,7 @@ find_text_history_destroy :: proc(history: ^Find_Text_Edit_History) {
 
 // The Find query has one application-owned allocator for its lifetime. The
 // retained field borrows the buffer only while describing this control.
-find_query_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) -> alicorn.Text_Field_Response {
+find_query_build :: proc(app: ^App, ui: ^gui.UI) -> alicorn.Text_Field_Response {
 	if !app.find_query.initialized {
 		if !scratchpad_text_set(&app.find_query, "") {
 			find_set_message(&app.find_error, "Could not initialize the Find query.")
@@ -85,18 +85,18 @@ find_query_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) -> alicor
 	find_text_history_initialize(&app.find_query_edit_history, app.find_query.text)
 	response := gui.text_field(
 		ui, "Find", &app.find_query, key=gui.key_string(FIND_QUERY_KEY),
-		style=gui.layout_style(.Row, grow=1, height=scaled(rt, 36)),
+		style=gui.layout_style(.Row, grow=1, height=scaled(ui, 36)),
 		text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
 	)
 	app.find_query_node = response.node
 	// Refresh after committed input is adopted so result counts, highlights,
 	// and selection all use this description's query. Preedit stays in Alicorn.
-	find_refresh_if_needed(app, rt)
+	find_refresh_if_needed(app)
 	if response.changed {
 		find_text_history_observe(&app.find_query_edit_history, app.find_query.text)
 		find_set_message(&app.find_replace_message, "")
 	}
-	if response.submitted { _ = find_move_match(app, rt, 1) }
+	if response.submitted { _ = find_move_match(app, 1) }
 	return response
 }
 
@@ -262,7 +262,7 @@ find_text_field_history_command :: proc(app: ^App, rt: ^alicorn.Runtime, redo: b
 	if len(target) > 0 { delete(target, context.allocator) }
 	if is_query {
 		find_set_message(&app.find_replace_message, "")
-		find_refresh_if_needed(app, rt)
+		find_refresh_if_needed(app)
 	}
 	return true
 }
@@ -317,7 +317,6 @@ scratchpad_text_set :: proc(buffer: ^gui.Text_Buffer, value: string) -> bool {
 // the value, so a change asks for a corrective description.
 scratchpad_text_field :: proc(
 	ui: ^gui.UI,
-	rt: ^alicorn.Runtime,
 	label: string,
 	buffer: ^gui.Text_Buffer,
 	key: gui.UI_Key,
@@ -380,7 +379,7 @@ find_open_surface :: proc(app: ^App) {
 		   app.find_presentation.whole_word == app.find_whole_word {
 			if index := editor_view_find(app.editor_views[:], document.id); index >= 0 {
 				app.find_presentation.active_match = find_initial_match(app.find_presentation.matches, app.editor_views[index].caret_byte)
-				_ = find_apply_active_match(app, nil, false)
+				_ = find_apply_active_match(app, false)
 			}
 		}
 	}
@@ -410,7 +409,7 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		find_set_message(&app.find_replace_message, "Replacement exceeds the 128 KiB per-edit limit.")
 		return true
 	}
-	find_refresh_if_needed(app, rt)
+	find_refresh_if_needed(app)
 	if len(app.find_presentation.matches) == 0 || app.find_presentation.active_match < 0 ||
 	   app.find_presentation.active_match >= len(app.find_presentation.matches) {
 		find_set_message(&app.find_replace_message, "No current match to replace.")
@@ -462,14 +461,14 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		view.position_reconcile_pending = true
 		app.find_presentation.editor_revision = 0
 		find_set_message(&app.find_replace_message, "Replaced current match.")
-		find_refresh_if_needed(app, rt)
+		find_refresh_if_needed(app)
 	} else if response.ok {
 		find_set_message(&app.find_replace_message, "The replacement did not change the document.")
 	} else {
 		find_set_message(&app.find_replace_message, response.message)
 		if response.code == "stale_editor_revision" || response.code == "stale_find_match" {
 			app.find_presentation.editor_revision = 0
-			find_refresh_if_needed(app, rt)
+			find_refresh_if_needed(app)
 		}
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
@@ -495,7 +494,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		find_set_message(&app.find_replace_message, "Replacement exceeds the 128 KiB per-edit limit.")
 		return true
 	}
-	find_refresh_if_needed(app, rt)
+	find_refresh_if_needed(app)
 	if len(app.find_presentation.matches) == 0 {
 		find_set_message(&app.find_replace_message, "No matches to replace.")
 		return true
@@ -541,7 +540,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 			view.position_reconcile_pending = true
 			app.find_presentation.editor_revision = 0
 			find_set_message(&app.find_replace_message, fmt.tprintf("Replaced %d matches.", response.matches_replaced))
-			find_refresh_if_needed(app, rt)
+			find_refresh_if_needed(app)
 		case:
 			find_set_message(&app.find_replace_message, fmt.tprintf("%d matches were unchanged.", response.matches_replaced))
 		}
@@ -549,7 +548,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		find_set_message(&app.find_replace_message, response.message)
 		if response.code == "stale_editor_revision" {
 			app.find_presentation.editor_revision = 0
-			find_refresh_if_needed(app, rt)
+			find_refresh_if_needed(app)
 		}
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
@@ -563,7 +562,7 @@ string_bytes_to_wire :: proc(text: string) -> (replacement: []int, ok: bool) {
 	return result, true
 }
 
-find_apply_active_match :: proc(app: ^App, rt: ^alicorn.Runtime, reveal := true) -> bool {
+find_apply_active_match :: proc(app: ^App, reveal := true) -> bool {
 	if app == nil || !app.backend.started { return false }
 	presentation := &app.find_presentation
 	if presentation.active_match < 0 || presentation.active_match >= len(presentation.matches) { return false }
@@ -703,7 +702,7 @@ editor_reveal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	editor_reveal_request_clear(&view.reveal_request)
 }
 
-find_move_match :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) -> bool {
+find_move_match :: proc(app: ^App, direction: int) -> bool {
 	if app == nil || (app.workspace_search_mode && !app.find_open) || (!app.find_open && len(app.find_query.text) == 0) { return false }
 	stale := false
 	if app.backend.started {
@@ -715,7 +714,7 @@ find_move_match :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) -> bool
 			        app.find_presentation.whole_word != app.find_whole_word
 		}
 	}
-	find_refresh_if_needed(app, rt)
+	find_refresh_if_needed(app)
 	if len(app.find_presentation.matches) == 0 { return false }
 	if stale && !app.find_open {
 		view_index := editor_view_find(app.editor_views[:], app.find_presentation.document_id)
@@ -723,13 +722,13 @@ find_move_match :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) -> bool
 			cursor := app.editor_views[view_index].caret_byte
 			app.find_presentation.active_match = find_initial_match(app.find_presentation.matches, cursor)
 			if direction < 0 { app.find_presentation.active_match = find_initial_previous_match(app.find_presentation.matches, cursor) }
-			return find_apply_active_match(app, rt)
+			return find_apply_active_match(app)
 		}
 	}
 	app.find_presentation.active_match = find_step_match(
 		len(app.find_presentation.matches), app.find_presentation.active_match, direction,
 	)
-	return find_apply_active_match(app, rt)
+	return find_apply_active_match(app)
 }
 
 workspace_search_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, direction: int) -> bool {
@@ -767,8 +766,8 @@ workspace_search_cancel_active :: proc(app: ^App) {
 	find_set_message(&app.workspace_search_started_root, "")
 }
 
-workspace_search_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || app.shutdown_intent != .None ||
+workspace_search_open_surface :: proc(app: ^App) {
+	if app == nil || app.shutdown_intent != .None ||
 	   app.close_document_id != "" || app.workspace_mutation_kind != .None ||
 	   app.settings_surface_open || app.recent_workspaces_open {
 		return
@@ -938,12 +937,11 @@ Workspace_Search_Transition :: struct {
 
 workspace_search_transition_request :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	kind: Workspace_Search_Transition_Kind,
 	index: int,
 	initial_caret: int = -1,
 ) {
-	if app == nil || rt == nil || index < 0 || index >= len(app.workspace_search_view.results) { return }
+	if app == nil || index < 0 || index >= len(app.workspace_search_view.results) { return }
 	app.workspace_search_transition = {
 		kind=kind,
 	generation=app.workspace_search_view.generation,
@@ -1097,7 +1095,7 @@ workspace_search_edit_begin :: proc(app: ^App, rt: ^alicorn.Runtime, result_inde
 	if app == nil || rt == nil || !app.backend.started || !app.workspace_search_mode ||
 	   result_index < 0 || result_index >= len(app.workspace_search_view.results) { return false }
 	if alicorn.description_is_open(rt) {
-		workspace_search_transition_request(app, rt, .Edit, result_index, initial_caret)
+		workspace_search_transition_request(app, .Edit, result_index, initial_caret)
 		return true
 	}
 	scratchpad_diagnostic_event("search.edit.begin", app.workspace_search_view.results[result_index].projection_key)
@@ -1436,7 +1434,7 @@ workspace_search_restore_selection_apply :: proc(app: ^App) -> bool {
 	return true
 }
 
-find_refresh_if_needed :: proc(app: ^App, rt: ^alicorn.Runtime) {
+find_refresh_if_needed :: proc(app: ^App) {
 	if app == nil || !app.backend.started { return }
 	document, found := find_document(&app.backend.state, app.backend.state.active)
 	if !found { return }
@@ -1496,7 +1494,7 @@ find_refresh_if_needed :: proc(app: ^App, rt: ^alicorn.Runtime) {
 				find_set_message(&app.find_error, "Could not retain the bounded Find matches.")
 				return
 			}
-			if len(app.find_presentation.matches) > 0 { _ = find_apply_active_match(app, rt) }
+			if len(app.find_presentation.matches) > 0 { _ = find_apply_active_match(app) }
 			return
 		} else {
 			find_set_message(&app.find_error, response.message)
@@ -1519,7 +1517,7 @@ find_refresh_if_needed :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		find_set_message(&app.find_error, "Could not retain the bounded Find matches.")
 		return
 	}
-	if len(app.find_presentation.matches) > 0 { _ = find_apply_active_match(app, rt) }
+	if len(app.find_presentation.matches) > 0 { _ = find_apply_active_match(app) }
 }
 
 find_restore_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -1629,8 +1627,8 @@ workspace_search_start_query :: proc(app: ^App, rt: ^alicorn.Runtime, force := f
 	bridge.backend_command_result_destroy(&response, context.allocator)
 }
 
-workspace_search_sync_wake :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
-	if app == nil || rt == nil || !app.backend.started { return false }
+workspace_search_sync_wake :: proc(app: ^App) -> bool {
+	if app == nil || !app.backend.started { return false }
 	state := &app.backend.state
 	view := &app.workspace_search_view
 	if view.generation == 0 || state.workspace_search_generation != view.generation ||
@@ -1663,7 +1661,7 @@ workspace_search_sync_wake :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 workspace_search_go_to_source :: proc(app: ^App, rt: ^alicorn.Runtime, result_index: int) -> bool {
 	if app == nil || rt == nil || result_index < 0 || result_index >= len(app.workspace_search_view.results) { return false }
 	if alicorn.description_is_open(rt) {
-		workspace_search_transition_request(app, rt, .Source, result_index)
+		workspace_search_transition_request(app, .Source, result_index)
 		return true
 	}
 	refresh_after_navigation := app.workspace_search_edit_active && app.workspace_search_edit_source_changed

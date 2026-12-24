@@ -142,8 +142,9 @@ workspace_mutation_stem_end :: proc(name: string) -> int {
 	return len(name)
 }
 
-workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	label := "Workspace operation"
 	if app.workspace_mutation_kind == .Create_File { label = "New File" }
 	if app.workspace_mutation_kind == .Create_Folder { label = "New Folder" }
@@ -151,9 +152,9 @@ workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Run
 	if app.workspace_mutation_kind == .Move { label = "Move" }
 	if app.workspace_mutation_kind == .Trash { label = "Move to Trash" }
 	if app.workspace_mutation_kind == .Trash {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-trash-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-trash-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("workspace-trash-dialog"), "workspace-trash-dialog", gui.layout_style(.Column, width=500, height=220, padding=22, gap=12, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("workspace-trash-dialog"), "workspace-trash-dialog", gui.layout_style(.Column, width=500, height=220, padding=22, gap=12, align=.Start, clip=true))
 			defer gui.surface_end(ui, dialog)
 			gui.text(ui, "Move this workspace item to the operating system Trash?")
 			gui.text(ui, app.workspace_mutation_source)
@@ -193,19 +194,19 @@ workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Run
 		return
 	}
 
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-mutation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, rt)); modal_ok {
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-mutation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		dialog, _ := scratchpad_modal_surface_begin(ui, app, rt, gui.key_string("workspace-mutation-dialog"), "workspace-mutation-dialog", gui.layout_style(.Column, width=500, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=320, padding=22, gap=12, align=.Start, clip=true))
+		dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("workspace-mutation-dialog"), "workspace-mutation-dialog", gui.layout_style(.Column, width=500, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=320, padding=22, gap=12, align=.Start, clip=true))
 		defer gui.surface_end(ui, dialog)
 		gui.text(ui, label)
 		if app.workspace_mutation_queued {
 			gui.text(ui, "Waiting for pending editor changes to finish…")
 		} else if app.workspace_mutation_kind == .Move {
 			gui.text(ui, fmt.tprintf("Move %s to a workspace-relative destination path.", app.workspace_mutation_source))
-			app.workspace_mutation_name_node = scratchpad_text_field(ui, rt, "Destination path", &app.workspace_mutation_name, gui.key_string("workspace-mutation-destination"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			app.workspace_mutation_name_node = scratchpad_text_field(ui, "Destination path", &app.workspace_mutation_name, gui.key_string("workspace-mutation-destination"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		} else {
 			if app.workspace_mutation_kind == .Rename { gui.text(ui, app.workspace_mutation_source) }
-			app.workspace_mutation_name_node = scratchpad_text_field(ui, rt, "Name", &app.workspace_mutation_name, gui.key_string("workspace-mutation-name"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			app.workspace_mutation_name_node = scratchpad_text_field(ui, "Name", &app.workspace_mutation_name, gui.key_string("workspace-mutation-name"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		}
 		if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
 		if gui.row(ui, label="workspace-mutation-actions", height=38, gap=8, align=.Center) {
@@ -388,7 +389,7 @@ workspace_mutation_execute :: proc(
 		// them up to migrate frontend-local editor state, while retaining the old
 		// views long enough to transfer their caret and viewport state.
 		handle_command_result(app, rt, &response, prune_editor_state=false)
-		workspace_mutation_migrate_editor_views(app, rt, migrations[:])
+		workspace_mutation_migrate_editor_views(app, migrations[:])
 		editor_views_prune(app)
 	} else {
 		handle_command_result(app, rt, &response)
@@ -435,7 +436,7 @@ workspace_mutation_migrations_destroy :: proc(migrations: ^[dynamic]Workspace_Do
 	delete(migrations^)
 }
 
-workspace_mutation_migrate_editor_views :: proc(app: ^App, rt: ^alicorn.Runtime, migrations: []Workspace_Document_Migration) {
+workspace_mutation_migrate_editor_views :: proc(app: ^App, migrations: []Workspace_Document_Migration) {
 	if app == nil { return }
 	window_invalidated := false
 	for migration in migrations {

@@ -34,7 +34,7 @@ test_compact_document_tabs_overflow_and_preview_presentation :: proc(t: ^testing
 		return
 	}
 	alicorn.container_begin_simple(&ui, .Root, style=alicorn.layout_style(.Row, width=900, height=42))
-	scratchpad_document_tabs_build(&app, &ui, &rt, width=900, height=SCRATCHPAD_CONTENT_TITLEBAR_TAB_HEIGHT, compact=true, show_empty=false)
+	scratchpad_document_tabs_build(&app, &ui, width=900, height=SCRATCHPAD_CONTENT_TITLEBAR_TAB_HEIGHT, compact=true, show_empty=false)
 	alicorn.container_end(&ui)
 	alicorn.end_frame(&ui)
 

@@ -223,19 +223,19 @@ scratchpad_modal_requires_opaque_surfaces :: proc(app: ^App, rt: ^alicorn.Runtim
 
 scratchpad_modal_backdrop_effect :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
+	ui: ^gui.UI,
 	enabled := true,
 ) -> alicorn.Backdrop_Effect {
-	if !enabled || app == nil || rt == nil || scratchpad_modal_requires_opaque_surfaces(app, rt) {
+	if !enabled || app == nil || ui == nil || scratchpad_modal_requires_opaque_surfaces(app, gui.runtime_of(ui)) {
 		return alicorn.BACKDROP_NONE
 	}
 	return gui.backdrop_blur(SCRATCHPAD_MODAL_BLUR_SIGMA, .Direct)
 }
 
-scratchpad_modal_overlay_color :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.Color {
-	if app == nil || rt == nil { return alicorn.Color{0.015, 0.02, 0.03, 0.72} }
-	color := scratchpad_modal_backdrop_color(rt, app.workbench_theme)
-	if scratchpad_modal_requires_opaque_surfaces(app, rt) {
+scratchpad_modal_overlay_color :: proc(app: ^App, ui: ^gui.UI) -> alicorn.Color {
+	if app == nil || ui == nil { return alicorn.Color{0.015, 0.02, 0.03, 0.72} }
+	color := scratchpad_modal_backdrop_color(gui.runtime_of(ui), app.workbench_theme)
+	if scratchpad_modal_requires_opaque_surfaces(app, gui.runtime_of(ui)) {
 		color.a = 1
 	} else {
 		color.a = SCRATCHPAD_MODAL_SCRIM_OPACITY
@@ -243,11 +243,11 @@ scratchpad_modal_overlay_color :: proc(app: ^App, rt: ^alicorn.Runtime) -> alico
 	return color
 }
 
-scratchpad_modal_panel_fill :: proc(app: ^App, rt: ^alicorn.Runtime, translucent := true) -> alicorn.Color {
-	if app == nil || rt == nil { return alicorn.NO_BACKGROUND_COLOR }
+scratchpad_modal_panel_fill :: proc(app: ^App, ui: ^gui.UI, translucent := true) -> alicorn.Color {
+	if app == nil || ui == nil { return alicorn.NO_BACKGROUND_COLOR }
 	environment := scratchpad_workbench_style_environment(app)
-	fill := alicorn.style_environment_color(rt, environment, .Surface)
-	if translucent && !scratchpad_modal_requires_opaque_surfaces(app, rt) {
+	fill := alicorn.style_environment_color(gui.runtime_of(ui), environment, .Surface)
+	if translucent && !scratchpad_modal_requires_opaque_surfaces(app, gui.runtime_of(ui)) {
 		fill.a = SCRATCHPAD_MODAL_PANEL_OPACITY
 	} else {
 		fill.a = 1
@@ -258,7 +258,6 @@ scratchpad_modal_panel_fill :: proc(app: ^App, rt: ^alicorn.Runtime, translucent
 scratchpad_modal_surface_begin :: proc(
 	ui: ^gui.UI,
 	app: ^App,
-	rt: ^alicorn.Runtime,
 	key: alicorn.UI_Key,
 	label: string,
 	style: alicorn.Layout_Style,
@@ -273,8 +272,8 @@ scratchpad_modal_surface_begin :: proc(
 		shape=scratchpad_surface_shape(app, radius),
 		material=scratchpad_surface_material(app, app.floating_surface_material),
 		physical_height=scratchpad_surface_height(app, 1),
-		fill=scratchpad_modal_panel_fill(app, rt),
-		backdrop_effect=scratchpad_modal_backdrop_effect(app, rt),
+		fill=scratchpad_modal_panel_fill(app, ui),
+		backdrop_effect=scratchpad_modal_backdrop_effect(app, ui),
 	)
 }
 

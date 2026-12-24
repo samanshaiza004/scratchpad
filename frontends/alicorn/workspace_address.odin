@@ -58,8 +58,8 @@ workspace_address_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		return
 	}
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
-	if app.quick_open.open { quick_open_close_surface(app, rt) }
-	if app.symbol_picker_open { symbol_picker_close_surface(app, rt, false) }
+	if app.quick_open.open { quick_open_close_surface(app) }
+	if app.symbol_picker_open { symbol_picker_close_surface(app, false) }
 	app.workspace_address_previous_focus = alicorn.focused_node(rt)
 	app.workspace_address_open = true
 	app.workspace_address_focus_pending = true
@@ -137,7 +137,7 @@ workspace_address_request_browse :: proc(app: ^App) {
 	app.workspace_address_loading = true
 }
 
-workspace_address_take_completion :: proc(app: ^App, rt: ^alicorn.Runtime) {
+workspace_address_take_completion :: proc(app: ^App) {
 	if app == nil { return }
 	result, found := bridge.workspace_browse_lane_take(&app.workspace_browse_lane)
 	if !found { return }
@@ -195,8 +195,9 @@ workspace_address_rows :: proc(app: ^App, allocator := context.temp_allocator) -
 	return rows
 }
 
-workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=6, padding=4, clip=true), label="workspace-address-suggestions") {
 		app.workspace_address_results_owner = 0
 		if app.workspace_address_confirm_open {

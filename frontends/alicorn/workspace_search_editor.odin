@@ -4,13 +4,14 @@ import "core:fmt"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 
-workspace_search_editor_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
-	if app == nil || ui == nil || rt == nil { return }
+workspace_search_editor_build :: proc(app: ^App, ui: ^gui.UI) {
+	if app == nil || ui == nil { return }
+	rt := gui.runtime_of(ui)
 	app.workspace_search_query_node = 0
 	if gui.row(ui, label="workspace-search-editor-toolbar", height=42, gap=8, align=.Center) {
 		gui.text(ui, "Search", style=gui.layout_style(.Row, width=58),
 			text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_MEDIUM})
-		query_node := scratchpad_text_field(ui, rt, "Search the workspace", &app.workspace_search_query,
+		query_node := scratchpad_text_field(ui, "Search the workspace", &app.workspace_search_query,
 			gui.key_string(WORKSPACE_SEARCH_QUERY_KEY),
 			gui.layout_style(.Row, grow=1, height=36), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		app.workspace_search_query_node = query_node

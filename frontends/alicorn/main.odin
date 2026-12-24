@@ -16,24 +16,10 @@ main :: proc() {
 	defer scratchpad_consumer_diagnostics_end()
 	defer mem_track_finish()
 	app: App
-	app.tree_directories = make([dynamic]Tree_Directory, 0, allocator=context.allocator)
-	app.retired_brand_marks = make([dynamic]Scratchpad_Image_Retirement, 0, allocator=context.allocator)
-	app.workspace_search_selected = -1
-	app.workspace_search_pointer_targets = make([dynamic]Workspace_Search_Pointer_Target, 0, allocator=context.allocator)
-	app.editor_views = make([dynamic]Editor_View_State, 0, allocator=context.allocator)
-	app.editor_row_targets = make([dynamic]Editor_Row_Target, 0, allocator=context.allocator)
-	app.editor_edits = make([dynamic]Editor_Edit_Intent, 0, allocator=context.allocator)
-	app.deferred_actions = make([dynamic]Deferred_Action, 0, allocator=context.allocator)
-	app.editor_text_scale = 1
-	app.theme_choice = .Warm
-	app.surface_treatment = .Standard
-	app.selected_theme_id, _ = strings.clone(SCRATCHPAD_THEME_BUILTIN_WARM, context.allocator)
-	app.selected_theme_name, _ = strings.clone("Warm", context.allocator)
-	if !app_workbench_initialize(&app) {
+	if !application_create(&app) {
 		fmt.eprintln("Could not create Scratchpad's primary workbench window.")
 		os.exit(1)
 	}
-	init_menus(&app)
 	if config_root, config_error := scratchpad_config_root(context.allocator); config_error == nil {
 		preferences_directory, preferences_path, ok := scratchpad_theme_preferences_location(config_root, context.allocator)
 		delete(config_root, context.allocator)
@@ -171,4 +157,25 @@ main :: proc() {
 		}
 		if !passed { os.exit(1) }
 	}
+}
+
+// application_create gives a zeroed App its lists, defaults and menus. Saved
+// preferences and the environment are applied afterwards.
+application_create :: proc(app: ^App) -> bool {
+	app.tree_directories = make([dynamic]Tree_Directory)
+	app.retired_brand_marks = make([dynamic]Scratchpad_Image_Retirement)
+	app.workspace_search_selected = -1
+	app.workspace_search_pointer_targets = make([dynamic]Workspace_Search_Pointer_Target)
+	app.editor_views = make([dynamic]Editor_View_State)
+	app.editor_row_targets = make([dynamic]Editor_Row_Target)
+	app.editor_edits = make([dynamic]Editor_Edit_Intent)
+	app.deferred_actions = make([dynamic]Deferred_Action)
+	app.editor_text_scale = 1
+	app.theme_choice = .Warm
+	app.surface_treatment = .Standard
+	app.selected_theme_id = strings.clone(SCRATCHPAD_THEME_BUILTIN_WARM)
+	app.selected_theme_name = strings.clone("Warm")
+	if !app_workbench_initialize(app) { return false }
+	init_menus(app)
+	return true
 }
