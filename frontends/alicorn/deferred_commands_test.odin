@@ -179,3 +179,17 @@ test_shutdown_releases_commands_still_queued :: proc(t: ^testing.T) {
 	frame_deferred_action_run(&app, &rt)
 	testing.expect_value(t, len(app.frame_deferred), 0)
 }
+
+// How VoiceOver and other assistive technology open a file from the tree.
+@(test)
+test_an_accessibility_press_on_a_tree_row_opens_the_file :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !deferred_commands_open(&h, t) || !app_harness_settle(&h, "tree") { return }
+	row := tree_semantic_id(fmt.tprintf("b.md"), false)
+	status := testui.step(&h.ui, testui.Input{kind=.Semantic_Action, semantic_id=row, semantic_action=.Press})
+	if !app_harness_expect_ok(&h, "press b.md", status) || !app_harness_settle(&h, "open") { return }
+	testing.expect(t, strings.has_suffix(deferred_commands_active(&h), "b.md"), h.app.error_message)
+}
