@@ -31,7 +31,7 @@ type sessionSmokeFixture struct {
 
 // runNativeSessionRestartSmoke exercises the actual native frontend/backend
 // startup and stop paths in separate processes, while isolating all user state.
-func runNativeSessionRestartSmoke(root, exe string, baseEnv []string, launchArguments ...string) error {
+func runNativeSessionRestartSmoke(root, exe string, baseEnv []string, launchArguments ...string) (retErr error) {
 	smokeRoot, err := os.MkdirTemp("", "scratchpad-session-smoke-")
 	if err != nil {
 		return fmt.Errorf("create isolated native session smoke directory: %w", err)
@@ -40,6 +40,14 @@ func runNativeSessionRestartSmoke(root, exe string, baseEnv []string, launchArgu
 
 	profile := filepath.Join(smokeRoot, "profile")
 	launchEnv := isolatedProfileEnv(baseEnv, profile)
+	if err := verifyIsolatedProfile(launchEnv, smokeRoot); err != nil {
+		return err
+	}
+	unchanged, err := guardRealProfile()
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, unchanged()) }()
 	fixture, err := createSessionSmokeFixture(smokeRoot, profile)
 	if err != nil {
 		return err
@@ -212,7 +220,6 @@ func isolatedProfileEnv(base []string, profile string) []string {
 		_ = os.MkdirAll(localAppData, 0o755)
 		env = setEnv(env, "APPDATA", appData)
 		env = setEnv(env, "LOCALAPPDATA", localAppData)
-		env = setEnv(env, "SCRATCHPAD_CONFIG_DIR", localAppData)
 		env = setEnv(env, "USERPROFILE", profile)
 	} else {
 		_ = os.MkdirAll(profile, 0o755)
@@ -223,7 +230,7 @@ func isolatedProfileEnv(base []string, profile string) []string {
 			env = setEnv(env, "XDG_CONFIG_HOME", xdg)
 		}
 	}
-	return env
+	return setEnv(env, "SCRATCHPAD_CONFIG_DIR", filepath.Dir(profileStateDir(profile)))
 }
 
 func profileStateDir(profile string) string {

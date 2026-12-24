@@ -43,9 +43,9 @@ test_git_diff_deferred_action_owns_snapshot_and_rejects_repository_switch :: pro
 
 	_ = frame_deferred_action_schedule(&app, .Git_Open_Diff, value="later-revision")
 	_ = frame_deferred_action_schedule(&app, .Git_Open_Diff, value="later-revision")
-	testing.expect(t, len(app.frame_deferred) == 2 && app.frame_deferred[0].value == "0123456789abcdef" &&
+	testing.expect(t, len(app.frame_deferred) == 3 && app.frame_deferred[0].value == "0123456789abcdef" &&
 		app.frame_deferred[1].value == "later-revision",
-		"a later request must queue behind the first, and a repeat of it must not queue twice")
+		"later requests must queue behind the first, repeats included")
 
 	delete(app.backend.state.git.root, context.allocator)
 	app.backend.state.git.root, _ = strings.clone("/workspace/second", context.allocator)

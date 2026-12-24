@@ -101,10 +101,17 @@ type recoveryDocument struct {
 	View        ViewState             `json:"view"`
 }
 
+// ConfigDirEnv moves everything Scratchpad saves for a person. The frontend
+// reads the same variable for preferences, themes and logs.
+const ConfigDirEnv = "SCRATCHPAD_CONFIG_DIR"
+
 func DefaultStateDir() (string, error) {
-	root, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
+	root := os.Getenv(ConfigDirEnv)
+	if root == "" {
+		var err error
+		if root, err = os.UserConfigDir(); err != nil {
+			return "", err
+		}
 	}
 	return filepath.Join(root, "scratchpad"), nil
 }

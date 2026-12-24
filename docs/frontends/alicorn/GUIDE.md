@@ -81,7 +81,8 @@ would change the screen. Add a step there when you add a surface.
 
 A command chosen while describing waits for the frame to finish. The command
 decides this itself (`frame_defer_if_describing`), so its callers do not. The
-queue is ordered, runs each request once and then asks for a description.
+queue is ordered. It drops a request only when it repeats the newest one and is
+listed in `deferred_action_coalesces`, and it shows an error when it is full.
 
 Describing has to be safe to repeat. A description that starts backend work must
 remember that it did, whatever the answer: the answer wakes the application, and

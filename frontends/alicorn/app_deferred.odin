@@ -159,6 +159,8 @@ deferred_action_destroy :: proc(action: ^Deferred_Action) {
 	action^ = Deferred_Action{}
 }
 
+// frame_deferred_action_schedule queues a command with copies of its arguments.
+// A command that cannot be queued is lost, so the failure is always shown.
 frame_deferred_action_schedule :: proc(
 	app: ^App,
 	kind: Deferred_Action_Kind,
@@ -181,7 +183,66 @@ frame_deferred_action_schedule :: proc(
 	workspace_root := "",
 	workspace_mutation_kind: Workspace_Mutation_Kind = .None,
 ) -> bool {
-	if app == nil || len(app.frame_deferred) >= MAX_DEFERRED_ACTIONS { return false }
+	if app == nil { return false }
+	if frame_deferred_action_append(app, kind,
+		value=value,
+		document_id=document_id,
+		editor_revision=editor_revision,
+		source_instance_id=source_instance_id,
+		source_start=source_start,
+		source_end=source_end,
+		source_line=source_line,
+		path=path,
+		git_kind=git_kind,
+		git_command=git_command,
+		git_original_path=git_original_path,
+		workbench_content_kind=workbench_content_kind,
+		git_untracked=git_untracked,
+		git_beside=git_beside,
+		discard=discard,
+		source_is_dir=source_is_dir,
+		workspace_root=workspace_root,
+		workspace_mutation_kind=workspace_mutation_kind,
+	) { return true }
+	set_error(app, "Scratchpad could not queue that command. Try it again.")
+	return false
+}
+
+// deferred_action_coalesces lists the requests that mean the same when made
+// twice in a row. Anything else may be a deliberate repeat.
+deferred_action_coalesces :: proc(action: Deferred_Action) -> bool {
+	#partial switch action.kind {
+	case .Git_Refresh, .Search_Refresh, .Drain_Edit_Queue:
+		return true
+	case .Action:
+		return action.value == ACTION_SEMANTIC_FULL
+	}
+	return false
+}
+
+frame_deferred_action_append :: proc(
+	app: ^App,
+	kind: Deferred_Action_Kind,
+	value: string = "",
+	document_id: string = "",
+	editor_revision: u64 = 0,
+	source_instance_id: u64 = 0,
+	source_start: u64 = 0,
+	source_end: u64 = 0,
+	source_line: u64 = 0,
+	path: string = "",
+	git_kind: string = "",
+	git_command: string = "",
+	git_original_path: string = "",
+	workbench_content_kind: Workbench_Content_Kind = .Document,
+	git_untracked := false,
+	git_beside := false,
+	discard := false,
+	source_is_dir := false,
+	workspace_root := "",
+	workspace_mutation_kind: Workspace_Mutation_Kind = .None,
+) -> bool {
+	if len(app.frame_deferred) >= MAX_DEFERRED_ACTIONS { return false }
 	action := Deferred_Action{kind=kind}
 	if len(value) > 0 {
 		value_copy, err := strings.clone(value, context.allocator)
@@ -229,12 +290,12 @@ frame_deferred_action_schedule :: proc(
 		if err != nil { deferred_action_destroy(&action); return false }
 		action.workspace_root = copy
 	}
-	// One request described or delivered twice before the drain is one request.
-	for queued in app.frame_deferred {
-		if deferred_action_equal(queued, action) {
-			deferred_action_destroy(&action)
-			return true
-		}
+	// Only a repeat of the newest request may be dropped: dropping an older one
+	// would reorder the sequence, so that A, B, A would end on B.
+	if count := len(app.frame_deferred); count > 0 && deferred_action_coalesces(action) &&
+	   deferred_action_equal(app.frame_deferred[count-1], action) {
+		deferred_action_destroy(&action)
+		return true
 	}
 	if _, err := append(&app.frame_deferred, action); err != nil {
 		deferred_action_destroy(&action)
@@ -278,12 +339,10 @@ frame_defer_if_describing :: proc(
 	workspace_mutation_kind: Workspace_Mutation_Kind = .None,
 ) -> bool {
 	if app == nil || rt == nil || !alicorn.description_is_open(rt) { return false }
-	if !frame_deferred_action_schedule(app, kind, value=value, path=path, document_id=document_id,
+	_ = frame_deferred_action_schedule(app, kind, value=value, path=path, document_id=document_id,
 		editor_revision=editor_revision, source_start=source_start, source_end=source_end,
 		source_line=source_line, discard=discard, source_is_dir=source_is_dir,
-		workspace_root=workspace_root, workspace_mutation_kind=workspace_mutation_kind) {
-		set_error(app, "Scratchpad could not queue that command. Try it again.")
-	}
+		workspace_root=workspace_root, workspace_mutation_kind=workspace_mutation_kind)
 	// No invalidation here: a description that asks again each pass would never
 	// settle. The drain asks for the next one.
 	return true

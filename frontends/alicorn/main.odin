@@ -5,6 +5,11 @@ import "core:os"
 import "core:strings"
 
 main :: proc() {
+	// Before anything, the logs included, is written to a profile.
+	if !scratchpad_profile_is_safe() {
+		fmt.eprintln("Scratchpad will not run an automated session without SCRATCHPAD_CONFIG_DIR.")
+		os.exit(1)
+	}
 	mem_track_install()
 	context.allocator = mem_track_startup_allocator(context.allocator)
 	context.assertion_failure_proc = scratchpad_consumer_diagnostics_begin()

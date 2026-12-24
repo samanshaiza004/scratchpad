@@ -54,6 +54,16 @@ scratchpad_theme_choice_parse :: proc(name: string) -> (choice: Scratchpad_Theme
 // identity, so changing LOCALAPPDATA does not move it.
 SCRATCHPAD_CONFIG_DIR_ENV :: "SCRATCHPAD_CONFIG_DIR"
 
+// An automated run must name its profile. Moving HOME is not enough: macOS
+// ignores it for an application opened from a bundle, and Windows finds the
+// usual folders by identity.
+scratchpad_profile_is_safe :: proc() -> bool {
+	smoke := os.get_env("SCRATCHPAD_ALICORN_SMOKE", context.temp_allocator)
+	isolated := os.get_env("SCRATCHPAD_ISOLATED_PROFILE", context.temp_allocator)
+	if smoke != "1" && smoke != "true" && isolated != "1" { return true }
+	return os.get_env(SCRATCHPAD_CONFIG_DIR_ENV, context.temp_allocator) != ""
+}
+
 scratchpad_config_root :: proc(allocator := context.allocator) -> (root: string, err: os.Error) {
 	if override, found := os.lookup_env(SCRATCHPAD_CONFIG_DIR_ENV, allocator); found {
 		if override != "" { return override, nil }

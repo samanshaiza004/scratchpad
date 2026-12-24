@@ -67,7 +67,7 @@ test_commands_during_a_description_run_afterwards_in_order :: proc(t: ^testing.T
 	select_document(app, rt, borrowed)
 	testing.expect(t, app_harness_backend_commands(&h) == commands && app.backend.state_generation == generation,
 		"nothing may reach the backend while the description is open")
-	testing.expect_value(t, len(app.frame_deferred), 3)
+	testing.expect_value(t, len(app.frame_deferred), 4)
 	alicorn.end_frame(&ui)
 
 	frame_deferred_action_run(app, rt)
@@ -75,6 +75,60 @@ test_commands_during_a_description_run_afterwards_in_order :: proc(t: ^testing.T
 	testing.expect(t, strings.has_suffix(deferred_commands_active(&h), "a.md"), "the last command should win")
 	testing.expect_value(t, len(app.backend.state.documents), 3)
 	testing.expect_value(t, len(app.frame_deferred), 0)
+}
+
+@(test)
+test_returning_to_an_earlier_command_keeps_its_place_in_order :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !deferred_commands_open(&h, t) || !app_harness_open_file(&h, "a.md") || !app_harness_open_file(&h, "b.md") { return }
+	app, rt := h.app, h.ui.runtime
+	first, second := "", ""
+	for document in app.backend.state.documents {
+		if strings.has_suffix(document.path, "a.md") { first = strings.clone(document.id, context.temp_allocator) }
+		if strings.has_suffix(document.path, "b.md") { second = strings.clone(document.id, context.temp_allocator) }
+	}
+
+	alicorn.invalidate_root(rt, "deferred command order regression")
+	ui, should_build := alicorn.begin_frame(rt)
+	if !testing.expect(t, should_build) { return }
+	select_document(app, rt, first)
+	select_document(app, rt, second)
+	select_document(app, rt, first)
+	testing.expect_value(t, len(app.frame_deferred), 3)
+	alicorn.end_frame(&ui)
+
+	frame_deferred_action_run(app, rt)
+	testing.expect(t, app.backend.state.active == first, "A, B, A should end on A")
+}
+
+@(test)
+test_only_listed_repeats_are_coalesced :: proc(t: ^testing.T) {
+	app: App
+	defer frame_deferred_actions_clear(&app)
+	_ = frame_deferred_action_schedule(&app, .Git_Refresh)
+	_ = frame_deferred_action_schedule(&app, .Git_Refresh)
+	testing.expect_value(t, len(app.frame_deferred), 1)
+	_ = frame_deferred_action_schedule(&app, .Select_Document, value="a")
+	_ = frame_deferred_action_schedule(&app, .Select_Document, value="a")
+	_ = frame_deferred_action_schedule(&app, .Git_Refresh)
+	testing.expect_value(t, len(app.frame_deferred), 4)
+}
+
+@(test)
+test_a_full_queue_reports_the_lost_command :: proc(t: ^testing.T) {
+	app: App
+	defer {
+		frame_deferred_actions_clear(&app)
+		delete(app.error_message, context.allocator)
+	}
+	for _ in 0..<MAX_DEFERRED_ACTIONS { testing.expect(t, frame_deferred_action_schedule(&app, .Select_Document, value="a")) }
+	testing.expect_value(t, app.error_message, "")
+	testing.expect(t, !frame_deferred_action_schedule(&app, .Open_Path, value="/tmp/a.md"))
+	testing.expect(t, app.error_message != "", "a command that could not be queued should be reported")
+	testing.expect_value(t, len(app.frame_deferred), MAX_DEFERRED_ACTIONS)
 }
 
 @(test)

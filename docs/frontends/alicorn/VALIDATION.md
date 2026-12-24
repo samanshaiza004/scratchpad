@@ -78,3 +78,13 @@ A person still has to check these before a release:
   limits in mind;
 - keyboard-only use of a whole session;
 - dragging tabs between windows, and focus when moving between them.
+
+## Profiles
+
+No automated or trial run may touch the real profile. Set
+`SCRATCHPAD_CONFIG_DIR` to a temporary directory: preferences, themes, logs,
+session, recovery and recent workspaces all move there. Changing `HOME` is not
+enough. A smoke run, or any run with `SCRATCHPAD_ISOLATED_PROFILE=1`, refuses to
+start without it. The smoke commands also check the resolved directory before
+launching and fail if a file in the real profile changes, so close Scratchpad
+first.

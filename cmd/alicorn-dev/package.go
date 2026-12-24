@@ -914,7 +914,7 @@ func consumerPackageSmoke(root, executable, tempParent string) error {
 	return consumerPackageSmokeWithOptions(root, executable, tempParent, false)
 }
 
-func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolateWindowsPath bool) error {
+func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolateWindowsPath bool) (retErr error) {
 	smokeRoot, err := os.MkdirTemp(tempParent, ".relocated-smoke-")
 	if err != nil {
 		return err
@@ -943,17 +943,22 @@ func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolat
 		}
 		env = setEnv(env, "APPDATA", configDir)
 		env = setEnv(env, "LOCALAPPDATA", configDir)
-		env = setEnv(env, "SCRATCHPAD_CONFIG_DIR", configDir)
 		env = setEnv(env, "USERPROFILE", smokeRoot)
 	} else {
 		env = setEnv(env, "HOME", smokeRoot)
 		env = setEnv(env, "XDG_CONFIG_HOME", configDir)
 	}
+	env = setEnv(env, "SCRATCHPAD_CONFIG_DIR", configDir)
 	logRoot := filepath.Join(configDir, "Scratchpad", "logs")
-	if runtime.GOOS == "darwin" {
-		logRoot = filepath.Join(smokeRoot, "Library", "Application Support", "Scratchpad", "logs")
-	}
 	env = setEnv(env, "SCRATCHPAD_DIAGNOSTICS_DIR", logRoot)
+	if err := verifyIsolatedProfile(env, smokeRoot); err != nil {
+		return err
+	}
+	unchanged, err := guardRealProfile()
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, unchanged()) }()
 	if err := runCommandWithTimeout(workDir, env, 30*time.Second, executable); err != nil {
 		if logs, globErr := filepath.Glob(filepath.Join(logRoot, "session-*.log")); globErr == nil && len(logs) > 0 {
 			latest := logs[len(logs)-1] // Glob returns names in timestamp order.
