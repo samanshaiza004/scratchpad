@@ -3,6 +3,7 @@ package main
 import "core:testing"
 import "core:fmt"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 connected_titlebar_test_node :: proc(rt: ^alicorn.Runtime, label: string) -> alicorn.Node_ID {
@@ -423,7 +424,7 @@ connected_titlebar_test_selection_decoration_case :: proc(t: ^testing.T, reduce_
 		for kind in ([2]alicorn.Pointer_Kind{.Down, .Up}) {
 			event := alicorn.Pointer_Event{kind=kind, x=x, y=y, button=alicorn.POINTER_BUTTON_PRIMARY}
 			target := alicorn.process_pointer(&rt, event)
-			application_pointer(&app, &rt, event, target)
+			application_pointer(&app, gui.Application_Context(&rt), event, target)
 		}
 		_ = build_app(rawptr(&app), &rt, 1200, 760, 1)
 	}
@@ -553,7 +554,7 @@ connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion
 
 	// Describe the proposal C→before A without touching the application-owned
 	// document array, matching the state delivered by a live drag target change.
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Started,
 		drag_type=SCRATCHPAD_DRAG_TABS,
 		source=ids[2],
@@ -652,7 +653,7 @@ connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion
 
 	// Cancel after the nonzero→zero reversal. Cleanup must still be queued and
 	// snap before the gesture is retired, even though the latest target is zero.
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Cancelled,
 		drag_type=SCRATCHPAD_DRAG_TABS,
 	})
@@ -671,7 +672,7 @@ connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion
 
 	// A successful drop commits the authoritative order once; zeroing paint
 	// translations against the reordered layout should not leave motion active.
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Started,
 		drag_type=SCRATCHPAD_DRAG_TABS,
 		source=ids[2],
@@ -696,7 +697,7 @@ connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion
 		"drop should commit the displayed order and snap to new logical geometry without residual motion")
 
 	// A canceled moved gesture snaps neighboring tabs back to the current order.
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Started,
 		drag_type=SCRATCHPAD_DRAG_TABS,
 		source=ids[1],
@@ -707,7 +708,7 @@ connected_titlebar_test_reorder_motion_case :: proc(t: ^testing.T, reduce_motion
 	_ = build_app(rawptr(&app), &rt, 1200, 760, 1)
 	testing.expect(t, app.document_tab_reorder_motion_cleanup_needed,
 		"a second live drag should establish neighbors to snap on cancellation")
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Cancelled,
 		drag_type=SCRATCHPAD_DRAG_TABS,
 	})

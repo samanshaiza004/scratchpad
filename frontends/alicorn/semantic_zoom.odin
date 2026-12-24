@@ -523,7 +523,8 @@ semantic_zoom_wheel_matches :: proc(mode: Semantic_Zoom_Wheel, modifiers: alicor
 	return primary && modifiers.alt && !modifiers.shift
 }
 
-semantic_zoom_scroll_capture :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
+semantic_zoom_scroll_capture :: proc(app: ^App, host: gui.Application_Context, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp

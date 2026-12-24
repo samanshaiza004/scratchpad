@@ -1,6 +1,7 @@
 package main
 
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 // Keys while the editor owns text input.
 
@@ -9,10 +10,11 @@ import alicorn "alicorn:runtime"
 // document mutation.
 editor_text_key :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
+	host: gui.Application_Context,
 	owner: alicorn.Node_ID,
 	event: alicorn.Application_Text_Key_Event,
 ) -> bool {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp

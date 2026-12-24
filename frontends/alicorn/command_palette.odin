@@ -453,7 +453,7 @@ command_palette_execute :: proc(app: ^App, rt: ^alicorn.Runtime, result: Command
 	id := action_id_for(result.action_id)
 	command_palette_recent_add(app, id)
 	command_palette_close_surface(app, rt, true)
-	application_menu_command(app, rt, id)
+	application_menu_command(app, gui.Application_Context(rt), id)
 	return true
 }
 

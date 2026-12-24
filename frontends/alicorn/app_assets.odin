@@ -1,6 +1,7 @@
 package main
 
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import alicorn_emoji "alicorn:emoji"
 
 SCRATCHPAD_UI_FONT_DATA :: #load("../../.deps/alicorn/assets/fonts/AtkinsonHyperlegibleNext-Variable.ttf")
@@ -17,7 +18,8 @@ Scratchpad_Image_Retirement :: struct {
 
 // Load Scratchpad's bundled faces through Alicorn's public app boundary. The
 // native host owns optional system fallback discovery after this callback.
-scratchpad_application_initialize :: proc(app: ^App, rt: ^alicorn.Runtime) {
+scratchpad_application_initialize :: proc(app: ^App, host: gui.Application_Context) {
+	rt := gui.runtime_of(host)
     previous_temp := context.temp_allocator
     context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
     defer context.temp_allocator = previous_temp

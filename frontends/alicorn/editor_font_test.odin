@@ -6,6 +6,7 @@ import "core:os"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 editor_font_test_owned_string :: proc(value: string, allocator: mem.Allocator) -> string {
 	copy, err := strings.clone(value, allocator)
@@ -134,7 +135,7 @@ test_editor_font_hot_swap_preserves_runtime_state_and_releases_old_faces :: proc
 	}
 
 	fresh_window := Floating_Window_State{owner=&app}
-	floating_window_initialize(&fresh_window, &new_floating)
+	floating_window_initialize(&fresh_window, gui.Application_Context(&new_floating))
 	testing.expect(t, editor_bytes_equal(new_floating.text_engine.monospace_font_data, app.editor_font_data) &&
 		editor_bytes_equal(new_floating.text_engine.monospace_italic_font_data, app.editor_font_italic_data),
 		"a floating window initialized after selection should inherit the selected regular and italic bytes")

@@ -2,9 +2,11 @@ package main
 
 import "core:fmt"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
-application_menu_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) {
+application_menu_command :: proc(app: ^App, host: gui.Application_Context, command: alicorn.Action_ID) {
+	rt := gui.runtime_of(host)
 	if frame_defer_if_describing(app, rt, .Menu_Command, source_start=u64(command)) { return }
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
@@ -305,7 +307,7 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 		semantic_zoom_reveal_input(app, rt, view)
 		clipboard_text := ""
 		if action_id == ACTION_MARKDOWN_SMART_PASTE {
-			text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
+			text, clipboard_ok := gui.clipboard_get(gui.Application_Context(rt), context.allocator)
 			if !clipboard_ok {
 				set_error(app, "Could not read text from the system clipboard.")
 				break
@@ -359,7 +361,7 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 				set_error(app, "Scratchpad did not return the refreshed workspace listing.")
 			}
 			sync_runtime_actions(app, rt)
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 		} else {
 			handle_command_result(app, rt, &response)
 		}
@@ -392,7 +394,7 @@ sync_runtime_actions :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 }
 
-sync_menu_states :: proc(app: ^App) {
+sync_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil { return }
 	composition_active := editor_active_preedit(app)
 	for &item in app.file_items {
@@ -486,7 +488,7 @@ sync_menu_states :: proc(app: ^App) {
 				window_end := active_window.start_byte+u64(len(active_window.source))
 				paste_range_available = start_byte >= active_window.start_byte && end_byte <= window_end
 			}
-			item.state = alicorn.Action_State{enabled=has_text && paste_range_available && app.services.clipboard_text.get_text != nil}
+			item.state = alicorn.Action_State{enabled=has_text && paste_range_available && alicorn.application_services(rt).clipboard_text.get_text != nil}
 		case ACTION_EDIT_SELECT_ALL:
 			item.state = alicorn.Action_State{enabled=has_text && editor_current_byte_length(app, active_document) > 0}
 		case ACTION_EDIT_DELETE_LINE:
@@ -499,7 +501,7 @@ sync_menu_states :: proc(app: ^App) {
 			case ACTION_EDIT_UNDO, ACTION_EDIT_REDO, ACTION_EDIT_CUT, ACTION_EDIT_PASTE, ACTION_EDIT_SELECT_ALL, ACTION_SELECTION_EXPAND:
 				item.state.enabled = false
 			case ACTION_EDIT_COPY:
-				item.state = alicorn.Action_State{enabled=active_view != nil && len(active_view.preedit_text) > 0 && app.services.clipboard_text.set_text != nil}
+				item.state = alicorn.Action_State{enabled=active_view != nil && len(active_view.preedit_text) > 0 && alicorn.application_services(rt).clipboard_text.set_text != nil}
 			}
 		}
 	}

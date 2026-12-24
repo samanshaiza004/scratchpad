@@ -253,7 +253,7 @@ editor_apply_local_replace_with_wire :: proc(
 		view.caret_affinity = .Trailing
 		view.preferred_x_set = false
 	}
-	sync_menu_states(app)
+	sync_menu_states(app, rt)
 	// Text and the next key can arrive in the same SDL pump, before the next
 	// application build refreshes action metadata.
 	sync_runtime_actions(app, rt)
@@ -651,7 +651,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		if was_pinned_edit {pinned_edit_finish(app,rt);app.pinned.force_refresh=true}
 		if was_search_edit { workspace_search_edit_failed(app, rt, Editor_Edit_Intent{workspace_search_edit=true}) }
 		editor_views_prune(app)
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		_, _ = editor_dispatch_next_edit(app)
 		if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 		return
@@ -668,7 +668,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			if was_pinned_edit { pinned_edit_finish(app, rt); app.pinned.force_refresh = true }
 			if was_search_edit { workspace_search_edit_failed(app, rt, Editor_Edit_Intent{workspace_search_edit=true}) }
 			editor_views_prune(app)
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			_, _ = editor_dispatch_next_edit(app)
 			if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 			return
@@ -687,7 +687,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		}
 		editor_remove_edit(app,0)
 		pinned_edit_recompute_optimistic_end(app)
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		_,_ = editor_dispatch_next_edit(app)
 		if run_deferred && len(app.editor_edits)==0 {deferred_actions_run(app,rt)}
 		return
@@ -709,7 +709,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			if intent.pinned_edit {pinned_edit_finish(app,rt);app.pinned.force_refresh=true}
 			if intent.workspace_search_edit { workspace_search_edit_failed(app, rt, Editor_Edit_Intent{workspace_search_edit=true}) }
 			editor_views_prune(app)
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 			return
 		}
@@ -725,7 +725,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 				if intent.pinned_edit {pinned_edit_finish(app,rt);app.pinned.force_refresh=true}
 				if intent.workspace_search_edit { workspace_search_edit_failed(app, rt, Editor_Edit_Intent{workspace_search_edit=true}) }
 				editor_views_prune(app)
-				sync_menu_states(app)
+				sync_menu_states(app, rt)
 				if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 				return
 			}
@@ -798,7 +798,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			}
 		}
 		if stable_document_id_owned { delete(stable_document_id, context.allocator) }
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		_, _ = editor_dispatch_next_edit(app)
 		if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 		return
@@ -818,7 +818,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		changed, refreshed, refresh_message := bridge.backend_consume_wake(&app.backend, context.allocator)
 		if refreshed && changed {
 			sync_runtime_actions(app, rt)
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			tree_sync_workspace(app, rt)
 			editor_views_prune(app)
 		} else if !refreshed {
@@ -846,7 +846,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 		app.editor_window_ready = false
 	}
 	editor_views_prune(app)
-	sync_menu_states(app)
+	sync_menu_states(app, rt)
 	_, _ = editor_dispatch_next_edit(app)
 	if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 }

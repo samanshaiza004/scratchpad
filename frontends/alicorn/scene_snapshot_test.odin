@@ -6,6 +6,7 @@ import "core:log"
 import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import "alicorn:testui"
 import bridge "./bridge"
 

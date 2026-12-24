@@ -37,5 +37,5 @@ build_app :: proc(
 // application_key_dispatch is the rawptr shape alicorn.application_dispatch_key
 // takes; hosts build the same thunk from a typed ui.run callback.
 application_key_dispatch :: proc(state: rawptr, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-	return application_key(cast(^App)state, rt, key)
+	return application_key(cast(^App)state, gui.Application_Context(rt), key)
 }

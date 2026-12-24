@@ -136,12 +136,12 @@ editor_pointer_outside_viewport :: proc(rt: ^alicorn.Runtime, owner_id: alicorn.
 	return dx != 0 || dy != 0, dx, dy
 }
 
-editor_schedule_selection_autoscroll :: proc(app: ^App, outside: bool) {
+editor_schedule_selection_autoscroll :: proc(app: ^App, rt: ^alicorn.Runtime, outside: bool) {
 	if app == nil { return }
 	if outside {
-		_ = gui.ui_schedule_after(app.services.scheduler, .Frequent, EDITOR_SELECTION_AUTOSCROLL_INTERVAL_NS)
+		_ = gui.schedule_after(gui.Application_Context(rt), .Frequent, EDITOR_SELECTION_AUTOSCROLL_INTERVAL_NS)
 	} else {
-		_ = gui.ui_cancel_scheduled_wake(app.services.scheduler, .Frequent)
+		_ = gui.cancel_scheduled_wake(gui.Application_Context(rt), .Frequent)
 	}
 }
 
@@ -188,7 +188,7 @@ editor_update_pointer_selection :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^
 			if dx != 0 { scrolled = alicorn.scroll_region_set_offset_x(rt, app.editor_scroll_owner, owner.scroll_offset_x+dx, "Scratchpad selection drag autoscrolled horizontally") || scrolled }
 		}
 	}
-	editor_schedule_selection_autoscroll(app, outside && scrolled)
+	editor_schedule_selection_autoscroll(app, rt, outside && scrolled)
 	changed := old_anchor != view.selection_anchor || old_caret != view.caret_byte ||
 	           old_anchor_affinity != view.anchor_affinity || old_caret_affinity != view.caret_affinity
 	if changed {
@@ -296,7 +296,7 @@ editor_update_pinned_pointer_selection :: proc(app: ^App, rt: ^alicorn.Runtime, 
 			if dx != 0 { scrolled = alicorn.scroll_region_set_offset_x(rt, app.pinned.owner, owner.scroll_offset_x+dx, "Pinned text selection autoscrolled horizontally") || scrolled }
 		}
 	}
-	editor_schedule_selection_autoscroll(app, outside && scrolled)
+	editor_schedule_selection_autoscroll(app, rt, outside && scrolled)
 	changed := old_anchor != view.selection_anchor || old_caret != view.caret_byte ||
 	           old_anchor_affinity != view.anchor_affinity || old_caret_affinity != view.caret_affinity
 	if changed || scrolled { alicorn.invalidate_root(rt, "Pinned source selection changed") }
@@ -317,7 +317,7 @@ editor_pointer :: proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Point
 				drag_ended = true
 			}
 		}
-		editor_schedule_selection_autoscroll(app, false)
+		editor_schedule_selection_autoscroll(app, rt, false)
 		return
 	}
 	pinned_drag_active:=false

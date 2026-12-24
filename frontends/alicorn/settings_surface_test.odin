@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 settings_test_find_node :: proc(rt: ^alicorn.Runtime, key, label: string) -> alicorn.Node_ID {
 	for id in rt.order {
@@ -167,7 +168,7 @@ test_settings_controls_activate_with_enter_and_space :: proc(t: ^testing.T) {
 
 	// The same order as the native host: the application first, then the control.
 	press :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-		return application_key(app, rt, key) || alicorn.application_route_focused_control_key(rt, key)
+		return application_key(app, gui.Application_Context(rt), key) || alicorn.application_route_focused_control_key(rt, key)
 	}
 
 	editor_category := settings_test_find_node(&rt, "settings-category-1", "")

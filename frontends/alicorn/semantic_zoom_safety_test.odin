@@ -7,6 +7,7 @@ import "core:strings"
 import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 // These regressions share Arendt's real-document/runtime fixtures. No source
@@ -75,7 +76,7 @@ test_semantic_zoom_safety_table_cell_hit_and_preedit_use_exact_source_bytes :: p
 		editor_pointer(rawptr(&f.app), &f.rt, alicorn.Pointer_Event{kind=.Down, button=1, x=x, y=y}, f.app.editor_scroll_owner)
 		testing.expect(t, view.selection_anchor == expected && view.caret_byte == expected,
 			"clicking the second cell must not select a pipe or bytes in the first cell")
-		editor_text_input(&f.app, &f.rt, f.app.editor_scroll_owner,
+		editor_text_input(&f.app, gui.Application_Context(&f.rt), f.app.editor_scroll_owner,
 			alicorn.Hosted_Text_Input_Event{kind=.Preedit, text="入力", selection_end_byte=6})
 		testing.expect(t, view.zoom.depth == 0 && view.preedit_active && view.preedit_replace_start == expected && view.preedit_replace_end == expected,
 			"IME must reveal Full source and start composition at the exact clicked cell byte")
@@ -119,7 +120,7 @@ test_semantic_zoom_safety_stale_revision_pointer_then_ime_in_same_pump :: proc(t
 	editor_pointer(rawptr(&f.app), &f.rt, alicorn.Pointer_Event{kind=.Down, button=1, x=x, y=y}, f.app.editor_scroll_owner)
 	testing.expect(t, view.selection_anchor == before_anchor && view.caret_byte == before_caret,
 		"the production pointer callback must not adopt stale source offsets before the next frame")
-	editor_text_input(&f.app, &f.rt, f.app.editor_scroll_owner,
+	editor_text_input(&f.app, gui.Application_Context(&f.rt), f.app.editor_scroll_owner,
 		alicorn.Hosted_Text_Input_Event{kind=.Preedit, text="日本", selection_end_byte=6})
 	testing.expect(t, view.zoom.depth == 0 && !view.zoom.owned && len(view.zoom.windows) == 0 && view.preedit_active &&
 		view.preedit_replace_start == min(document.anchor_byte, document.cursor_byte) &&
@@ -174,7 +175,7 @@ test_semantic_zoom_safety_idle_optimistic_window_yields_to_revealed_input :: pro
 		testing.expect(t, false, "the actual edit lane must start"); return
 	}
 	defer { for _ in 0..<4 { sync.sema_post(&gate) }; _ = bridge.editor_edit_lane_stop(&f.app.editor_edit_lane) }
-	editor_text_input(&f.app, &f.rt, f.app.editor_scroll_owner,
+	editor_text_input(&f.app, gui.Application_Context(&f.rt), f.app.editor_scroll_owner,
 		alicorn.Hosted_Text_Input_Event{kind=.Commit, text="X"})
 	testing.expect(t, view.zoom.depth == 0 && !view.preedit_recoverable && len(f.app.editor_edits) == 1 &&
 		view.caret_byte == far+1 && view.selection_anchor == far+1,

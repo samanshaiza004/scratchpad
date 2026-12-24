@@ -221,7 +221,7 @@ test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
 		defer scratchpad_workbench_test_destroy(&app)
 		defer delete(app.git.repository_root, context.allocator)
 
-		handle, status := testui.open(&app, scratchpad_render, width=window_width, height=760,
+		handle, status := testui.open_host(&app, scratchpad_render, width=window_width, height=760,
 			render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
 			interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY)
 		if !testing.expect_value(t, status, testui.Status.Ok) { return }

@@ -38,7 +38,8 @@ shutdown_begin :: proc(app: ^App, rt: ^alicorn.Runtime, intent: Shutdown_Intent)
 	app.shutdown_edit_failed = false
 }
 
-application_close_requested :: proc(app: ^App, rt: ^alicorn.Runtime) -> alicorn.Hosted_Close_Result {
+application_close_requested :: proc(app: ^App, host: gui.Application_Context) -> alicorn.Hosted_Close_Result {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -55,20 +56,20 @@ shutdown_cancel :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.shutdown_edit_failed = false
 }
 
-shutdown_finish :: proc(app: ^App) {
+shutdown_finish :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil { return }
 	intent := app.shutdown_intent
 	app.shutdown_intent = .None
 	app.shutdown_edit_failed = false
 	if intent == .Quit_Application {
-		gui.ui_quit_request(app.services.quit)
+		gui.quit(gui.Application_Context(rt))
 	}
 }
 
 shutdown_advance :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || app.shutdown_intent == .None || app.shutdown_edit_failed || len(app.editor_edits) > 0 { return }
 	if shutdown_dirty_document_count(app) > 0 || shutdown_recoverable_document(app) != "" { return }
-	shutdown_finish(app)
+	shutdown_finish(app, rt)
 }
 
 shutdown_save_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -110,7 +111,7 @@ shutdown_discard_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			editor_preedit_clear(&view)
 		}
 	}
-	shutdown_finish(app)
+	shutdown_finish(app, rt)
 }
 
 build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
@@ -174,7 +175,8 @@ build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	}
 }
 
-application_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^alicorn.File_Dialog_Result) {
+application_dialog :: proc(app: ^App, host: gui.Application_Context, result: ^alicorn.File_Dialog_Result) {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -376,7 +378,7 @@ request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alicorn.File_
 		initial_location=app.backend.state.workspace_root,
 		allow_many=false,
 	}
-	if !gui.ui_dialog_show_file(app.services.dialogs, request) {
+	if !gui.open_file_dialog(gui.Application_Context(rt), request) {
 		app.dialog_action = ""
 		clear_dialog_document(app)
 		set_error(app, "The native file dialog could not be opened.")
@@ -395,7 +397,7 @@ request_theme_import_dialog :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		initial_location=app.theme_directory,
 		allow_many=false,
 	}
-	if !gui.ui_dialog_show_file(app.services.dialogs, request) {
+	if !gui.open_file_dialog(gui.Application_Context(rt), request) {
 		app.dialog_action = ""
 		message := "The native theme import dialog could not be opened."
 		set_error(app, message)

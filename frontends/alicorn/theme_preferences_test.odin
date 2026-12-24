@@ -4,6 +4,7 @@ import "core:os"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 Theme_Switch_Test_Nodes :: struct {
@@ -406,7 +407,7 @@ test_theme_switch_is_paint_only_and_preserves_focus_and_identity :: proc(t: ^tes
 	}
 	second := theme_switch_test_render(&app, &rt)
 	second_workbench := rt.nodes[second.workbench]
-	cool_chrome := scratchpad_window_chrome_appearance(rawptr(&app), &rt)
+	cool_chrome := scratchpad_window_chrome_appearance(&app, gui.Application_Context(&rt))
 	testing.expect(t, second.root == first.root && second.workbench == first.workbench &&
 		second.field == first.field && second.paper == first.paper && second.paper_text == first.paper_text,
 		"theme changes should preserve retained control and surface identities")
@@ -452,7 +453,7 @@ test_theme_switch_is_paint_only_and_preserves_focus_and_identity :: proc(t: ^tes
 	_ = scratchpad_theme_select(&app, &rt, .Warm)
 	test_host_describes_next(&rt)
 	third := theme_switch_test_render(&app, &rt)
-	warm_chrome := scratchpad_window_chrome_appearance(rawptr(&app), &rt)
+	warm_chrome := scratchpad_window_chrome_appearance(&app, gui.Application_Context(&rt))
 	testing.expect(t, alicorn.focused_node(&rt) == first.field && third.field == first.field &&
 		rt.nodes[third.workbench].style_environment.theme == app.warm_workbench_theme &&
 		rt.nodes[third.paper_text].style_environment.theme == app.warm_editor_theme,

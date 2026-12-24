@@ -5,6 +5,7 @@ package main
 // back to, so a problem with this one shows up here first.
 
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import webgpu "alicorn:ui/webgpu"
 
 // The update policies for the main window. Tests open the application with the
@@ -19,9 +20,9 @@ SCRATCHPAD_WAKE_UPDATE_POLICY :: alicorn.Wake_Update_Policy.Invalidate_Root
 run_scratchpad_application :: proc(app: ^App) {
 	window_decorations := alicorn.Window_Decoration_Mode.System
 	window_chrome_height: f32
-	window_chrome_metrics: alicorn.Window_Chrome_Metrics_Proc
-	window_chrome_layout: alicorn.Window_Chrome_Layout_Proc
-	window_chrome_appearance: alicorn.Window_Chrome_Appearance_Proc
+	window_chrome_metrics: proc(^App, gui.Application_Context, alicorn.Window_Chrome_Metrics)
+	window_chrome_layout: proc(^App, gui.Application_Context) -> alicorn.Window_Chrome_Layout
+	window_chrome_appearance: proc(^App, gui.Application_Context) -> alicorn.Window_Chrome_Appearance
 	menu_presentation := alicorn.Menu_Presentation.Labels
 	when ODIN_OS == .Darwin {
 		window_decorations = .Content_Title_Bar
@@ -38,11 +39,10 @@ run_scratchpad_application :: proc(app: ^App) {
 	}
 	menus := scratchpad_native_menus(app.menus[:])
 
-	webgpu.run(app, scratchpad_render,
+	program := gui.Program(App){
+		render=scratchpad_render,
 		render_overlays=scratchpad_render_overlays,
-		title="Scratchpad", width=1200, height=760, smoke=app.smoke,
 		on_initialize=scratchpad_application_initialize,
-		on_services=application_services,
 		on_start=application_start,
 		on_wake=application_wake,
 		on_scheduled_wake=application_scheduled_wake,
@@ -56,13 +56,13 @@ run_scratchpad_application :: proc(app: ^App) {
 		on_menu_command=application_menu_command,
 		on_close_requested=application_close_requested,
 		on_dialog=application_dialog,
-		interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY,
-		wake_update_policy=SCRATCHPAD_WAKE_UPDATE_POLICY,
-		menus=menus, menu_presentation=menu_presentation,
+		menu_presentation=menu_presentation,
 		window_decorations=window_decorations,
 		window_chrome_height=window_chrome_height,
 		window_chrome_metrics=window_chrome_metrics,
 		window_chrome_layout=window_chrome_layout,
 		window_chrome_appearance=window_chrome_appearance,
-	)
+		menus=menus,
+	}
+	webgpu.run(app, program, title="Scratchpad", width=1200, height=760, smoke=app.smoke)
 }

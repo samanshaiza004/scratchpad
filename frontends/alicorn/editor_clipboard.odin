@@ -2,6 +2,7 @@ package main
 
 import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 // Cut, copy and paste.
@@ -30,7 +31,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 					set_error(app, "The active text composition is not valid UTF-8; it was not copied.")
 					return
 				}
-				if !alicorn.ClipboardSetText(app.services.clipboard_text, string(view.preedit_text)) {
+				if !gui.clipboard_set(gui.Application_Context(rt), string(view.preedit_text)) {
 					set_error(app, "Could not copy the active text composition to the system clipboard.")
 					return
 				}
@@ -112,7 +113,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 				return
 			}
 		}
-		if !alicorn.ClipboardSetText(app.services.clipboard_text, string(bytes)) {
+		if !gui.clipboard_set(gui.Application_Context(rt), string(bytes)) {
 			set_error(app, "Could not copy text to the system clipboard.")
 			return
 		}
@@ -120,7 +121,7 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 			set_error(app, "The selected text was copied, but Cut could not queue the document edit. The document was not changed.")
 		}
 	case ACTION_EDIT_PASTE:
-		text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
+		text, clipboard_ok := gui.clipboard_get(gui.Application_Context(rt), context.allocator)
 		if !clipboard_ok {
 			set_error(app, "Could not read text from the system clipboard.")
 			return

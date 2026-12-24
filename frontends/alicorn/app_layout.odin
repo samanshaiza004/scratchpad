@@ -108,7 +108,7 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if !scratchpad_styles_ensure(app, rt) { set_error(app, "Could not initialize the warm style palette.") }
 	if app.backend.started {
 		sync_runtime_actions(app, rt)
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		find_sync_focused_edit_menu_states(app, rt)
 		pinned_sync_menu_states(app,rt)
 	}
@@ -565,14 +565,12 @@ build_startup_notice :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtime) {
 	}
 }
 
-scratchpad_content_titlebar_metrics :: proc(state: rawptr, rt: ^alicorn.Runtime, metrics: alicorn.Window_Chrome_Metrics) {
-	app := cast(^App)state
+scratchpad_content_titlebar_metrics :: proc(app: ^App, host: gui.Application_Context, metrics: alicorn.Window_Chrome_Metrics) {
 	if app == nil { return }
 	app.window_chrome_metrics = metrics
 }
 
-scratchpad_content_titlebar_layout :: proc(state: rawptr, rt: ^alicorn.Runtime) -> alicorn.Window_Chrome_Layout {
-	app := cast(^App)state
+scratchpad_content_titlebar_layout :: proc(app: ^App, host: gui.Application_Context) -> alicorn.Window_Chrome_Layout {
 	if app == nil { return {} }
 	return alicorn.Window_Chrome_Layout{
 		header=app.window_chrome_header_node,

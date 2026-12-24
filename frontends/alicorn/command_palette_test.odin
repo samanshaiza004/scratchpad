@@ -3,6 +3,7 @@ package main
 import "core:testing"
 import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import alikit "alikit:command_palette"
 import bridge "./bridge"
 
@@ -133,8 +134,8 @@ test_command_palette_focus_keyboard_and_dismissal_are_local :: proc(t: ^testing.
 	testing.expect(t, app.command_palette_open && rt.focused == app.command_palette_node,
 		"opening the palette should move focus into its query field after that node exists")
 
-	down_handled := application_key(&app, &rt, .Down)
-	escape_handled := application_key(&app, &rt, .Escape)
+	down_handled := application_key(&app, gui.Application_Context(&rt), .Down)
+	escape_handled := application_key(&app, gui.Application_Context(&rt), .Escape)
 	testing.expect(t, down_handled && escape_handled && !app.command_palette_open,
 		"palette navigation and Escape should be consumed locally instead of leaking to the workspace")
 
@@ -295,7 +296,7 @@ test_command_palette_yields_navigation_during_ime_composition :: proc(t: ^testin
 		return
 	}
 	selection_before := app.command_palette_component.selection.id
-	handled := application_key(&app, &rt, .Down)
+	handled := application_key(&app, gui.Application_Context(&rt), .Down)
 	interaction, found := alicorn.text_field_interaction(&rt, query_node)
 	testing.expect(t, !handled && app.command_palette_open && found && interaction.composition_active &&
 		app.command_palette_component.selection.id == selection_before,

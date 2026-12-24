@@ -5,6 +5,7 @@ import "core:os"
 import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 @(test)
@@ -82,7 +83,7 @@ test_workspace_background_context_menu_targets_root_without_changing_selection :
 	if key, key_ok := alicorn.node_identity_key(&rt, background_target); key_ok {
 		background_event.target_key = key
 	}
-	application_pointer(&app, &rt, background_event, background_target)
+	application_pointer(&app, gui.Application_Context(&rt), background_event, background_target)
 	testing.expect(t, alicorn.context_menu_is_open(&rt) && app.workspace_context_target == .Workspace_Root,
 		"a secondary click on empty tree space should open the explicit workspace-root context target")
 	testing.expect(t, app.tree_focused_path == "seed.txt" && alicorn.semantic_focus_state(&rt).id == semantic_before.id,
@@ -152,7 +153,7 @@ workspace_context_menu_test_open_background :: proc(t: ^testing.T, app: ^App, rt
 	}
 	target := alicorn.process_pointer(rt, event)
 	if key, key_ok := alicorn.node_identity_key(rt, target); key_ok { event.target_key = key }
-	application_pointer(app, rt, event, target)
+	application_pointer(app, gui.Application_Context(rt), event, target)
 	testing.expect(t, alicorn.context_menu_is_open(rt) && app.workspace_context_target == .Workspace_Root,
 		"empty tree space should reopen the workspace-root context menu")
 }

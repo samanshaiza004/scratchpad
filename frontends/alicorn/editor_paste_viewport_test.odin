@@ -92,7 +92,9 @@ editor_paste_test_viewport :: proc(t: ^testing.T, scenario: Editor_Paste_Test_Ca
 	if scenario == .Edge { paste = "\nnew row" }
 	if scenario == .Long { paste = "\nfirst\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\neighth\nninth\ntenth\nlast" }
 	clipboard := Editor_Test_Clipboard{text=paste, read_ok=true, write_ok=true}
-	app.services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), get_text=editor_test_clipboard_get_text, set_text=editor_test_clipboard_set_text}
+	services: alicorn.Application_Host_Services
+	services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), get_text=editor_test_clipboard_get_text, set_text=editor_test_clipboard_set_text}
+	alicorn.application_services_bind(&rt, &services)
 	app.editor_views = make([dynamic]Editor_View_State, 0, allocator=context.allocator)
 	app.editor_row_targets = make([dynamic]Editor_Row_Target, 0, allocator=context.allocator)
 	defer {

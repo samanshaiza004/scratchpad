@@ -21,10 +21,11 @@ editor_pair_closer_for_opener :: proc(opener: u8) -> u8 {
 
 editor_text_input :: proc(
 	app: ^App,
-	rt: ^alicorn.Runtime,
+	host: gui.Application_Context,
 	owner: alicorn.Node_ID,
 	event: alicorn.Hosted_Text_Input_Event,
 ) {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -34,7 +35,7 @@ editor_text_input :: proc(
 			_ = command_palette_capture_initial_text(app, rt, event.text)
 		} else if event.kind == .Cancel {
 			if editor_preedit_cancel_for_owner(app, owner) {
-				sync_menu_states(app)
+				sync_menu_states(app, rt)
 				if rt != nil { sync_runtime_actions(app, rt) }
 			}
 		}
@@ -46,7 +47,7 @@ editor_text_input :: proc(
 	if event.kind == .Cancel {
 		cleared := editor_preedit_cancel_for_owner(app, owner)
 		if cleared {
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			if rt != nil {
 				sync_runtime_actions(app, rt)
 			}
@@ -70,7 +71,7 @@ editor_text_input :: proc(
 	if view.preedit_recoverable && view.preedit_document_instance_id != 0 &&
 	   view.preedit_document_instance_id != document.instance_id {
 		set_error(app, "Committed input belongs to the previous document instance. Use Edit > Copy or Discard Recovery before editing this reopened document.")
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		if rt != nil {
 			sync_runtime_actions(app, rt)
 		}
@@ -80,7 +81,7 @@ editor_text_input :: proc(
 	if event.kind == .Preedit {
 		if view.preedit_recoverable {
 			set_error(app, "A committed composition still needs recovery. Use Edit > Copy before starting another composition.")
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			if rt != nil {
 				sync_runtime_actions(app, rt)
 			}
@@ -89,7 +90,7 @@ editor_text_input :: proc(
 		if !editor_preedit_update(view, event.text, event.selection_start_byte, event.selection_end_byte) {
 			set_error(app, "Could not retain the active IME preedit text.")
 		}
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		if rt != nil {
 			sync_runtime_actions(app, rt)
 		}
@@ -100,7 +101,7 @@ editor_text_input :: proc(
 	if len(event.text) == 0 {
 		if view.preedit_active && !view.preedit_recoverable {
 			editor_preedit_clear(view)
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			if rt != nil {
 				sync_runtime_actions(app, rt)
 			}
@@ -116,7 +117,7 @@ editor_text_input :: proc(
 			} else {
 				set_error(app, "Committed input is being held for manual recovery. Use Edit > Copy or Discard Recovery before editing this document.")
 			}
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			sync_runtime_actions(app, rt)
 			return
 		}
@@ -125,7 +126,7 @@ editor_text_input :: proc(
 		// bounded recovery buffer and retry the original source span.
 		if !editor_preedit_append_recovery(view, event.text) {
 			set_error(app, "Committed input was refused because the recovery buffer is full. Earlier text remains available; use Edit > Copy or Discard Recovery.")
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			sync_runtime_actions(app, rt)
 			if rt != nil {
 				_ = alicorn.text_input_target_set_suspended(rt, owner, true)
@@ -135,7 +136,7 @@ editor_text_input :: proc(
 		if !editor_held_text_apply(app, rt, view, document.id) {
 			failure_reason := app.error_message
 			set_error(app, fmt.tprintf("Committed input was appended to the recovery text, but the combined edit was rejected (%s). Use Edit > Copy to recover the text.", failure_reason))
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			sync_runtime_actions(app, rt)
 			if rt != nil {
 				if editor_preedit_recovery_is_full(view) { _ = alicorn.text_input_target_set_suspended(rt, owner, true) }
@@ -184,7 +185,7 @@ editor_text_input :: proc(
 						view.auto_pair_closer = closer
 						view.auto_pair_valid = true
 						editor_preedit_clear(view)
-						sync_menu_states(app)
+						sync_menu_states(app, rt)
 						sync_runtime_actions(app, rt)
 						return
 					}
@@ -196,7 +197,7 @@ editor_text_input :: proc(
 	if editor_apply_local_typing_replace(app, rt, start_byte, end_byte, replacement, resulting_caret, resulting_caret,
 		recoverable_ime_commit=true) {
 		editor_preedit_clear(view)
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		sync_runtime_actions(app, rt)
 	} else {
 		failure_reason := app.error_message
@@ -209,7 +210,7 @@ editor_text_input :: proc(
 		} else {
 			set_error(app, "The input method committed text but the edit was rejected and could not be retained for retry.")
 		}
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		sync_runtime_actions(app, rt)
 	}
 }
@@ -253,7 +254,7 @@ editor_held_text_apply :: proc(app: ^App, rt: ^alicorn.Runtime, view: ^Editor_Vi
 		resulting_caret, resulting_caret, recoverable_ime_commit=true) { return false }
 	editor_preedit_clear(view)
 	editor_resume_text_input_target(app, rt, document_id)
-	sync_menu_states(app)
+	sync_menu_states(app, rt)
 	sync_runtime_actions(app, rt)
 	return true
 }
@@ -298,13 +299,13 @@ editor_copy_recoverable_preedit :: proc(app: ^App, rt: ^alicorn.Runtime, documen
 		set_error(app, "The committed recovery text is not valid UTF-8; it was not copied or discarded.")
 		return false
 	}
-	if !alicorn.ClipboardSetText(app.services.clipboard_text, string(view.preedit_text)) {
+	if !gui.clipboard_set(gui.Application_Context(rt), string(view.preedit_text)) {
 		set_error(app, "Could not copy the committed recovery text. It remains available in this document.")
 		return false
 	}
 	editor_preedit_clear(view)
 	editor_resume_text_input_target(app, rt, document_id)
-	sync_menu_states(app)
+	sync_menu_states(app, rt)
 	sync_runtime_actions(app, rt)
 	set_error(app, "Committed composition copied to the clipboard; the document was left unchanged.")
 	return true
@@ -318,7 +319,7 @@ editor_discard_recoverable_preedit :: proc(app: ^App, rt: ^alicorn.Runtime, docu
 	if !view.preedit_active || !view.preedit_recoverable { return false }
 	editor_preedit_clear(view)
 	editor_resume_text_input_target(app, rt, document_id)
-	sync_menu_states(app)
+	sync_menu_states(app, rt)
 	sync_runtime_actions(app, rt)
 	set_error(app, "Committed composition recovery text was explicitly discarded; the document source was left unchanged.")
 	return true

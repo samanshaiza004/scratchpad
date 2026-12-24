@@ -235,7 +235,7 @@ test_undo_waits_for_pending_optimistic_edit_and_restores_selection :: proc(t: ^t
 	testing.expect(t, owner_before_found && owner_before.scroll_offset_y > EDITOR_ROW_HEIGHT*800,
 		"Undo regression should move the visible list far away from its original caret line")
 	sync_runtime_actions(&app, &rt)
-	sync_menu_states(&app)
+	sync_menu_states(&app, &rt)
 	_, undo_state_before, undo_action_found := alicorn.action_lookup(&rt, action_id_for(ACTION_EDIT_UNDO))
 	testing.expect(t, undo_action_found && !undo_state_before.enabled && !app.edit_items[0].state.enabled,
 		"Undo should initially follow the backend's empty history state")
@@ -273,7 +273,7 @@ test_undo_waits_for_pending_optimistic_edit_and_restores_selection :: proc(t: ^t
 		"Undo should queue a matching source-relative reveal for the restored cursor after the viewport moved away")
 
 	sync_runtime_actions(&app, &rt)
-	sync_menu_states(&app)
+	sync_menu_states(&app, &rt)
 	testing.expect(t, action_enabled(&app.backend.state, ACTION_EDIT_REDO),
 		"Undo should publish enabled Redo metadata before the frontend dispatches the next history step")
 	dispatch_action(&app, &rt, ACTION_EDIT_REDO)
@@ -560,14 +560,14 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	if second_found {
 		view.selection_anchor = second_line.source_start
 		view.caret_byte = second_line.source_start
-		_ = editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Backspace})
+		_ = editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Backspace})
 	}
 	joined_line, joined_found := editor_window_line(&view.optimistic_window, 0)
 	testing.expect(t, joined_found, "Backspace at line start should leave the joined line available")
 	if joined_found {
 		view.selection_anchor = joined_line.source_end
 		view.caret_byte = joined_line.source_end
-		_ = editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Delete})
+		_ = editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Delete})
 	}
 	fourth_line, fourth_found := editor_window_line(&view.optimistic_window, 1)
 	testing.expect(t, fourth_found, "the trailing indented line should remain addressable after cross-line joins")
@@ -578,10 +578,10 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		second_enter_handled := test_host_key(&app, &rt, .Return)
 		testing.expect(t, first_enter_handled && second_enter_handled,
 			"the focused editor viewport should consume both Enter keys")
-		tab_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab})
+		tab_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab})
 		testing.expect(t, tab_handled && strings.has_suffix(string(view.optimistic_window.source), "      fourth"),
 			"Tab should insert one four-space indentation unit immediately without yielding editor focus")
-		shift_tab_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab, shift=true})
+		shift_tab_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab, shift=true})
 		testing.expect(t, shift_tab_handled && strings.has_suffix(string(view.optimistic_window.source), "  fourth"),
 			"Shift+Tab should remove one indentation unit from the current line through the same replacement lane")
 		test_host_text_input(

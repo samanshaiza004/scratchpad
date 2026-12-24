@@ -371,7 +371,7 @@ test_macos_content_titlebar_uses_retained_tab_and_drag_regions :: proc(t: ^testi
 	app.backend.state.active = "doc-one"
 	testing.expect(t, scratchpad_workbench_test_initialize(&app), "titlebar tabs should use the initialized workbench model")
 	defer scratchpad_workbench_test_destroy(&app)
-	scratchpad_content_titlebar_metrics(rawptr(&app), &rt, alicorn.Window_Chrome_Metrics{
+	scratchpad_content_titlebar_metrics(&app, gui.Application_Context(&rt), alicorn.Window_Chrome_Metrics{
 		header={0, 0, 900, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
 		content_start_x=80,
 		display_scale=2,
@@ -385,7 +385,7 @@ test_macos_content_titlebar_uses_retained_tab_and_drag_regions :: proc(t: ^testi
 	alicorn.container_end(&ui)
 	alicorn.end_frame(&ui)
 
-	layout := scratchpad_content_titlebar_layout(rawptr(&app), &rt)
+	layout := scratchpad_content_titlebar_layout(&app, gui.Application_Context(&rt))
 	header, header_found := alicorn.node_info(&rt, layout.header)
 	testing.expect(t, header_found && header.bounds == alicorn.Rect{0, 0, 900, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
 		"the measured titlebar header should match the retained top-row bounds")
@@ -873,18 +873,18 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 		}
 	}
 	delete(rows)
-	_ = application_key(&app, &rt, .Right)
+	_ = application_key(&app, gui.Application_Context(&rt), .Right)
 	testing.expect(t, tree_test_paths_equal(app.tree_focused_path, "src/nested/first.txt"), "Right on an expanded folder should focus its first child")
-	_ = application_key(&app, &rt, .Left)
+	_ = application_key(&app, gui.Application_Context(&rt), .Left)
 	testing.expect(t, tree_test_paths_equal(app.tree_focused_path, "src/nested"), "Left on a child should focus its parent folder")
-	_ = application_key(&app, &rt, .Left)
+	_ = application_key(&app, gui.Application_Context(&rt), .Left)
 	navigation_nested_index := tree_directory_index(&app, nested_source_path)
 	testing.expect(t, navigation_nested_index >= 0 && !app.tree_directories[navigation_nested_index].expanded,
 		fmt.tprintf("Left on an expanded folder should collapse it (focused=%s, expanded=%v, model=%d)",
 			app.tree_focused_path,
 			navigation_nested_index >= 0 && app.tree_directories[navigation_nested_index].expanded,
 			u64(app.workspace_tree_state.model.focused_id)))
-	_ = application_key(&app, &rt, .Right)
+	_ = application_key(&app, gui.Application_Context(&rt), .Right)
 	navigation_nested_index = tree_directory_index(&app, nested_source_path)
 	testing.expect(t, navigation_nested_index >= 0 && app.tree_directories[navigation_nested_index].expanded, "Right on a collapsed folder should expand it")
 	rows = make([dynamic]Tree_Row, 0, allocator=context.temp_allocator)
@@ -896,7 +896,7 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 		}
 	}
 	delete(rows)
-	_ = application_key(&app, &rt, .Workspace_Rename)
+	_ = application_key(&app, gui.Application_Context(&rt), .Workspace_Rename)
 	testing.expect(t, app.workspace_mutation_kind == .Rename && app.workspace_mutation_name.text == "first.txt",
 		"F2 on the focused workspace item should open Rename with its current basename")
 	workspace_mutation_cancel(&app, &rt)
@@ -915,7 +915,7 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 		"the context-menu pointer target should remain active after hit testing")
 	application_pointer(
 		&app,
-		&rt,
+		gui.Application_Context(&rt),
 		context_event,
 		context_target,
 	)
@@ -935,7 +935,7 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 	workspace_mutation_cancel(&app, &rt)
 	workspace_mutation_focus_after_frame(&app, &rt)
 	if !test_render_workspace_tree(t, &app, &rt) { return }
-	_ = application_key(&app, &rt, .Context_Menu)
+	_ = application_key(&app, gui.Application_Context(&rt), .Context_Menu)
 	testing.expect(t, alicorn.context_menu_is_open(&rt), "Shift+F10 should open the context menu for the focused tree item")
 	testing.expect(t, tree_test_paths_equal(app.workspace_context_path, "src/nested/first.txt"),
 		"keyboard invocation should preserve the focused semantic tree target")
@@ -966,8 +966,10 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 		if clone_error == nil { append(&old_ids, id) }
 	}
 	file_drag_record: Workspace_File_Drag_Record
-	app.services.file_drag = alicorn.File_Drag_Service{data=&file_drag_record, start=workspace_file_drag_record_start}
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	services: alicorn.Application_Host_Services
+	services.file_drag = alicorn.File_Drag_Service{data=&file_drag_record, start=workspace_file_drag_record_start}
+	alicorn.application_services_bind(&rt, &services)
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Started,
 		drag_type=SCRATCHPAD_DRAG_WORKSPACE,
 		source=tree_semantic_id("src", true),
@@ -989,7 +991,7 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 	expected_drag_destination := tree_normalize_separators("archive/src", tree_preferred_separator(&app))
 	testing.expect(t, drag_target_found && drag_should_move && drag_destination == expected_drag_destination,
 		fmt.tprintf("drag should resolve archive/src destination (target_found=%t target=%s move=%t destination=%s expected=%s sep=%c)", drag_target_found, drag_target_path, drag_should_move, drag_destination, expected_drag_destination, tree_preferred_separator(&app)))
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Dropped,
 		drag_type=SCRATCHPAD_DRAG_WORKSPACE,
 		source=tree_semantic_id("src", true),
@@ -1024,12 +1026,12 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 		}
 	}
 	testing.expect(t, tree_test_paths_equal(app.tree_focused_path, "archive/src/nested/first.txt"), fmt.tprintf("tree focus should follow a moved descendant by component-aware path remapping (got %s)", app.tree_focused_path))
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Started,
 		drag_type=SCRATCHPAD_DRAG_WORKSPACE,
 		source=tree_semantic_id("stable.txt", false),
 	})
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Dropped,
 		drag_type=SCRATCHPAD_DRAG_WORKSPACE,
 		source=tree_semantic_id("stable.txt", false),
@@ -1041,12 +1043,12 @@ test_workspace_directory_move_preserves_editor_views_tree_expansion_and_focus ::
 	collision_entry := tree_normalize_separators("archive/stable.txt", tree_preferred_separator(&app))
 	testing.expect(t, tree_directory_has_entry(&app, "", "stable.txt") && tree_directory_has_entry(&app, "archive", collision_entry),
 		"a file-drop collision should preserve both source and destination entries")
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Started,
 		drag_type=SCRATCHPAD_DRAG_WORKSPACE,
 		source=tree_semantic_id("move-me.txt", false),
 	})
-	application_drag(&app, &rt, alicorn.Drag_Event{
+	application_drag(&app, gui.Application_Context(&rt), alicorn.Drag_Event{
 		kind=.Dropped,
 		drag_type=SCRATCHPAD_DRAG_WORKSPACE,
 		source=tree_semantic_id("move-me.txt", false),

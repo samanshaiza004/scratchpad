@@ -4,6 +4,7 @@ import "core:strings"
 import "core:testing"
 import "core:mem"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 editor_stale_window_test_render :: proc(app: ^App, rt: ^alicorn.Runtime, document: bridge.State_Document) {
@@ -321,7 +322,7 @@ test_stale_document_window_remains_visible_and_read_only_until_fresh_revision ::
 	view.caret_byte = 4
 	view.selection_anchor = 4
 	caret_before := view.caret_byte
-	backspace_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Backspace})
+	backspace_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Backspace})
 	testing.expect(t, !backspace_handled && len(app.editor_edits) == 0 && view.caret_byte == caret_before &&
 		view.optimistic_window_ready && string(view.optimistic_window.source) == string(optimistic_source[:]),
 		"stale presentation must reject edits without destroying the newest optimistic source snapshot")

@@ -22,7 +22,8 @@ document_tab_semantic_id :: proc(document_id: string) -> alicorn.Semantic_ID {
 	return alicorn.Semantic_ID{namespace=TAB_SEMANTIC_NAMESPACE, value=hash}
 }
 
-application_drag :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Drag_Event) {
+application_drag :: proc(app: ^App, host: gui.Application_Context, event: alicorn.Drag_Event) {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -125,13 +126,13 @@ workspace_drag_capture_source :: proc(app: ^App, event: alicorn.Drag_Event) -> b
 // never reach here and keep the retained-only behaviour.
 workspace_drag_export_source :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app == nil || rt == nil || app.workspace_drag_kind != .Workspace { return false }
-	if app.workspace_drag_source_path == "" || app.services.file_drag.start == nil { return false }
+	if app.workspace_drag_source_path == "" || alicorn.application_services(rt).file_drag.start == nil { return false }
 	root := app.backend.state.workspace_root
 	if root == "" { root = app.tree_root_path }
 	if root == "" { return false }
 	absolute_path, path_error := os.join_path({root, app.workspace_drag_source_path}, context.temp_allocator)
 	if path_error != nil || absolute_path == "" { return false }
-	if !gui.ui_file_drag_start(app.services.file_drag, absolute_path) { return false }
+	if !gui.start_file_drag(gui.Application_Context(rt), absolute_path) { return false }
 	_ = alicorn.drag_cancel(rt)
 	return true
 }

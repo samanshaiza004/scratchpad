@@ -7,6 +7,7 @@ import "core:sync"
 import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 PAGING_TEST_LINES :: 3000
@@ -94,7 +95,7 @@ paging_test_run :: proc(t: ^testing.T, app: ^App, rt: ^alicorn.Runtime, name: st
 	paging_test_settle(t, app, rt, name)
 	for step in steps {
 		for _ in 0..<step.count {
-			_ = editor_text_key(app, rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=step.key, shift=step.shift})
+			_ = editor_text_key(app, gui.Application_Context(rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=step.key, shift=step.shift})
 			if wait_for_each { paging_test_settle(t, app, rt, name) } else { editor_paste_test_frame(app, rt) }
 		}
 	}

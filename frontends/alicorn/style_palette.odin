@@ -26,7 +26,7 @@ scratchpad_theme_register :: proc(rt: ^alicorn.Runtime, theme: alicorn.Style_The
 		recipe.state_transitions.hovered.surface = {duration=HOVER_TRANSITION, easing=.Ease}
 		recipe.state_transitions.pressed.surface = {response=.Immediate}
 	}
-	return gui.style_theme_register(rt, theme)
+	return gui.style_theme_register(gui.Application_Context(rt), theme)
 }
 
 scratchpad_styles_ensure :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
@@ -318,8 +318,8 @@ scratchpad_motion_policy_hash_u64 :: proc(hash, value: u64) -> u64 {
 
 // The host continues to own integrated title-bar rendering and behavior; this
 // callback only supplies colors from the currently selected workbench theme.
-scratchpad_window_chrome_appearance :: proc(state: rawptr, rt: ^alicorn.Runtime) -> alicorn.Window_Chrome_Appearance {
-	app := cast(^App)state
+scratchpad_window_chrome_appearance :: proc(app: ^App, host: gui.Application_Context) -> alicorn.Window_Chrome_Appearance {
+	rt := gui.runtime_of(host)
 	if app == nil || rt == nil || app.workbench_theme == 0 { return {} }
 	return alicorn.Window_Chrome_Appearance{
 		defined=true,

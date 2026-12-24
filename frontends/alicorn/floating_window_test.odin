@@ -69,7 +69,9 @@ test_floating_preview_and_save_preserve_primary_document :: proc(t: ^testing.T) 
 	defer editor_views_destroy(&app.editor_views, context.allocator)
 	app.primary_runtime = &rt
 	opened_window: alicorn.Hosted_Window_Description
-	app.services.windows = alicorn.Hosted_Window_Service{data=rawptr(&opened_window), open=floating_test_accept_open}
+	services: alicorn.Application_Host_Services
+	services.windows = alicorn.Hosted_Window_Service{data=rawptr(&opened_window), open=floating_test_accept_open}
+	alicorn.application_services_bind(&rt, &services)
 	opened := bridge.backend_command(&app.backend, "open_path", path=first_path, disposition="preview")
 	testing.expect(t, opened.ok, "the sole preview should open")
 	bridge.backend_command_result_destroy(&opened, context.allocator)

@@ -17,7 +17,7 @@ reach for the runtime, and delete it when the last call goes.
 - **Diagnostic**: tracing and capture tools.
 
 Calls with an `alicorn:ui` form are historical and are replaced, not listed: host services
-(`ui.ui_schedule_after`, `ui.ui_window_close`, ...), `ui.style_theme_register`, and the
+(`ui.schedule_after`, `ui.close_window`, ...), `ui.style_theme_register`, and the
 semantic set helpers, which are plain `bit_set` literals.
 
 ## Missing API
@@ -25,6 +25,7 @@ semantic set helpers, which are plain `bit_set` literals.
 | Functions | Why |
 |---|---|
 | `visual_part_attach`, `visual_part_core`, `visual_part_extension_id`, `position_child`, `positioned` | `alicorn:ui` cannot author the parts of a custom control or place a child at a point. |
+| `application_services` | `alicorn:ui` performs host requests but cannot say beforehand whether the window supports one, which Paste, Copy and a native file drag need to know. |
 | `surface_shape_rounded_corners` | `alicorn:ui` has no way to build a surface shape. |
 | `semantic_collection_begin`, `semantic_collection_item` | `alicorn:ui` cannot publish a virtualized list as a collection. |
 

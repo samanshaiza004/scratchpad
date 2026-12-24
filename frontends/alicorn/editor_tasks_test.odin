@@ -113,7 +113,9 @@ test_task_marker_cut_keeps_source_editor_valid :: proc(t: ^testing.T) {
 		app: App
 		rt := alicorn.new_runtime({0, 0, 800, 180})
 		clipboard := Editor_Test_Clipboard{read_ok=true, write_ok=true}
-		app.services.clipboard_text = {data=rawptr(&clipboard), get_text=editor_test_clipboard_get_text, set_text=editor_test_clipboard_set_text}
+		services: alicorn.Application_Host_Services
+		services.clipboard_text = {data=rawptr(&clipboard), get_text=editor_test_clipboard_get_text, set_text=editor_test_clipboard_set_text}
+		alicorn.application_services_bind(&rt, &services)
 		app.backend.started = true
 		documents := [?]bridge.State_Document{{id="task-cut", path="tasks.md", language="markdown", editor_revision=1, line_count=3, byte_length=u64(len(original))}}
 		app.backend.state.active = "task-cut"

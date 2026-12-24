@@ -24,7 +24,7 @@ handle_command_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^bridge.B
 			pinned_edit_finish(app, rt, false)
 		}
 		sync_runtime_actions(app, rt)
-		sync_menu_states(app)
+		sync_menu_states(app, rt)
 		tree_sync_workspace(app, rt)
 		if prune_editor_state { editor_views_prune(app) }
 		if app.editor_window_ready && !document_is_open(&app.backend.state, app.editor_window.document_id) {

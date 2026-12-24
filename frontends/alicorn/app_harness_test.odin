@@ -80,7 +80,7 @@ app_harness_open :: proc(
 	init_menus(app)
 	app.backend_library = strings.clone(library)
 	app.workspace_path = strings.clone(workspace)
-	application_start(app, gui.Application_Waker{data=h, wake=proc(data: rawptr) {
+	application_begin(app, gui.Application_Waker{data=h, wake=proc(data: rawptr) {
 		sync.atomic_add(&(cast(^App_Harness)data).pending_wakes, 1)
 	}})
 	if !testing.expect(t, app.backend.started, app.error_message) { return false }
@@ -93,33 +93,35 @@ app_harness_open :: proc(
 		binding = {command=action_id_for(actions[index]), strokes=h.binding_strokes[index][:], scope="Global", preempt_text=true}
 	}
 	status: testui.Status
-	h.ui, status = testui.open(app, app_harness_render, width=1200, height=760,
+	h.ui, status = testui.open_host(app, app_harness_render, width=1200, height=760,
 		render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
 		on_key=proc(state: rawptr, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-			return application_key(cast(^App)state, rt, key)
+			return application_key(cast(^App)state, gui.Application_Context(rt), key)
 		},
 		on_text_key=proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
-			return editor_text_key(cast(^App)state, rt, owner, event)
+			return editor_text_key(cast(^App)state, gui.Application_Context(rt), owner, event)
 		},
 		on_text_input=proc(state: rawptr, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Application_Text_Input_Event) {
-			editor_text_input(cast(^App)state, rt, owner, {
+			editor_text_input(cast(^App)state, gui.Application_Context(rt), owner, {
 				kind=alicorn.Hosted_Text_Input_Kind(int(event.kind)), text=event.text,
 				selection_start_byte=event.selection_start_byte, selection_end_byte=event.selection_end_byte,
 			})
 		},
 		on_scroll_capture=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Scroll_Event, target: alicorn.Node_ID) -> bool {
-			return semantic_zoom_scroll_capture(cast(^App)state, rt, event, target)
+			return semantic_zoom_scroll_capture(cast(^App)state, gui.Application_Context(rt), event, target)
 		},
 		on_drag=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Drag_Event) {
-			application_drag(cast(^App)state, rt, event)
+			application_drag(cast(^App)state, gui.Application_Context(rt), event)
 		},
 		on_pointer=proc(state: rawptr, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
-			application_pointer(cast(^App)state, rt, event, target)
+			application_pointer(cast(^App)state, gui.Application_Context(rt), event, target)
 		},
 		on_wake=proc(state: rawptr, rt: ^alicorn.Runtime) {
 			application_wake(cast(^App)state, gui.Application_Context(rt))
 		},
-		on_command=application_menu_command,
+		on_command=proc(app: ^App, rt: ^alicorn.Runtime, action: alicorn.Action_ID) {
+			application_menu_command(app, gui.Application_Context(rt), action)
+		},
 		bindings=alicorn.Binding_Table{bindings=h.bindings[:]},
 		interaction_update_policy=interaction_update_policy,
 		wake_update_policy=wake_update_policy,
@@ -235,13 +237,13 @@ test_host_describes_next :: proc(rt: ^alicorn.Runtime) {
 }
 
 test_host_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
-	handled := application_key(app, rt, key)
+	handled := application_key(app, gui.Application_Context(rt), key)
 	if handled { test_host_describes_next(rt) }
 	return handled
 }
 
 test_host_text_input :: proc(app: ^App, rt: ^alicorn.Runtime, owner: alicorn.Node_ID, event: alicorn.Hosted_Text_Input_Event) {
-	editor_text_input(app, rt, owner, event)
+	editor_text_input(app, gui.Application_Context(rt), owner, event)
 	test_host_describes_next(rt)
 }
 

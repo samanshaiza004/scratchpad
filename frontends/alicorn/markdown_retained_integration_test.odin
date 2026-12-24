@@ -226,7 +226,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 		view.selection_anchor, view.caret_byte = first_visual_source_end, first_visual_source_end
 		view.anchor_affinity, view.caret_affinity = .Trailing, .Trailing
 		wrapped_down := editor_text_key(
-			&app, &rt, app.editor_scroll_owner,
+			&app, gui.Application_Context(&rt), app.editor_scroll_owner,
 			alicorn.Application_Text_Key_Event{key=.Down},
 		)
 		after_down_line, after_down_found := editor_line_for_source(&app.editor_window, view.caret_byte)
@@ -234,7 +234,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 			view.caret_byte > first_visual_source_end,
 			"Down should move to the next shaped visual row within the same logical source line")
 		wrapped_up := editor_text_key(
-			&app, &rt, app.editor_scroll_owner,
+			&app, gui.Application_Context(&rt), app.editor_scroll_owner,
 			alicorn.Application_Text_Key_Event{key=.Up},
 		)
 		up_line, up_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
@@ -244,7 +244,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 		view.selection_anchor, view.caret_byte = first_visual_source_end, first_visual_source_end
 		view.anchor_affinity, view.caret_affinity = .Trailing, .Trailing
 		wrapped_shift_down := editor_text_key(
-			&app, &rt, app.editor_scroll_owner,
+			&app, gui.Application_Context(&rt), app.editor_scroll_owner,
 			alicorn.Application_Text_Key_Event{key=.Down, shift=true},
 		)
 		shift_line, shift_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
@@ -411,7 +411,7 @@ test_markdown_metadata_pending_to_ready_keeps_retained_row_geometry :: proc(t: ^
 			editor_pointer(rawptr(&app), &rt, down, down_target)
 			move := alicorn.Pointer_Event{kind=.Move, x=split_x+150, y=split_y}
 			move_target := alicorn.process_pointer(&rt, move)
-			application_pointer(&app, &rt, move, move_target)
+			application_pointer(&app, gui.Application_Context(&rt), move, move_target)
 			pending_split_reflow := rt.invalidated && rt.layout_pending
 			_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
 			narrow_split_row_height := alicorn.virtual_list_height_index_item_height(&view.wrap_height_index, int(wrapped_line.logical_line))

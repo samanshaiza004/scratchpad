@@ -2,6 +2,7 @@ package main
 
 import "core:strings"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 import alikit_tree "alikit:tree_view"
 
@@ -418,7 +419,7 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 	case .Conflict_Keep_Mine:
 		editor_resolve_conflict(app, rt, action.value, true)
 	case .Menu_Command:
-		application_menu_command(app, rt, alicorn.Action_ID(action.source_start))
+		application_menu_command(app, gui.Application_Context(rt), alicorn.Action_ID(action.source_start))
 	case .Dispatch_Action:
 		dispatch_action(app, rt, action.value)
 	case .Drain_Edit_Queue:
@@ -467,7 +468,7 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 	case .Action:
 		if !manual_folding_run_action(app, rt, action.value, action.document_id,
 			action.source_instance_id, action.editor_revision) {
-			application_menu_command(app, rt, action_id_for(action.value))
+			application_menu_command(app, gui.Application_Context(rt), action_id_for(action.value))
 		}
 	case:
 		set_error(app, "Scratchpad received an unsupported deferred frame action.")

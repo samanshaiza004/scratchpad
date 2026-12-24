@@ -6,6 +6,7 @@ import "core:sync"
 import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import "alicorn:testui"
 
 // Scratchpad relies on its host to describe the window after an interaction or
@@ -145,7 +146,7 @@ test_screen_is_current_after_every_command :: proc(t: ^testing.T) {
 
 	screen_command(&h, ACTION_WORKSPACE_SEARCH_OPEN)
 	for name in ([]string{"other", "sample"}) {
-		application_menu_command(h.app, h.ui.runtime, action_id_for(ACTION_FILE_QUICK_OPEN))
+		application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(ACTION_FILE_QUICK_OPEN))
 		_ = app_harness_describe(&h)
 		_ = app_harness_settle(&h, "quick open")
 		screen_type(&h, "quick open", name)
@@ -183,7 +184,7 @@ test_screen_is_current_after_every_control :: proc(t: ^testing.T) {
 	screen_key(&h, "search", .Down, 3)
 	screen_press_all(&h, "search")
 	screen_leave(&h, "search")
-	application_menu_command(h.app, h.ui.runtime, action_id_for(ACTION_WORKSPACE_SETTINGS))
+	application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(ACTION_WORKSPACE_SETTINGS))
 	_ = app_harness_describe(&h)
 	screen_press_all(&h, "settings", keep_settings=true)
 	screen_leave(&h, "settings")
@@ -286,14 +287,14 @@ test_screen_is_current_in_source_projections :: proc(t: ^testing.T) {
 	for passage in ([][2]u64{{16, 400}, {900, 1100}}) {
 		screen_focus_editor(&h)
 		screen_caret(&h, passage[0], passage[1])
-		application_menu_command(h.app, h.ui.runtime, action_id_for(ACTION_PIN_SELECTION))
+		application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(ACTION_PIN_SELECTION))
 		_ = app_harness_describe(&h)
 		_ = app_harness_settle(&h, "pin")
 	}
 	testing.expect(t, h.app.pinned.visible && len(h.app.pinned.snapshot.ranges) == 2, "both passages should be pinned")
 	screen_key(&h, "pins", .Down, 4)
 	screen_key(&h, "pins", .Up, 1)
-	application_menu_command(h.app, h.ui.runtime, action_id_for(ACTION_PINNED_FOCUS))
+	application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(ACTION_PINNED_FOCUS))
 	_ = app_harness_describe(&h)
 	pins, _ := alicorn.node_info(h.ui.runtime, h.app.pinned.owner)
 	at := [2]f32{pins.bounds.x+120, pins.bounds.y+90}
@@ -307,7 +308,7 @@ test_screen_is_current_in_source_projections :: proc(t: ^testing.T) {
 	h.app.pinned.visible = true
 	_ = app_harness_describe(&h)
 	for action in ([]string{ACTION_PINNED_MOVE_DOWN, ACTION_PINNED_MOVE_UP, ACTION_PINNED_REMOVE, ACTION_PINNED_REMOVE, ACTION_PINNED_TOGGLE}) {
-		application_menu_command(h.app, h.ui.runtime, action_id_for(action))
+		application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(action))
 		_ = app_harness_describe(&h)
 		_ = app_harness_settle(&h, action)
 	}
@@ -346,7 +347,7 @@ test_a_command_chosen_while_describing_runs_once :: proc(t: ^testing.T) {
 	screen_focus_editor(&h)
 	before, _ := find_document(&h.app.backend.state, h.app.backend.state.active)
 	lines := before.line_count
-	application_menu_command(h.app, h.ui.runtime, action_id_for(ACTION_VIEW_COMMAND_PALETTE))
+	application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(ACTION_VIEW_COMMAND_PALETTE))
 	_ = app_harness_describe(&h)
 	screen_type(&h, "command palette", "Duplicate Line")
 	screen_key(&h, "command palette", .Return)
@@ -354,7 +355,7 @@ test_a_command_chosen_while_describing_runs_once :: proc(t: ^testing.T) {
 	testing.expect(t, !h.app.command_palette_open && len(h.app.frame_deferred) == 0, "the palette should close and its command should run")
 	testing.expectf(t, after.line_count == lines+1, "one line should be duplicated once: %d lines became %d", lines, after.line_count)
 
-	application_menu_command(h.app, h.ui.runtime, action_id_for(ACTION_FILE_QUICK_OPEN))
+	application_menu_command(h.app, gui.Application_Context(h.ui.runtime), action_id_for(ACTION_FILE_QUICK_OPEN))
 	_ = app_harness_describe(&h)
 	_ = app_harness_settle(&h, "quick open")
 	screen_type(&h, "quick open", "other")

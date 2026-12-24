@@ -156,7 +156,7 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 				return true
 			}
 		}
-		if app.services.clipboard_text.set_text == nil || !alicorn.ClipboardSetText(app.services.clipboard_text, selected) {
+		if alicorn.application_services(rt).clipboard_text.set_text == nil || !gui.clipboard_set(gui.Application_Context(rt), selected) {
 			set_error(app, "Could not copy selected text to the system clipboard.")
 			if action_id == ACTION_EDIT_CUT {
 				_ = alicorn.set_text_selection(rt, node_id, start, start)
@@ -171,8 +171,8 @@ find_text_field_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, actio
 			// The app-owned string is synchronized at the next description.
 		}
 	case ACTION_EDIT_PASTE:
-		if app == nil || app.services.clipboard_text.get_text == nil { return true }
-		text, clipboard_ok := alicorn.ClipboardGetText(app.services.clipboard_text, allocator=context.allocator)
+		if app == nil || alicorn.application_services(rt).clipboard_text.get_text == nil { return true }
+		text, clipboard_ok := gui.clipboard_get(gui.Application_Context(rt), context.allocator)
 		if !clipboard_ok {
 			set_error(app, "Could not read text from the system clipboard.")
 			return true
@@ -280,7 +280,7 @@ find_sync_focused_edit_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			// current selection/history and safely consume no-op commands.
 			item.state = alicorn.Action_State{enabled=!interaction.composition_active}
 		case ACTION_EDIT_PASTE:
-			item.state = alicorn.Action_State{enabled=!interaction.composition_active && app.services.clipboard_text.get_text != nil}
+			item.state = alicorn.Action_State{enabled=!interaction.composition_active && alicorn.application_services(rt).clipboard_text.get_text != nil}
 		}
 		_ = alicorn.action_update(rt,
 			alicorn.Action_Descriptor{id=item.command, name=string_for_action_id(item.command), label=item.label},

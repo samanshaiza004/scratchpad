@@ -140,7 +140,17 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 	return bridge.backend_stop(&app.backend, session=&session)
 }
 
-application_start :: proc(app: ^App, waker: gui.Application_Waker) {
+application_start :: proc(app: ^App, host: gui.Application_Context) {
+	application_begin(app, gui.waker(host))
+	if app.appearance_fixture_workbench {
+		// One fixture-only deadline lets document loading settle before the host
+		// captures at one second. It adds no periodic wake to ordinary operation.
+		_ = gui.schedule_after(host, .Opportunistic, 1_200_000_000)
+	}
+}
+
+// application_begin starts the backend and workers, which wake through waker.
+application_begin :: proc(app: ^App, waker: gui.Application_Waker) {
 	app.waker = waker
 	app.theme_compiler.waker = waker
 	start_backend(app)
@@ -158,15 +168,6 @@ application_start :: proc(app: ^App, waker: gui.Application_Waker) {
 	if app.backend.started && app.live_theme.path != "" {
 		scratchpad_live_theme_start(&app.live_theme, waker)
 	}
-	if app.appearance_fixture_workbench {
-		// One fixture-only deadline lets document loading settle before the host
-		// captures at one second. It adds no periodic wake to ordinary operation.
-		_ = gui.ui_schedule_after(app.services.scheduler, .Opportunistic, 1_200_000_000)
-	}
-}
-
-application_services :: proc(app: ^App, services: gui.UI_Host_Services) {
-	app.services = services
 }
 
 // The wake diagnostic fingerprint covers only the compact presentation
@@ -197,8 +198,8 @@ application_selection_diagnostic_revision_advance :: proc(app: ^App) {
 	}
 }
 
-application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
-	rt := cast(^alicorn.Runtime)ctx
+application_wake :: proc(app: ^App, host: gui.Application_Context) {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -299,7 +300,7 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 				}
 			}
 			sync_runtime_actions(app, rt)
-			sync_menu_states(app)
+			sync_menu_states(app, rt)
 			tree_sync_workspace(app, rt)
 			editor_views_prune(app)
 			editor_window_rejection_clear(app)
@@ -315,7 +316,7 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 	workspace_address_take_completion(app, rt)
 	if floating := app.floating_window; floating != nil && !document_is_open(&app.backend.state, floating.document_id) {
 		floating.return_to_tabs = false
-		gui.ui_window_close(app.services.windows)
+		gui.close_window(gui.Application_Context(rt))
 	}
 	application_visible_window_wake(app, rt, &app.visible_window_lane)
 	if floating := app.floating_window; floating != nil && floating.visible_window_lane.thread != nil {
@@ -336,7 +337,7 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 				editor_handle_edit_result(floating_app, floating.runtime, &edit_result, run_deferred=false)
 				floating_editor_scope_leave(floating, floating_app, &floating_scope)
 				sync_runtime_actions(app, rt)
-				sync_menu_states(app)
+				sync_menu_states(app, rt)
 				if len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 			}
 		} else { editor_handle_edit_result(app, rt, &edit_result) }
@@ -351,7 +352,8 @@ application_wake :: proc(app: ^App, ctx: gui.Application_Context) {
 	}
 }
 
-application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alicorn.Scheduled_Wake_Class) {
+application_scheduled_wake :: proc(app: ^App, host: gui.Application_Context, class: alicorn.Scheduled_Wake_Class) {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -366,7 +368,7 @@ application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alico
 				return
 			}
 		}
-		editor_schedule_selection_autoscroll(app, false)
+		editor_schedule_selection_autoscroll(app, rt, false)
 		return
 	}
 	if document, found := find_document(&app.backend.state, app.backend.state.active); found {
@@ -378,7 +380,7 @@ application_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime, class: alico
 			}
 		}
 	}
-	editor_schedule_selection_autoscroll(app, false)
+	editor_schedule_selection_autoscroll(app, rt, false)
 }
 
 set_error :: proc(app: ^App, message: string) {

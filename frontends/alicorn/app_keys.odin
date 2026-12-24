@@ -1,6 +1,7 @@
 package main
 
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 // Application key routing: which surface a key belongs to.
 
@@ -12,7 +13,8 @@ picker_focus_query :: proc(rt: ^alicorn.Runtime, key: alicorn.Application_Key, q
 	}
 }
 
-application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Application_Key) -> bool {
+application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.Application_Key) -> bool {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
@@ -74,7 +76,7 @@ application_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.Applicatio
 					editor_resume_text_input_target(app, rt, app.pinned.edit_document_id)
 					set_error(app, "")
 				}
-				sync_menu_states(app)
+				sync_menu_states(app, rt)
 				sync_runtime_actions(app, rt)
 				return true
 			}

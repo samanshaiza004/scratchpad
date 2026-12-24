@@ -142,7 +142,6 @@ App :: struct {
 	editor_window_rejected_request: bridge.Visible_Window_Request,
 	editor_window_request_rejected: bool,
 	waker:                  gui.Application_Waker,
-	services:               gui.UI_Host_Services,
 	workspace_path:         string,
 	backend_library:        string,
 	error_message:          string,

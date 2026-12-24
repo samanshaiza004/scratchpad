@@ -5,6 +5,7 @@ import "core:mem"
 import "core:strings"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 Editor_Test_Clipboard :: struct {
@@ -150,13 +151,15 @@ test_editor_clipboard_commands_preserve_bounds_and_utf8 :: proc(t: ^testing.T) {
 	app.editor_edits = make([dynamic]Editor_Edit_Intent, 0, allocator=context.allocator)
 	app.editor_window = window
 	app.editor_window_ready = true
-	app.services.clipboard_text = alicorn.Clipboard_Service{
+	services: alicorn.Application_Host_Services
+	services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		get_text=editor_test_clipboard_get_text,
 		set_text=editor_test_clipboard_set_text,
 	}
 	init_menus(&app)
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 640, 480})
+	alicorn.application_services_bind(&rt, &services)
 	defer {
 		for index := len(app.editor_edits)-1; index >= 0; index -= 1 { editor_remove_edit(&app, index) }
 		delete(app.editor_edits)
@@ -307,7 +310,8 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 	app.backend.started = true
 	app.backend.state.active = "ime-commit-doc"
 	clipboard := Editor_Test_Clipboard{write_ok=true}
-	app.services.clipboard_text = alicorn.Clipboard_Service{
+	services: alicorn.Application_Host_Services
+	services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		set_text=editor_test_clipboard_set_text,
 	}
@@ -320,6 +324,7 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 	app.editor_window_ready = true
 	app.editor_scroll_owner = 41
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 640, 480})
+	alicorn.application_services_bind(&rt, &services)
 	defer {
 		for index := len(app.editor_edits)-1; index >= 0; index -= 1 { editor_remove_edit(&app, index) }
 		delete(app.editor_edits)
@@ -336,13 +341,13 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 	view.selection_anchor = 6
 	view.caret_byte = 11
 	preedit := alicorn.Hosted_Text_Input_Event{kind=.Preedit, text="かな", selection_start_byte=0, selection_end_byte=0}
-	editor_text_input(&app, &rt, app.editor_scroll_owner, preedit)
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, preedit)
 	testing.expect(t, view.preedit_active && len(app.editor_edits) == 0 && string(app.editor_window.source) == "hello world",
 		"IME preedit must be frontend-only and must not call Caliber or mutate committed bytes")
-	tab_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab, shift=true})
+	tab_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Tab, shift=true})
 	testing.expect(t, tab_handled && view.preedit_active && string(app.editor_window.source) == "hello world",
 		"Tab and Shift+Tab should be consumed during composition without leaving the text target or changing source")
-	editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Cancel})
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Cancel})
 	testing.expect(t, !view.preedit_active && len(app.editor_edits) == 0 && string(app.editor_window.source) == "hello world",
 		"IME cancellation must clear composition without changing source or queueing a replacement")
 	oversized, oversized_error := make([]u8, int(bridge.MAX_EDIT_BYTES)+1, allocator=context.temp_allocator)
@@ -350,22 +355,22 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 	if oversized_error == nil {
 		defer delete(oversized, context.temp_allocator)
 		for &byte in oversized { byte = 'x' }
-		editor_text_input(&app, &rt, app.editor_scroll_owner, preedit)
-		editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text=string(oversized)})
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, preedit)
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text=string(oversized)})
 		testing.expect(t, view.preedit_active && string(view.preedit_text) == string(oversized) &&
 			view.preedit_replace_start == 6 && view.preedit_replace_end == 11 && len(app.editor_edits) == 0 &&
 			string(app.editor_window.source) == "hello world" && strings.contains(app.error_message, "retryable composition"),
 			"a rejected committed composition must remain visibly retryable over its original selection without mutating source")
-		editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Cancel})
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Cancel})
 		testing.expect(t, view.preedit_active && view.preedit_recoverable && string(view.preedit_text) == string(oversized) &&
 			string(app.editor_window.source) == "hello world" && len(app.editor_edits) == 0,
 			"the host's empty terminal TEXT_EDITING cancel must preserve a rejected but committed TEXT_INPUT for recovery")
 		set_error(&app, "")
-		editor_text_input(&app, &rt, app.editor_scroll_owner, preedit)
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, preedit)
 		testing.expect(t, view.preedit_active && view.preedit_recoverable && string(view.preedit_text) == string(oversized) &&
 			strings.contains(app.error_message, "Edit > Copy"),
 			"a new IME preedit must not overwrite committed text that is still awaiting explicit recovery")
-		editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="日本"})
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="日本"})
 		testing.expect(t, view.preedit_active && view.preedit_recoverable &&
 			editor_preedit_recovery_is_full(view) && len(view.preedit_text) == len(oversized) &&
 			editor_bytes_equal(view.preedit_text, oversized) &&
@@ -373,7 +378,7 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 			string(app.editor_window.source) == "hello world" && strings.contains(app.error_message, "buffer is full"),
 			"a commit received after an oversized initial recovery must be refused without changing its retained bytes")
 		for _ in 0..<32 {
-			editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="z"})
+			editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="z"})
 		}
 		testing.expect(t, len(view.preedit_text) == len(oversized) && editor_bytes_equal(view.preedit_text, oversized) &&
 			editor_preedit_recovery_is_full(view),
@@ -393,8 +398,8 @@ test_editor_ime_cancel_and_commit_are_local_until_one_replacement_is_queued :: p
 			"Edit Copy should recover the complete committed text, clear its overlay only after success, and leave source unchanged")
 	}
 
-	editor_text_input(&app, &rt, app.editor_scroll_owner, preedit)
-	editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="日本"})
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, preedit)
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="日本"})
 	testing.expect(t, len(app.editor_edits) == 1 && app.editor_edits[0].start_byte == 6 && app.editor_edits[0].end_byte == 11 &&
 		string(app.editor_edits[0].replacement) == "日本" && view.optimistic_window_ready &&
 		string(view.optimistic_window.source) == "hello 日本",
@@ -431,8 +436,10 @@ test_editor_recovery_commits_are_bounded_and_suspend_text_input :: proc(t: ^test
 	app.editor_window = window
 	app.editor_window_ready = true
 	clipboard := Editor_Test_Clipboard{write_ok=true}
-	app.services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
+	services: alicorn.Application_Host_Services
+	services.clipboard_text = alicorn.Clipboard_Service{data=rawptr(&clipboard), set_text=editor_test_clipboard_set_text}
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 640, 480})
+	alicorn.application_services_bind(&rt, &services)
 	defer {
 		for index := len(app.editor_edits)-1; index >= 0; index -= 1 { editor_remove_edit(&app, index) }
 		delete(app.editor_edits)
@@ -480,13 +487,13 @@ test_editor_recovery_commits_are_bounded_and_suspend_text_input :: proc(t: ^test
 	for &byte in chunk { byte = 'c' }
 	remaining := EDITOR_IME_RECOVERY_MAX_BYTES-1-len(view.preedit_text)
 	for remaining >= len(chunk) {
-		editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text=string(chunk)})
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text=string(chunk)})
 		remaining -= len(chunk)
 	}
 	if remaining > 0 {
-		editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text=string(chunk[:remaining])})
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text=string(chunk[:remaining])})
 	}
-	editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="xy"})
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="xy"})
 	testing.expect(t, view.preedit_recoverable && len(view.preedit_text) == EDITOR_IME_RECOVERY_MAX_BYTES+1 &&
 		len(view.preedit_recovery_storage) == EDITOR_IME_RECOVERY_MAX_BYTES+1 &&
 		string(view.preedit_text[:len("seed")]) == "seed" &&
@@ -499,7 +506,7 @@ test_editor_recovery_commits_are_bounded_and_suspend_text_input :: proc(t: ^test
 		"the app callback should suspend the already-retained native target immediately when recovery reaches its cap")
 	storage_address := rawptr(&view.preedit_recovery_storage[0])
 	for _ in 0..<32 {
-		editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="overflow"})
+		editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="overflow"})
 	}
 	testing.expect(t, len(view.preedit_text) == EDITOR_IME_RECOVERY_MAX_BYTES+1 &&
 		len(view.preedit_recovery_storage) == EDITOR_IME_RECOVERY_MAX_BYTES+1 &&
@@ -566,13 +573,15 @@ test_editor_clipboard_commands_do_not_clobber_active_ime_composition :: proc(t: 
 	app.editor_window = window
 	app.editor_window_ready = true
 	app.editor_scroll_owner = 51
-	app.services.clipboard_text = alicorn.Clipboard_Service{
+	services: alicorn.Application_Host_Services
+	services.clipboard_text = alicorn.Clipboard_Service{
 		data=rawptr(&clipboard),
 		get_text=editor_test_clipboard_get_text,
 		set_text=editor_test_clipboard_set_text,
 	}
 	init_menus(&app)
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 640, 480})
+	alicorn.application_services_bind(&rt, &services)
 	defer {
 		for index := len(app.editor_edits)-1; index >= 0; index -= 1 { editor_remove_edit(&app, index) }
 		delete(app.editor_edits)
@@ -588,7 +597,7 @@ test_editor_clipboard_commands_do_not_clobber_active_ime_composition :: proc(t: 
 	view := &app.editor_views[view_index]
 	view.selection_anchor, view.caret_byte = 1, 2
 	preedit := alicorn.Hosted_Text_Input_Event{kind=.Preedit, text="xy", selection_start_byte=1, selection_end_byte=2}
-	editor_text_input(&app, &rt, app.editor_scroll_owner, preedit)
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, preedit)
 	testing.expect(t, view.preedit_active && view.preedit_replace_start == 1 && view.preedit_replace_end == 2 &&
 		string(app.editor_window.source) == "abc" && len(app.editor_edits) == 0,
 		"IME preedit should own a transient replacement span without mutating source")
@@ -619,7 +628,7 @@ test_editor_clipboard_commands_do_not_clobber_active_ime_composition :: proc(t: 
 		view.preedit_active && view.preedit_replace_start == 1 && view.preedit_replace_end == 2 &&
 		string(app.editor_window.source) == "abc",
 		"Cut, Paste, Select All, and Undo during composition must not mutate clipboard/source or discard its original span")
-	editor_text_input(&app, &rt, app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="Z"})
+	editor_text_input(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Hosted_Text_Input_Event{kind=.Commit, text="Z"})
 	testing.expect(t, len(app.editor_edits) == 1 && app.editor_edits[0].start_byte == 1 && app.editor_edits[0].end_byte == 2 &&
 		string(app.editor_edits[0].replacement) == "Z" && string(view.optimistic_window.source) == "aZc" && !view.preedit_active,
 		"a late IME commit after rejected menu commands should still replace the original source selection exactly once")

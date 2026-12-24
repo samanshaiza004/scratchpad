@@ -3,6 +3,7 @@ package main
 import "core:testing"
 import "core:fmt"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 @(test)
 test_editor_font_picker_filter_handles_large_catalog_and_terms :: proc(t: ^testing.T) {
@@ -201,7 +202,7 @@ test_editor_font_picker_keeps_settings_modal_behind_and_restores_family_focus ::
 		"the open picker should expose both the bundled default and a searchable system-family result")
 	background_size_control, background_found := alicorn.node_by_key(&rt, alicorn.key_string("settings-editor-font-size-up"), .Button)
 	if background_found {
-		application_pointer(&app, &rt, alicorn.Pointer_Event{kind=.Down, button=alicorn.POINTER_BUTTON_PRIMARY}, background_size_control)
+		application_pointer(&app, gui.Application_Context(&rt), alicorn.Pointer_Event{kind=.Down, button=alicorn.POINTER_BUTTON_PRIMARY}, background_size_control)
 	}
 	testing.expect(t, background_found && app.editor_font_picker_open && !app.editor_font_pending,
 		"a pointer aimed at the obscured Settings size control should not change editor typography while the picker is open")

@@ -357,7 +357,7 @@ workbench_group_render :: proc(
 						if gui.column(ui, label="floating-document-placeholder", height=-1, grow=1, align=.Center, justify=.Center, gap=10) {
 							centered_text(ui, "This document is open in its own window.", muted=true)
 							if gui.button(ui, "Return to tabs", key="floating-document-return-main", width=140, height=32, variant=.Toolbar) {
-								floating_window_return_to_tabs(app)
+								floating_window_return_to_tabs(app, rt)
 							}
 						}
 					} else if app.backend.state.active != document.id {

@@ -2,6 +2,7 @@ package main
 
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import "alicorn:testui"
 import bridge "./bridge"
 
@@ -10,7 +11,7 @@ import bridge "./bridge"
 
 screens_test_open :: proc(t: ^testing.T, app: ^App) -> (handle: testui.Test_Handle(App), ok: bool) {
 	status: testui.Status
-	handle, status = testui.open(app, scratchpad_render, width=1200, height=760,
+	handle, status = testui.open_host(app, scratchpad_render, width=1200, height=760,
 		render_overlays=scratchpad_render_overlays, initialize=screens_test_initialize,
 		interaction_update_policy=SCRATCHPAD_INTERACTION_UPDATE_POLICY)
 	ok = testing.expectf(t, status == .Ok, "open Scratchpad: %v (%s)", status, testui.last_turn_diagnostic(&handle))
@@ -18,7 +19,7 @@ screens_test_open :: proc(t: ^testing.T, app: ^App) -> (handle: testui.Test_Hand
 }
 
 screens_test_initialize :: proc(state: rawptr, rt: ^alicorn.Runtime) {
-	scratchpad_application_initialize(cast(^App)state, rt)
+	scratchpad_application_initialize(cast(^App)state, gui.Application_Context(rt))
 }
 
 screens_expect_text :: proc(t: ^testing.T, handle: ^testui.Test_Handle(App), text: string) -> bool {

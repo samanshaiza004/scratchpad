@@ -6,6 +6,7 @@ import "core:strings"
 import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 @(test)
@@ -458,13 +459,13 @@ test_read_only_editor_emits_only_realized_monospace_rows :: proc(t: ^testing.T) 
 				editor_pointer(rawptr(&app), &rt, alicorn.Pointer_Event{kind=.Up, x=click_x, y=click_y, button=1}, 0)
 
 				semantic_focus_before_vertical_key := alicorn.semantic_focus_state(&rt).id
-				vertical_tree_handled := application_key(&app, &rt, .Down)
+				vertical_tree_handled := application_key(&app, gui.Application_Context(&rt), .Down)
 				testing.expect(t, !vertical_tree_handled && rt.focused == app.editor_scroll_owner &&
 					alicorn.semantic_focus_state(&rt).id == semantic_focus_before_vertical_key,
 					"vertical keys outside this editor slice must not fall through to workspace-tree navigation")
 				clicked_caret := view.caret_byte
 				selection_revision_before_right := app.selection_diagnostic_revision
-				right_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Right})
+				right_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Right})
 				testing.expect(t, right_handled && view.caret_byte > clicked_caret,
 					"Right should move the read-only caret locally without an authoritative edit")
 				when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
@@ -472,20 +473,20 @@ test_read_only_editor_emits_only_realized_monospace_rows :: proc(t: ^testing.T) 
 						"keyboard caret navigation should advance the selection diagnostic revision")
 				}
 				anchor_before_extend := view.selection_anchor
-				shift_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Right, shift=true})
+				shift_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Right, shift=true})
 				testing.expect(t, shift_handled && view.selection_anchor == anchor_before_extend && view.caret_byte > view.selection_anchor,
 					"Shift+Right should extend a directional frontend-local selection")
 				view.caret_byte = line.source_start
 				view.selection_anchor = line.source_start
 				view.caret_affinity = .Leading
 				view.anchor_affinity = .Leading
-				word_right_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Word_Right})
+				word_right_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Word_Right})
 				word_right_caret := view.caret_byte
 				testing.expect(t, word_right_handled, "the editor should consume a platform-normalized word-right key")
 				testing.expect(t, word_right_caret > line.source_start, "word-right should move to a later Runa word boundary")
 				view.caret_byte = line.source_start
 				view.selection_anchor = line.source_start
-				word_extend_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Word_Right, shift=true})
+				word_extend_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Word_Right, shift=true})
 				testing.expect(t, word_extend_handled && view.selection_anchor == line.source_start && view.caret_byte > line.source_start,
 					"Shift+word-right should extend a frontend-local directional selection through Runa boundaries")
 				// Start at a nonzero column on a long row, then move through a one-character row and
@@ -499,14 +500,14 @@ test_read_only_editor_emits_only_realized_monospace_rows :: proc(t: ^testing.T) 
 				_ = alicorn.process_pointer(&rt, alicorn.Pointer_Event{kind=.Up, x=preferred_click_x, y=preferred_click_y, button=1})
 				editor_pointer(rawptr(&app), &rt, alicorn.Pointer_Event{kind=.Up, x=preferred_click_x, y=preferred_click_y, button=1}, 0)
 				first_caret := view.caret_byte
-				down_short := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down})
+				down_short := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down})
 				short_caret := view.caret_byte
-				down_long := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down, shift=true})
+				down_long := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down, shift=true})
 				long_caret := view.caret_byte
 				selection_anchor_after_shift_down := view.selection_anchor
-				up_short := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Up, shift=true})
+				up_short := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Up, shift=true})
 				up_caret := view.caret_byte
-			down_restore := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down, shift=true})
+			down_restore := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Down, shift=true})
 				testing.expect(t, preferred_target == app.editor_scroll_owner && down_short && down_long && up_short && down_restore &&
 					view.preferred_x_set && short_line_found && short_caret == short_line.source_end &&
 					up_caret == short_caret && view.caret_byte == long_caret && long_caret > first_caret &&
@@ -515,21 +516,21 @@ test_read_only_editor_emits_only_realized_monospace_rows :: proc(t: ^testing.T) 
 
 				// Page keys use the same local geometry and reveal the resulting
 				// logical row through the retained virtual-list viewport.
-				_ = editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Home})
-				page_down_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Down})
+				_ = editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Home})
+				page_down_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Down})
 				page_down_line, page_down_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 				owner_after_page, owner_after_page_found := rt.nodes[app.editor_scroll_owner]
 				page_scroll_moved := owner_after_page_found && owner_after_page.scroll_offset_y > 0
-				page_up_handled := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Up})
+				page_up_handled := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Up})
 				page_up_line, page_up_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 				testing.expect(t, page_down_handled && page_down_line_found && page_down_line.logical_line > 0 && page_scroll_moved &&
 					page_up_handled && page_up_line_found && page_up_line.logical_line < page_down_line.logical_line,
 					"Page Down/Up should navigate by viewport-sized logical ranges and keep the caret visible")
 				page_anchor := view.selection_anchor
-				shift_page_down := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Down, shift=true})
+				shift_page_down := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Down, shift=true})
 				shift_page_line, shift_page_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 				shift_page_down_caret := view.caret_byte
-				shift_page_up := editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Up, shift=true})
+				shift_page_up := editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Page_Up, shift=true})
 				shift_page_back_line, shift_page_back_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 				shift_page_down_distance := shift_page_down_caret-page_anchor if shift_page_down_caret >= page_anchor else page_anchor-shift_page_down_caret
 				shift_page_back_distance := view.caret_byte-page_anchor if view.caret_byte >= page_anchor else page_anchor-view.caret_byte
@@ -541,7 +542,7 @@ test_read_only_editor_emits_only_realized_monospace_rows :: proc(t: ^testing.T) 
 						shift_page_up, shift_page_back_line.logical_line, shift_page_down_distance, shift_page_back_distance,
 						view.selection_anchor, page_anchor))
 
-				_ = editor_text_key(&app, &rt, app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Right, shift=true})
+				_ = editor_text_key(&app, gui.Application_Context(&rt), app.editor_scroll_owner, alicorn.Application_Text_Key_Event{key=.Right, shift=true})
 				paint_line, paint_line_found := editor_line_for_source(&app.editor_window, view.caret_byte)
 				paint_node_id := alicorn.Node_ID(0)
 				if paint_line_found { paint_node_id = editor_row_node_for_line(app.editor_row_targets[:], paint_line.logical_line) }

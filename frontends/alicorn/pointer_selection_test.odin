@@ -4,6 +4,7 @@ import "core:mem"
 import "core:fmt"
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 import bridge "./bridge"
 
 pointer_test_window :: proc(t: ^testing.T) -> (window: Editor_Window, ok: bool) {
@@ -173,13 +174,15 @@ test_editor_pointer_autoscrolls_both_axes_and_repeats_for_stationary_drag :: pro
 	app.editor_views = make([dynamic]Editor_View_State, 0, allocator=context.allocator)
 	app.editor_row_targets = make([dynamic]Editor_Row_Target, 0, allocator=context.allocator)
 	scheduler_state := Pointer_Autoscroll_Test_Scheduler{}
-	app.services.scheduler = alicorn.Application_Scheduler{
+	services: alicorn.Application_Host_Services
+	services.scheduler = alicorn.Application_Scheduler{
 		data=rawptr(&scheduler_state),
 		schedule=pointer_autoscroll_test_schedule,
 		cancel=pointer_autoscroll_test_cancel,
 		read_stats=pointer_autoscroll_test_scheduler_stats,
 	}
 	rt := alicorn.new_runtime(alicorn.Rect{0, 0, 520, 220})
+	alicorn.application_services_bind(&rt, &services)
 	defer {
 		editor_window_destroy(&app.editor_window)
 		editor_views_destroy(&app.editor_views)
@@ -258,7 +261,7 @@ test_editor_pointer_autoscrolls_both_axes_and_repeats_for_stationary_drag :: pro
 	first_y, first_x := owner_after_move.scroll_offset_y, owner_after_move.scroll_offset_x
 	// No further pointer motion is dispatched. The one-shot wake must continue
 	// scrolling from the retained pointer coordinates and arm the next step.
-	application_scheduled_wake(&app, &rt, .Frequent)
+	application_scheduled_wake(&app, gui.Application_Context(&rt), .Frequent)
 	owner_after_wake_node := rt.nodes[app.editor_scroll_owner]
 	owner_after_wake := owner_after_wake_node^
 	testing.expect(t, owner_after_wake.scroll_offset_y > first_y && owner_after_wake.scroll_offset_x > first_x,

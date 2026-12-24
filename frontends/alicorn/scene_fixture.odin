@@ -60,7 +60,7 @@ scene_fixture_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if fixture.name == "" { return }
 	if !fixture.redraw_scheduled {
 		remaining := SCENE_FIXTURE_REDRAW_AFTER - time.tick_since(fixture.started)
-		fixture.redraw_scheduled = gui.ui_schedule_after(app.services.scheduler, .Opportunistic, u64(max(remaining, 0)))
+		fixture.redraw_scheduled = gui.schedule_after(gui.Application_Context(rt), .Opportunistic, u64(max(remaining, 0)))
 	}
 	if !fixture.applied {
 		fixture.applied = scene_fixture_apply(app, rt)
@@ -73,7 +73,7 @@ scene_fixture_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 scene_fixture_scheduled_wake :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app.scene_fixture.name == "" { return }
 	alicorn.request_presentation(rt, "Scratchpad scene fixture draws the frame to capture")
-	_ = gui.ui_schedule_after(app.services.scheduler, .Opportunistic, u64(SCENE_FIXTURE_REDRAW_EVERY))
+	_ = gui.schedule_after(gui.Application_Context(rt), .Opportunistic, u64(SCENE_FIXTURE_REDRAW_EVERY))
 }
 
 // scene_fixture_apply reports false while it is still waiting on the backend.

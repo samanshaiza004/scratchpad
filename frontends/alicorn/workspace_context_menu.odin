@@ -176,7 +176,8 @@ workspace_context_menu_build :: proc(app: ^App, ui: ^gui.UI, rt: ^alicorn.Runtim
 	workspace_context_menu_clear(app)
 }
 
-application_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
+application_pointer :: proc(app: ^App, host: gui.Application_Context, event: alicorn.Pointer_Event, target: alicorn.Node_ID) {
+	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp

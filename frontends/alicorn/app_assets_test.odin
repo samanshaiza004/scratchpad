@@ -2,6 +2,7 @@ package main
 
 import "core:testing"
 import alicorn "alicorn:runtime"
+import gui "alicorn:ui"
 
 @(test)
 test_scratchpad_assets_use_public_font_and_image_apis_in_empty_editor :: proc(t: ^testing.T) {
@@ -24,7 +25,7 @@ test_scratchpad_assets_use_public_font_and_image_apis_in_empty_editor :: proc(t:
     init_menus(&app)
     testing.expect(t, scratchpad_workbench_test_initialize(&app), "the empty editor fixture should initialize its workbench pane")
 
-    scratchpad_application_initialize(&app, &rt)
+    scratchpad_application_initialize(&app, gui.Application_Context(&rt))
     testing.expect(t, rt.text_engine.application_primary_font[.UI] &&
         rt.text_engine.application_italic_font[.UI] &&
         rt.text_engine.application_primary_font[.Monospace] &&
