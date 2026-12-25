@@ -8,6 +8,7 @@ import "core:testing"
 import "core:time"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
+import "alicorn:testui"
 import bridge "./bridge"
 
 SAVE_INTEGRITY_LINES :: 400
@@ -155,12 +156,14 @@ test_closing_right_after_typing_never_loses_text :: proc(t: ^testing.T) {
 		if round%4 == 3 && !save_integrity_advance_application(&h) { return }
 		time.sleep(time.Duration(round%10)*300*time.Microsecond)
 		if round%3 == 1 && !app_harness_deliver_wakes(&h) { return }
-		result := application_close_requested(h.app, gui.Application_Context(h.ui.runtime))
-		if !testing.expectf(t, result == .Defer, "round %d: closing after a key should ask about the unsaved text", round) { return }
+		if !app_harness_expect_ok(&h, "close", testui.request_close(&h.ui)) { return }
+		if !testing.expectf(t, !testui.closed(&h.ui), "round %d: closing after a key should ask about the unsaved text", round) { return }
 		if !app_harness_settle(&h, "close after a key") { return }
 		if !testing.expectf(t, h.app.shutdown_intent == .Quit_Application, "round %d: Scratchpad quit with unsaved text", round) { return }
-		shutdown_save_all(h.app, h.ui.runtime)
-		if !testing.expectf(t, h.app.shutdown_intent == .None, "round %d: saving everything should finish closing: %s", round, h.app.error_message) { return }
+		// Quitting would end the test, so this saves as the dialog's button does
+		// and then stays open for the next round.
+		dispatch_action(h.app, h.ui.runtime, ACTION_FILE_SAVE)
+		shutdown_cancel(h.app)
 		expected := fmt.tprintf("%s%s", strings.to_string(typed), source)
 		written, _ := os.read_entire_file(fmt.tprintf("%s/typed.go", h.workspace), context.temp_allocator)
 		if !testing.expectf(t, string(written) == expected, "round %d: the file has %d bytes and should have %d", round, len(written), len(expected)) { return }

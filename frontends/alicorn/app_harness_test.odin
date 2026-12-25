@@ -22,8 +22,6 @@ App_Harness :: struct {
 	binding_keys: [3][1]alicorn.Binding_Key,
 	binding_strokes: [3][1][]alicorn.Binding_Key,
 	bindings: [3]alicorn.Command_Binding,
-	services: alicorn.Application_Host_Services,
-	pending_wakes: int,
 	wakes: int,
 	descriptions: int,
 }
@@ -76,7 +74,6 @@ app_harness_open :: proc(
 	}
 	program := scratchpad_program(app)
 	program.render = app_harness_render
-	program.on_start = app_harness_start
 	program.bindings = {bindings=h.bindings[:]}
 	program.on_command = application_menu_command
 	status: testui.Status
@@ -101,17 +98,6 @@ app_harness_close :: proc(h: ^App_Harness) {
 		delete(h.workspace)
 	}
 	current_harness = nil
-}
-
-// testui has no thread to wake, so the harness counts the workers' wakes and
-// delivers them itself. The application asks its window for the waker as usual.
-app_harness_start :: proc(app: ^App, host: gui.Application_Context) {
-	h := current_harness
-	h.services.waker = {data=h, wake=proc(data: rawptr) {
-		sync.atomic_add(&(cast(^App_Harness)data).pending_wakes, 1)
-	}}
-	alicorn.application_services_bind(gui.runtime_of(host), &h.services)
-	application_start(app, host)
 }
 
 app_harness_render :: proc(app: ^App, ui: ^gui.UI) {
@@ -162,7 +148,7 @@ app_harness_expect_idle :: proc(h: ^App_Harness, what: string, period := 400*tim
 
 @(private="file")
 app_harness_deliver_wake :: proc(h: ^App_Harness) -> (delivered, ok: bool) {
-	if sync.atomic_exchange(&h.pending_wakes, 0) == 0 { return false, true }
+	if !testui.wake_pending(&h.ui) { return false, true }
 	h.wakes += 1
 	return true, app_harness_expect_ok(h, "wake", testui.wake(&h.ui))
 }
