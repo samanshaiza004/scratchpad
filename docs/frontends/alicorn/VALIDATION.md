@@ -57,12 +57,24 @@ click.
 | Keep a picture and an element tree of the same frame | `app_harness_capture` |
 | Check a result and stop at the first failure | `app_harness_expect_ok` |
 
-Captures go to `out/headless/<test>/`. The
+Captures go to `out/headless/<procedure that called app_harness_open>/`, so open
+the harness in the test itself, not in a shared helper. The
 [capture guide](https://github.com/Carnival-Science/Alicorn/blob/master/testui/capture/README.md)
 explains the JSON. When a step fails, the harness writes `failure.png`,
 `failure.json` and `failure.txt` there: the steps so far, what is still scheduled,
 the open panel, and the named elements on screen. A plain `testing.expect` does not
 write them.
+
+What a passing test does not tell you:
+
+- **How it looks.** A click by name succeeds on a button that something else covers.
+  Look at the pictures, including one with keyboard focus on each kind of control.
+- **Work that repeats.** `app_harness_settle` ignores work scheduled for later. End
+  with `app_harness_expect_settled` in each state a person can leave the window in,
+  such as a picker left open.
+- **Document tabs.** They sit in the title bar, which has no height without a window,
+  so pictures leave them out where the platform has a custom title bar.
+- **Recovery.** The test command turns it off. A test about it has to turn it on.
 
 On one machine the same steps draw the same picture. The JSON differs between runs
 in element ids and in how many times the window was described, because ids include

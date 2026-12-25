@@ -665,7 +665,9 @@ func generateScratchpadThemeDefaults(root string) error {
 		if err != nil {
 			return fmt.Errorf("read Scratchpad default theme %s: %w", item.file, err)
 		}
-		fmt.Fprintf(&source, "%s :: %s\n", item.symbol, strconv.Quote(string(data)))
+		// The output is tracked, so a checkout with CRLF must not change it.
+		text := strings.ReplaceAll(string(data), "\r\n", "\n")
+		fmt.Fprintf(&source, "%s :: %s\n", item.symbol, strconv.Quote(text))
 	}
 	output := filepath.Join(root, "frontends", "alicorn", "theme_defaults_generated.odin")
 	if err := os.WriteFile(output, []byte(source.String()), 0o644); err != nil {
