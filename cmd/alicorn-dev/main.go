@@ -63,6 +63,7 @@ func run(args []string) error {
 	outArg := flags.String("out", "", "artifact directory (package defaults under out/packages)")
 	staticSDL := flags.Bool("static-sdl", false, "package Windows with Alicorn's prepared static SDL recipe")
 	workspace := flags.String("workspace", "", "initial Scratchpad workspace directory; defaults to this checkout")
+	only := flags.String("only", "", "test: run just these frontend tests, by name, separated by commas")
 	gpuBackend := flags.String("backend", "auto", "graphics API for run and smoke on Windows: d3d12, vulkan, or auto (WebGPU chooses)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
@@ -70,6 +71,9 @@ func run(args []string) error {
 	backendArgument, backendErr := normalizeWebGPUBackend(*gpuBackend)
 	if backendErr != nil {
 		return backendErr
+	}
+	if *only != "" && command != "test" {
+		return errors.New("--only is for test")
 	}
 	if len(flags.Args()) != 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
@@ -221,8 +225,10 @@ func run(args []string) error {
 		manifest.Artifacts = append(manifest.Artifacts, filepath.Base(exe))
 		return writeManifest(out, manifest)
 	case "test":
-		if err := runGoTests(root, goExe, env); err != nil {
-			return err
+		if *only == "" {
+			if err := runGoTests(root, goExe, env); err != nil {
+				return err
+			}
 		}
 		checkArgs := []string{"check", filepath.Join(root, "frontends", "alicorn"), collectionArg, alikitCollectionArg}
 		checkArgs = append(checkArgs, accessKitCompilerArgs...)
@@ -244,8 +250,11 @@ func run(args []string) error {
 		}
 		defer os.RemoveAll(testProfile)
 		testEnv = setEnv(testEnv, "SCRATCHPAD_CONFIG_DIR", testProfile)
+		testEnv = setEnv(testEnv, "SCRATCHPAD_HEADLESS_DIR", filepath.Join(root, "out", "headless"))
 		testExe := filepath.Join(out, "scratchpad-alicorn-bridge-tests"+exeSuffix())
-		if err := runCommand(root, testEnv, "odin", odinExe, "test", filepath.Join(root, "frontends", "alicorn", "bridge"), "-define:ODIN_TEST_THREADS=1", "-out:"+testExe); err != nil {
+		if *only != "" {
+			// The bridge has its own tests.
+		} else if err := runCommand(root, testEnv, "odin", odinExe, "test", filepath.Join(root, "frontends", "alicorn", "bridge"), "-define:ODIN_TEST_THREADS=1", "-out:"+testExe); err != nil {
 			return fmt.Errorf("Alicorn Caliber bridge/lifecycle tests: %w", err)
 		}
 		if runtime.GOOS == "windows" {
@@ -271,8 +280,14 @@ func run(args []string) error {
 		testArgs = append(testArgs, frontendWebGPUCompilerArguments()...)
 		testArgs = append(testArgs, appMutationDiagnosticCompilerArgs(*mutationDiagnostics)...)
 		testArgs = appendLinkerFlags(testArgs, nativeFrontendLinkerFlagsFor(runtime.GOOS, frontendEnv, accessKitFlags))
+		if *only != "" {
+			testArgs = append(testArgs, "-define:ODIN_TEST_NAMES="+*only)
+		}
 		if err := runCommand(root, testEnv, "odin", odinExe, testArgs...); err != nil {
 			return fmt.Errorf("Alicorn workbench integration tests: %w", err)
+		}
+		if *only != "" {
+			return nil
 		}
 		if runtime.GOOS != "linux" {
 			// Linux has no custom title bar, so its tabs and workspace tools are

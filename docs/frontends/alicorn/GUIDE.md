@@ -341,6 +341,8 @@ up to screenshots read back from the GPU.
 fails if describing once more would change the screen. That check describes an
 extra time, so a test that counts descriptions passes `check_stale=false` and
 says why; nothing else should.
+[Headless sessions](VALIDATION.md#headless-sessions) covers running one test and
+keeping pictures of it.
 
 To investigate a running application:
 

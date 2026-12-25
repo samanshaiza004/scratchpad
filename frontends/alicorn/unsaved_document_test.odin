@@ -17,6 +17,19 @@ unsaved_expect_file :: proc(t: ^testing.T, path, expected: string, loc := #calle
 	testing.expectf(t, read_error == nil && string(written) == expected, "%s should hold %q, not %q (%v)", path, expected, string(written), read_error, loc=loc)
 }
 
+// Opens a document as a person does: the File menu's shortcut, then the panel.
+@(private="file")
+unsaved_open_with_shortcut :: proc(h: ^App_Harness, name: string) -> bool {
+	if !app_harness_expect_ok(h, "press Open File", testui.press_key(&h.ui, .O, primary=true)) { return false }
+	request, waiting := testui.pending_dialog(&h.ui)
+	if !testing.expect(h.t, waiting && request.kind == .Open_File, "Open File should show one open panel") {
+		app_harness_report(h, "Open File showed no open panel")
+		return false
+	}
+	return app_harness_expect_ok(h, "choose a file", testui.accept_dialog(&h.ui, fmt.tprintf("%s/%s", h.workspace, name))) &&
+		app_harness_settle(h, name)
+}
+
 @(private="file")
 unsaved_type :: proc(h: ^App_Harness, text: string) -> bool {
 	editor, found := alicorn.node_info(h.ui.runtime, h.app.editor_scroll_owner)
@@ -58,6 +71,29 @@ test_unsaved_document_is_saved_as_a_new_file_and_closed :: proc(t: ^testing.T) {
 	unsaved_expect_file(t, target, "one two")
 	unsaved_expect_file(t, original, "one")
 
+	testing.expect_value(t, testui.request_close(&h.ui), testui.Status.Ok)
+	testing.expect(t, testui.closed(&h.ui), "a saved document should close at once")
+}
+
+// The whole life of a document through what a person uses, keeping a picture and
+// an element tree of each screen that matters.
+@(test)
+test_document_life_leaves_evidence :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !app_harness_open(&h, t, {{"plan.txt", "one"}}) || !unsaved_open_with_shortcut(&h, "plan.txt") { return }
+	if !app_harness_capture(&h, "1-opened") || !unsaved_type(&h, " two") || !app_harness_capture(&h, "2-typed") { return }
+
+	if !app_harness_expect_ok(&h, "close", testui.request_close(&h.ui)) { return }
+	if !testing.expect(t, !testui.closed(&h.ui), "unsaved text should keep the window open") { return }
+	if !app_harness_capture(&h, "3-close-asks") || !app_harness_expect_ok(&h, "cancel closing", testui.click(&h.ui, "Cancel")) { return }
+
+	target := fmt.tprintf("%s/final.txt", h.workspace)
+	if !unsaved_save_as(&h, target) || !app_harness_expect_settled(&h, "saved") || !app_harness_capture(&h, "4-saved") { return }
+	unsaved_expect_file(t, target, "one two")
+	unsaved_expect_file(t, fmt.tprintf("%s/plan.txt", h.workspace), "one")
 	testing.expect_value(t, testui.request_close(&h.ui), testui.Status.Ok)
 	testing.expect(t, testui.closed(&h.ui), "a saved document should close at once")
 }

@@ -24,6 +24,7 @@ App_Harness :: struct {
 	bindings: [3]alicorn.Command_Binding,
 	wakes: int,
 	descriptions: int,
+	evidence: App_Harness_Evidence,
 }
 
 App_Harness_File :: struct { name, text: string }
@@ -44,9 +45,16 @@ app_harness_open :: proc(
 	// Fail any turn that leaves the screen different from a fresh description.
 	// It describes twice, so only a test that counts work turns it off.
 	check_stale := true,
+	loc := #caller_location,
 ) -> bool {
 	h.t = t
+	h.evidence.test = loc.procedure
 	current_harness = h
+	// Preferences, session, recovery and logs must not be the person's own.
+	if os.get_env(SCRATCHPAD_CONFIG_DIR_ENV, context.temp_allocator) == "" {
+		testing.expect(t, false, "these tests need SCRATCHPAD_CONFIG_DIR; run them with tools/alicorn.sh test")
+		return false
+	}
 	workspace, workspace_error := os.make_directory_temp("", "scratchpad-harness-*", context.allocator)
 	if workspace_error != nil { testing.expect(t, false, "the workspace should be created"); return false }
 	h.workspace = workspace
@@ -97,6 +105,7 @@ app_harness_close :: proc(h: ^App_Harness) {
 		_ = os.remove_all(h.workspace)
 		delete(h.workspace)
 	}
+	app_harness_evidence_destroy(h)
 	current_harness = nil
 }
 
@@ -106,6 +115,8 @@ app_harness_render :: proc(app: ^App, ui: ^gui.UI) {
 }
 
 app_harness_expect_ok :: proc(h: ^App_Harness, what: string, status: testui.Status) -> bool {
+	app_harness_note_step(h, what, status)
+	if status != .Ok { app_harness_report(h, fmt.tprintf("%s: %v (%s)", what, status, testui.last_turn_diagnostic(&h.ui))) }
 	return testing.expectf(h.t, status == .Ok, "%s: %v (%s)", what, status, testui.last_turn_diagnostic(&h.ui))
 }
 
@@ -171,6 +182,7 @@ app_harness_settle :: proc(h: ^App_Harness, what: string, quiet := 150*time.Mill
 	waiting := true
 	for waiting || time.tick_since(last) < quiet {
 		if time.tick_since(started) > limit {
+			app_harness_report(h, fmt.tprintf("%s: not idle after %v", what, limit))
 			return testing.expectf(h.t, false,
 				"%s: not idle after %v (waiting for the parser: %v), having taken %d wakes, %d descriptions and %d backend commands", what, limit, waiting,
 				h.wakes-wakes, h.descriptions-descriptions, app_harness_backend_commands(h)-commands)
