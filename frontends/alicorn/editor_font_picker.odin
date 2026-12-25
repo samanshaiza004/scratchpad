@@ -79,7 +79,6 @@ scratchpad_editor_font_picker_open :: proc(app: ^App) {
 	app.editor_font_picker_open = true
 	app.editor_font_picker_overlay_node = 0
 	app.editor_font_picker_query_node = 0
-	app.editor_font_picker_results_owner = 0
 	app.editor_font_picker_selected = 0
 	scratchpad_text_set(&app.editor_font_picker_query, "")
 }
@@ -88,7 +87,6 @@ scratchpad_editor_font_picker_close :: proc(app: ^App) {
 	if app == nil { return }
 	app.editor_font_picker_open = false
 	app.editor_font_picker_query_node = 0
-	app.editor_font_picker_results_owner = 0
 	scratchpad_text_set(&app.editor_font_picker_query, "")
 }
 
@@ -129,9 +127,6 @@ scratchpad_editor_font_picker_move :: proc(app: ^App, rt: ^alicorn.Runtime, delt
 			if proposed := alicorn.roving_propose(view, current, move); proposed >= 0 {
 				app.editor_font_picker_selected = proposed
 			}
-		}
-		if app.editor_font_picker_results_owner != 0 {
-			_ = alicorn.virtual_list_ensure_visible(rt, app.editor_font_picker_results_owner, app.editor_font_picker_selected, "Scratchpad editor font picker selection visibility")
 		}
 	}
 	return true
@@ -226,8 +221,8 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 			} else if len(results) == 0 {
 				gui.text(ui, "No matching fonts", style=gui.layout_style(.Row, height=24))
 			} else {
-				list, _ := gui.virtual_list_begin(ui, len(results), EDITOR_FONT_PICKER_ROW_HEIGHT, key=gui.key_string("scratchpad-editor-font-picker-results"), style=gui.layout_style(height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=f32(EDITOR_FONT_PICKER_MAX_VISIBLE_ROWS-1)*EDITOR_FONT_PICKER_ROW_HEIGHT, grow=1, clip=true), label="scratchpad-editor-font-picker-results")
-				app.editor_font_picker_results_owner = list.scroll.id
+				list, _ := gui.virtual_list_begin(ui, len(results), EDITOR_FONT_PICKER_ROW_HEIGHT, key=gui.key_string("scratchpad-editor-font-picker-results"), style=gui.layout_style(height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=f32(EDITOR_FONT_PICKER_MAX_VISIBLE_ROWS-1)*EDITOR_FONT_PICKER_ROW_HEIGHT, grow=1, clip=true), label="scratchpad-editor-font-picker-results",
+					current=gui.current_row(app.editor_font_picker_selected, app.editor_font_picker_query.text))
 				for index in list.first..<list.last {
 					catalog_index := results[index]
 					family := app.editor_font_catalog[catalog_index]

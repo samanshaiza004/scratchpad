@@ -150,8 +150,16 @@ set_query :: proc(state: ^State, rt: ^alicorn.Runtime, value: string) -> bool {
 		return false
 	}
 	state.last_status = .Ready
+	query_edited(state)
 	if rt != nil { alicorn.invalidate_root(rt, "AliKit command palette query changed") }
 	return true
+}
+
+// A caller that ranks its results puts the best match first, so an edited query
+// selects that one. Results that change for another reason keep the selection.
+@(private)
+query_edited :: proc(state: ^State) {
+	if state.search_mode == .Caller_Filtered { state.selection = {} }
 }
 
 open_palette :: proc(
@@ -242,6 +250,7 @@ text_change :: proc(state: ^State, rt: ^alicorn.Runtime, change: alicorn.Text_Ch
 		return false
 	}
 	state.last_status = .Ready
+	query_edited(state)
 	alicorn.invalidate_root(rt, "AliKit command palette query changed")
 	return true
 }
@@ -270,14 +279,6 @@ handle_key :: proc(state: ^State, rt: ^alicorn.Runtime, items: []Item, key: host
 	case .Up, .Down:
 		delta := -1 if key == .Up else 1
 		_ = palette.move(&state.selection, items, visible, delta)
-		if state.results_node != 0 {
-			for match, index in visible {
-				if match.item_index >= 0 && match.item_index < len(items) && items[match.item_index].id == state.selection.id {
-					_ = alicorn.virtual_list_ensure_visible(rt, state.results_node, index, "AliKit command palette selection visibility")
-					break
-				}
-			}
-		}
 		alicorn.invalidate_root(rt, "AliKit command palette selection moved")
 		return true, {}
 	case .Return:
@@ -419,6 +420,10 @@ build :: proc(
 		} else if state.match_count == 0 {
 			_ = ui.text(ctx, resolved_options.empty_message, key=alicorn.key_string("alikit-command-palette-empty"))
 		} else {
+			current := -1
+			for match, index in state.matches[:state.match_count] {
+				if match.item_index >= 0 && match.item_index < len(items) && items[match.item_index].id == state.selection.id { current = index; break }
+			}
 			list := alicorn.virtual_list_begin(
 				ctx,
 				state.match_count,
@@ -427,6 +432,7 @@ build :: proc(
 				style=ui.layout_style(.Column, height=alicorn.LAYOUT_SIZE_FIT_CONTENT,
 					max_height=resolved_options.list_max_height, grow=1, clip=true),
 				label="alikit-command-palette-results",
+				current=alicorn.current_row(current, state.query.text),
 			)
 			state.results_node = list.scroll.id
 			if list.scroll.id != 0 {

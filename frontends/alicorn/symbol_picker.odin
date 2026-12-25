@@ -26,7 +26,6 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.symbol_picker_query_node = 0
 	app.symbol_picker_overlay_node = 0
 	app.symbol_picker_panel_node = 0
-	app.symbol_picker_results_owner = 0
 	app.symbol_picker_page_first = 0
 	app.symbol_picker_selected_index = 0
 	scratchpad_text_set(&app.symbol_picker_query, "")
@@ -40,7 +39,6 @@ symbol_picker_close_surface :: proc(app: ^App, restore_focus: bool) {
 	app.symbol_picker_open = false
 	app.symbol_picker_query_node = 0
 	app.symbol_picker_panel_node = 0
-	app.symbol_picker_results_owner = 0
 	scratchpad_text_set(&app.symbol_picker_query, "")
 	if app.symbol_picker_previous_projection_kind != "" {
 		app.structural_projection_kind = app.symbol_picker_previous_projection_kind
@@ -80,10 +78,6 @@ symbol_picker_move_selection :: proc(app: ^App, rt: ^alicorn.Runtime, direction:
 	if current < 0 { current = 0 if direction > 0 else len(filtered)-1 }
 	if proposed := alicorn.roving_propose(view, current, move); proposed >= 0 {
 		app.symbol_picker_selected_index = proposed
-	}
-	if app.symbol_picker_results_owner != 0 {
-		_ = alicorn.virtual_list_ensure_visible(rt, app.symbol_picker_results_owner,
-			app.symbol_picker_selected_index, "Scratchpad Go to Symbol selection visibility")
 	}
 }
 
@@ -146,8 +140,8 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 					key=gui.key_string("scratchpad-symbol-picker-results"),
 					style=gui.layout_style(grow=1, clip=true),
 					label="Symbols in current document",
+					current=gui.current_row(app.symbol_picker_selected_index, app.symbol_picker_query.text),
 				)
-				app.symbol_picker_results_owner = list.scroll.id
 				for result_index := list.first; result_index < list.last; result_index += 1 {
 					segment_index := filtered[result_index]
 					if segment_index < 0 || segment_index >= len(app.structural_view_window.segments) { continue }
@@ -278,9 +272,5 @@ symbol_picker_scope_text_change :: proc(state: rawptr, rt: ^alicorn.Runtime, cha
 	if app == nil || rt == nil || !app.symbol_picker_open || change.node != app.symbol_picker_query_node || !change.changed { return false }
 	scratchpad_text_set(&app.symbol_picker_query, change.text)
 	app.symbol_picker_selected_index = 0
-	if app.symbol_picker_results_owner != 0 {
-		_ = alicorn.virtual_list_ensure_visible(rt, app.symbol_picker_results_owner, 0,
-			"Scratchpad Go to Symbol query reset visibility")
-	}
 	return true
 }

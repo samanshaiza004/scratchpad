@@ -71,7 +71,8 @@ test_editor_font_picker_virtualization_caps_visible_rows :: proc(t: ^testing.T) 
 	app.editor_font_catalog_ready = true
 	app.editor_font_picker_open = true
 	if !editor_font_picker_test_build_frame(t, &app, &rt) { return }
-	list, found := alicorn.node_info(&rt, app.editor_font_picker_results_owner)
+	list_id, _ := alicorn.node_by_key(&rt, alicorn.key_string("scratchpad-editor-font-picker-results"), .Scroll_Region)
+	list, found := alicorn.node_info(&rt, list_id)
 	panel_id, panel_key_found := alicorn.node_by_key(&rt, alicorn.key_string("scratchpad-editor-font-picker-panel"), .Container)
 	panel, panel_found := alicorn.node_info(&rt, panel_id)
 	panel_found = panel_found && panel_key_found

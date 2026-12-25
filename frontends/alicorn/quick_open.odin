@@ -27,7 +27,6 @@ Quick_Open_State :: struct {
 	query_node:            alicorn.Node_ID,
 	overlay_node:          alicorn.Node_ID,
 	panel_node:            alicorn.Node_ID,
-	results_node:          alicorn.Node_ID,
 
 	// Index. The paths and the root are owned by context.allocator.
 	lane:                  bridge.Workspace_Files_Lane,
@@ -63,7 +62,6 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
 	app.quick_open.open = true
 	app.quick_open.query_node = 0
-	app.quick_open.results_node = 0
 	app.quick_open.selected = 0
 	scratchpad_text_set(&app.quick_open.query, "")
 	quick_open_results_cache_clear(app)
@@ -75,7 +73,6 @@ quick_open_close_surface :: proc(app: ^App) {
 	if app == nil { return }
 	app.quick_open.open = false
 	app.quick_open.query_node = 0
-	app.quick_open.results_node = 0
 	scratchpad_text_set(&app.quick_open.query, "")
 	// Keep the result array alive through the current description: a row can
 	// activate Quick Open while the view is still iterating that array.
@@ -141,9 +138,6 @@ quick_open_move_selection :: proc(
 		move := alicorn.Roving_Move.Down if direction >= 0 else .Up
 		if proposed := alicorn.roving_propose(view, current, move); proposed >= 0 {
 			app.quick_open.selected = proposed
-		}
-		if app.quick_open.results_node != 0 {
-			_ = alicorn.virtual_list_ensure_visible(rt, app.quick_open.results_node, app.quick_open.selected, "Scratchpad Quick Open selection visibility")
 		}
 	}
 	return true

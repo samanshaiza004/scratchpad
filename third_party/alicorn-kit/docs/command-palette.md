@@ -37,7 +37,8 @@ _ = command_palette.open_palette(
 Disabled items remain visible but cannot be selected or activated. Selection
 is retained by item ID while that item remains visible and enabled. If it
 vanishes, becomes disabled, or stops matching, selection moves to the first
-enabled result.
+enabled result. In `Caller_Filtered` mode an edited query also selects the first
+enabled result, because the caller ranks the best match first.
 
 ## Owning the component state
 

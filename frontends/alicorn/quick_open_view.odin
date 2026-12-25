@@ -102,9 +102,9 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, results: []Quick_Open_Re
 		key=gui.key_string("scratchpad-quick-open-results"),
 		style=gui.layout_style(height=-1, max_height=scaled(ui, QUICK_OPEN_RESULTS_HEIGHT), grow=1, clip=true),
 		label="scratchpad-quick-open-results",
+		current=gui.current_row(state.selected, state.query.text),
 	)
 	defer gui.virtual_list_end(ui, list)
-	state.results_node = list.scroll.id
 	selected_id: alicorn.Semantic_ID
 	if state.selected >= 0 && state.selected < len(results) {
 		selected_id = list_semantic_id(QUICK_OPEN_SEMANTIC_NAMESPACE, results[state.selected].path)

@@ -178,7 +178,7 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	alicorn.invalidate_root(&rt, "Quick Open short result fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
 	short_panel, short_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
-	short_list, short_list_ok := alicorn.node_info(&rt, app.quick_open.results_node)
+	short_list, short_list_ok := alicorn.node_info(&rt, quick_open_test_results_node(&rt))
 	testing.expect(t, short_panel_ok && short_panel.bounds.h == empty_panel.bounds.h,
 		"a short result set should not change the panel or retained backdrop bounds")
 	testing.expect(t, short_list_ok && short_list.scroll_content_height == f32(len(short_paths))*QUICK_OPEN_ROW_HEIGHT &&
@@ -194,7 +194,7 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	alicorn.invalidate_root(&rt, "Quick Open capped result fixture")
 	if !quick_open_test_render(t, &app, &rt) { return }
 	full_panel, full_panel_ok := alicorn.node_info(&rt, app.quick_open.panel_node)
-	full_list, full_list_ok := alicorn.node_info(&rt, app.quick_open.results_node)
+	full_list, full_list_ok := alicorn.node_info(&rt, quick_open_test_results_node(&rt))
 	testing.expect(t, full_panel_ok && full_panel.bounds.h == short_panel.bounds.h,
 		"a full result set should leave the stable panel bounds unchanged")
 	testing.expect(t, full_list_ok && full_list.scroll_content_height == f32(len(full_paths))*QUICK_OPEN_ROW_HEIGHT &&
@@ -227,7 +227,7 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 		}
 	}
 	_ = quick_open_test_render(t, &app, &rt)
-	list_state := alicorn.scroll_region_state(&rt, app.quick_open.results_node)
+	list_state := alicorn.scroll_region_state(&rt, quick_open_test_results_node(&rt))
 	testing.expect(t, list_state.offset_y > 0 && app.quick_open.selected == 10,
 		"keyboard selection should scroll later results into the bounded viewport")
 	testing.expect(t, alicorn.focused_node(&rt) == app.quick_open.query_node,
@@ -405,4 +405,10 @@ test_scratchpad_modal_effects_follow_system_accessibility_preferences :: proc(t:
 			"an explicit Scratchpad override should take precedence over the host snapshot")
 		alicorn.destroy_runtime(&rt)
 	}
+}
+
+@(private="file")
+quick_open_test_results_node :: proc(rt: ^alicorn.Runtime) -> alicorn.Node_ID {
+	id, _ := alicorn.node_by_key(rt, gui.key_string("scratchpad-quick-open-results"), .Scroll_Region)
+	return id
 }

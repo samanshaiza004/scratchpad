@@ -80,7 +80,6 @@ workspace_address_close_surface :: proc(app: ^App, rt: ^alicorn.Runtime, restore
 	app.workspace_address_focus_pending = false
 	app.workspace_address_restore_pending = restore_focus
 	app.workspace_address_node = 0
-	app.workspace_address_results_owner = 0
 	app.workspace_address_selected_index = -1
 	workspace_address_confirmation_clear(app)
 	bridge.workspace_browse_lane_cancel(&app.workspace_browse_lane)
@@ -199,7 +198,6 @@ workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil { return }
 	rt := gui.runtime_of(ui)
 	if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=6, padding=4, clip=true), label="workspace-address-suggestions") {
-		app.workspace_address_results_owner = 0
 		if app.workspace_address_confirm_open {
 			gui.text(ui, fmt.tprintf("Switch to %s? This will remove the current pinned references.", app.workspace_address_confirm_path))
 			if gui.row(ui, label="workspace-address-confirm-actions", height=36, gap=8) {
@@ -238,8 +236,8 @@ workspace_address_suggestions_build :: proc(app: ^App, ui: ^gui.UI) {
 					key=gui.key_string("scratchpad-workspace-address-results"),
 					style=gui.layout_style(.Column, grow=1, clip=true),
 					label="Workspace folders and recent workspaces",
+					current=gui.current_row(app.workspace_address_selected_index, app.workspace_address_query.text),
 				)
-				app.workspace_address_results_owner = list.scroll.id
 				for index := list.first; index < list.last; index += 1 {
 					row := rows[index]
 					if row.kind == .Heading {
@@ -364,12 +362,6 @@ workspace_address_move_selection :: proc(app: ^App, delta: int, rt: ^alicorn.Run
 		move := alicorn.Roving_Move.Down if delta > 0 else .Up
 		if proposed := alicorn.roving_propose(view, current, move); proposed >= 0 {
 			app.workspace_address_selected_index = proposed
-		}
-	}
-	if app.workspace_address_selected_index >= 0 && rt != nil {
-		if app.workspace_address_results_owner != 0 {
-			_ = alicorn.virtual_list_ensure_visible(rt, app.workspace_address_results_owner, app.workspace_address_selected_index,
-				"Scratchpad workspace address selection visibility")
 		}
 	}
 	return true
