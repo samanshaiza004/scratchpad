@@ -712,7 +712,6 @@ scratchpad_theme_candidate_apply :: proc(app: ^App, rt: ^alicorn.Runtime, candid
 			floating_app.workbench_theme, floating_app.editor_theme = floating_id, floating_id
 			floating_editor_scope_leave(floating, floating_app, &scope)
 		}
-		alicorn.invalidate_root(floating.runtime, "Scratchpad user theme preview changed")
 	}
 	app.theme_choice = .Warm
 	if len(app.selected_theme_id) > 0 { delete(app.selected_theme_id, context.allocator) }

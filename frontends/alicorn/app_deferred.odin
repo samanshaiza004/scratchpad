@@ -517,7 +517,6 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			if floating := app.floating_window; floating != nil && action.document_id == floating.document_id {
 				floating_app, scope := floating_editor_scope_enter(floating, floating.runtime)
 				if floating_app != nil { dispatch_action(floating_app, floating.runtime, action.value); floating_editor_scope_leave(floating, floating_app, &scope) }
-				alicorn.invalidate_root(floating.runtime, "Scratchpad ran a queued action for the floating window")
 			} else {
 				if action.document_id != "" && document_is_open(&app.backend.state, action.document_id) && action.document_id != app.backend.state.active { select_document(app, rt, action.document_id) }
 				dispatch_action(app, rt, action.value)

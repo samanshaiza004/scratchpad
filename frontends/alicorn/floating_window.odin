@@ -479,7 +479,6 @@ floating_window_open_failed :: proc(window: ^Floating_Window_State) {
 		app.floating_window = nil
 		set_error(app, "Could not open the floating document window. The document remains in Scratchpad.")
 		if window.was_primary_active && app.primary_runtime != nil && document_is_open(&app.backend.state, window.document_id) { select_document(app, app.primary_runtime, window.document_id) }
-		if app.primary_runtime != nil { alicorn.invalidate_root(app.primary_runtime, "floating document window could not open") }
 	}
 	floating_window_state_destroy(window)
 }
@@ -493,7 +492,6 @@ floating_window_stop :: proc(window: ^Floating_Window_State) {
 	}
 	if app != nil && app.floating_window == window {
 		app.floating_window = nil
-		if app.primary_runtime != nil { alicorn.invalidate_root(app.primary_runtime, "floating document returned to the main tab bar") }
 	}
 	floating_window_state_destroy(window)
 }

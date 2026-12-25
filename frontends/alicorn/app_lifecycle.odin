@@ -342,10 +342,6 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 	editor_accessibility_take_completion(app)
 	editor_accessibility_requests_drain(app, rt)
 	shutdown_advance(app, rt)
-	// The host describes only the window that was woken.
-	if floating := app.floating_window; floating != nil && floating.runtime != nil {
-		alicorn.invalidate_root(floating.runtime, "Scratchpad wake reached the floating window")
-	}
 }
 
 application_scheduled_wake :: proc(app: ^App, host: gui.Application_Context, class: alicorn.Scheduled_Wake_Class) {

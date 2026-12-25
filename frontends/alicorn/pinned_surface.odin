@@ -903,7 +903,6 @@ pinned_source_focus_request :: proc(app: ^App, document_id: string) {
 		app.pinned.narrow_source=false
 		if floating:=app.floating_window;floating!=nil {
 			floating.editor_focus_pending=true
-			if floating.runtime!=nil {alicorn.invalidate_root(floating.runtime,"Pinned source navigation to detached document")}
 		}
 		return
 	}
