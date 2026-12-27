@@ -57,8 +57,8 @@ func TestReadSDLSourceVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if version != macSDLVersion {
-		t.Fatalf("readSDLSourceVersion = %q, want %s", version, macSDLVersion)
+	if version != pinnedSDLVersion {
+		t.Fatalf("readSDLSourceVersion = %q, want %s", version, pinnedSDLVersion)
 	}
 }
 
@@ -167,7 +167,7 @@ func TestOdinToolchainLicensePathMissing(t *testing.T) {
 
 func TestReadSDLPackageMetadata(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "alicorn-package.json")
-	manifest := `{"host":{"sdlVersion":"3.4.20","sdlLinkage":"shared"}}`
+	manifest := "\xef\xbb\xbf" + `{"host":{"sdlVersion":"3.4.20","sdlLinkage":"shared"}}`
 	if err := os.WriteFile(path, []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}

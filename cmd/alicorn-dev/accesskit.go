@@ -151,8 +151,12 @@ func accessKitLinkerFlagsFor(alicornRoot, goos, goarch string) (string, string, 
 		flags := fmt.Sprintf("-L%s -framework AppKit -framework Foundation -framework CoreFoundation -lobjc -lc++", quoteLinkerPath(libraryDirectory))
 		return flags, filepath.Join(libraryDirectory, "libaccesskit.a"), nil
 	case "linux":
-		// The native AccessKit bridge is currently disabled on Linux.
-		return "", "", nil
+		if goarch != "amd64" {
+			return "", "", fmt.Errorf("Alicorn AccessKit Linux library does not support architecture %s", goarch)
+		}
+		libraryDirectory = filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-"+accessKitVersion, "lib", "linux", "x86_64", "static")
+		flags := fmt.Sprintf("-L%s -ldl -lpthread -lm", quoteLinkerPath(libraryDirectory))
+		return flags, filepath.Join(libraryDirectory, "libaccesskit.a"), nil
 	default:
 		return "", "", fmt.Errorf("Alicorn AccessKit linking is not configured for %s/%s", goos, goarch)
 	}
@@ -176,8 +180,8 @@ func bootstrapAccessKit(alicornRoot string) error {
 	switch runtime.GOOS {
 	case "windows":
 		return bootstrapAccessKitWindows(alicornRoot)
-	case "darwin":
-		return bootstrapAccessKitDarwin(alicornRoot)
+	case "darwin", "linux":
+		return bootstrapAccessKitUnix(alicornRoot)
 	default:
 		return nil
 	}
@@ -215,7 +219,7 @@ func accessKitPowerShell(lookPath func(string) (string, error)) (string, error) 
 	return powershell, nil
 }
 
-func bootstrapAccessKitDarwin(alicornRoot string) error {
+func bootstrapAccessKitUnix(alicornRoot string) error {
 	helper := filepath.Join(alicornRoot, "tools", "accesskit.sh")
 	if _, err := os.Stat(helper); err != nil {
 		return fmt.Errorf("AccessKit library is missing and Alicorn bootstrap helper is unavailable at %s: %w", helper, err)

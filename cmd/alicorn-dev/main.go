@@ -83,9 +83,6 @@ func run(args []string) error {
 	if *staticSDL && command != "package" {
 		return errors.New("--static-sdl is supported only by the package command")
 	}
-	if command == "package" {
-		return errors.New("packaging is not available yet: a package has to carry the shared wgpu-native library and its licences, and this command does not pass them to Alicorn's packager (see docs/frontends/alicorn/WEBGPU-RENDERER.md)")
-	}
 	if *staticSDL && runtime.GOOS != "windows" {
 		return errors.New("--static-sdl currently supports Windows x64 packages only")
 	}
@@ -460,6 +457,18 @@ func validateTools(root, goExe, odinExe string) error {
 	return nil
 }
 
+// backendBuildTags leaves out the grammars of about 200 languages that
+// gotreesitter embeds by default. Scratchpad uses its Go grammar only, and every
+// other one would need its own notice in a package.
+func backendBuildTags(release bool) string {
+	tags := "grammar_subset,grammar_subset_go"
+	if release {
+		// Fails the build when the C parsers are missing.
+		tags += ",treesitter_release"
+	}
+	return tags
+}
+
 func buildCaliberAndBackend(root, caliberRoot, goExe, out string, release bool) ([]string, string, error) {
 	caliberTarget := filepath.Join(root, "frontends", "alicorn", "build", "caliber-target")
 	cargoArgs := []string{"build", "-p", "caliber-ffi", "--lib", "--target-dir", caliberTarget}
@@ -497,7 +506,7 @@ func buildCaliberAndBackend(root, caliberRoot, goExe, out string, release bool) 
 	goEnv = setEnv(goEnv, "CGO_LDFLAGS", cgoLdflags)
 	goEnv = setEnv(goEnv, "CGO_LDFLAGS_ALLOW", `-L.*|-l.*|-Wl,-rpath,.*`)
 	goEnv = setRuntimePath(goEnv, filepath.Dir(caliberLibrary))
-	goArgs := []string{"build", "-buildmode=c-shared", "-o", backend}
+	goArgs := []string{"build", "-buildmode=c-shared", "-tags", backendBuildTags(release), "-o", backend}
 	if release {
 		goArgs = append(goArgs, "-ldflags", "-s -w")
 	}
@@ -786,6 +795,16 @@ func sharedWebGPULibrary(goos, goarch string) (string, error) {
 		return filepath.Join("wgpu-linux-x86_64-release", "lib", "libwgpu_native.so"), nil
 	}
 	return "", fmt.Errorf("the renderer has no shared wgpu-native library for %s/%s", goos, goarch)
+}
+
+func webGPULibraryName() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "wgpu_native.dll"
+	case "darwin":
+		return "libwgpu_native.dylib"
+	}
+	return "libwgpu_native.so"
 }
 
 // odinInstallRoot asks the compiler, because odin on PATH can be a link into

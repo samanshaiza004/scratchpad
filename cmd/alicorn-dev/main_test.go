@@ -55,8 +55,18 @@ func TestAccessKitLinkerFlagsForMacOS(t *testing.T) {
 
 func TestAccessKitLinkerFlagsForLinux(t *testing.T) {
 	flags, library, err := accessKitLinkerFlagsFor("/workspace/alicorn", "linux", "amd64")
-	if err != nil || flags != "" || library != "" {
-		t.Fatalf("Linux AccessKit linker contract = (%q, %q, %v), want empty flags and library", flags, library, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join("/workspace/alicorn", ".deps", "accesskit", "accesskit-c-0.23.1", "lib", "linux", "x86_64", "static")
+	if want := "-L" + quoteLinkerPath(directory) + " -ldl -lpthread -lm"; flags != want {
+		t.Errorf("linker flags = %q, want %q", flags, want)
+	}
+	if want := filepath.Join(directory, "libaccesskit.a"); library != want {
+		t.Errorf("AccessKit library = %q, want %q", library, want)
+	}
+	if _, _, err := accessKitLinkerFlagsFor("/workspace/alicorn", "linux", "arm64"); err == nil {
+		t.Error("AccessKit has no pinned Linux library for arm64")
 	}
 }
 

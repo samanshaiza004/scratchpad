@@ -7,17 +7,26 @@ on:
         description: 'Consumer package version (major.minor.patch)'
         required: true
         type: string
-        default: '0.2.0'
+        default: '0.3.0'
       static_sdl:
         description: 'Also build and smoke-test the Windows static SDL package (opt-in, expensive on a cold runner)'
         required: false
         type: boolean
         default: false
+  push:
+    branches: [main]
+    paths:
+      - 'cmd/alicorn-dev/**'
+      - 'packaging/**'
+      - 'tools/verify_package.py'
+      - 'dependencies.lock.json'
+      - '.github/workflows/package-candidate.yml'
   pull_request:
     paths:
       - 'cmd/alicorn-dev/**'
       - 'frontends/alicorn/**'
       - 'packaging/**'
+      - 'tools/verify_package.py'
       - 'tools/alicorn.ps1'
       - 'tools/alicorn.sh'
       - 'tools/caliber.ps1'
@@ -27,7 +36,7 @@ on:
 
 jobs:
   package:
-    if: github.event_name == 'pull_request' || !inputs.static_sdl
+    if: ${{ !inputs.static_sdl }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +45,10 @@ jobs:
             output: windows
           - os: macos-latest
             output: macos
+          # The oldest hosted image, because a package needs at least the glibc
+          # of the machine that built it.
+          - os: ubuntu-22.04
+            output: linux
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: 1
@@ -47,17 +60,29 @@ jobs:
           cache: true
       - uses: dtolnay/rust-toolchain@stable
       - uses: laytan/setup-odin@v2
-        if: runner.os != 'macOS'
+        if: runner.os == 'Windows'
         with:
           token: false
           release: nightly
-      - name: Install supported macOS Odin SDK
-        if: runner.os == 'macOS'
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            clang cmake ninja-build patchelf pkg-config unzip xvfb xauth mesa-vulkan-drivers libvulkan1 \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev libdecor-0-dev libdrm-dev libgbm-dev libgl1-mesa-dev libegl1-mesa-dev \
+            liburing-dev
+      - name: Install supported Odin SDK and wgpu-native
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           ./tools/caliber.sh sync --project-root "$GITHUB_WORKSPACE"
           odin_root="$RUNNER_TEMP/scratchpad-odin"
-          sh .deps/alicorn/tools/setup_macos_odin.sh "$odin_root"
+          system=$([ "$RUNNER_OS" = macOS ] && echo macos || echo linux)
+          sh ".deps/alicorn/tools/setup_${system}_odin.sh" "$odin_root"
+          sh ".deps/alicorn/tools/setup_${system}_wgpu_native.sh" "$odin_root"
           echo "$odin_root" >> "$GITHUB_PATH"
           echo "ODIN_ROOT=$odin_root" >> "$GITHUB_ENV"
           echo "ALICORN_ODIN=$odin_root/odin" >> "$GITHUB_ENV"
@@ -84,15 +109,82 @@ jobs:
       - name: Build, audit, and smoke the package
         if: runner.os == 'Windows'
         shell: pwsh
-        run: .\tools\alicorn.ps1 package --version ${{ inputs.version || '0.1.1' }} --out out\packages\windows
+        run: .\tools\alicorn.ps1 package --version ${{ inputs.version || '0.3.0' }} --out out\packages\windows
       - name: Build, sign, audit, and smoke the package
         if: runner.os == 'macOS'
-        run: ./tools/alicorn.sh package --version ${{ inputs.version || '0.1.1' }} --out out/packages/macos
+        run: ./tools/alicorn.sh package --version ${{ inputs.version || '0.3.0' }} --out out/packages/macos
+      - name: Build, audit, and smoke the package
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1280x900x24' ./tools/alicorn.sh package --version ${{ inputs.version || '0.3.0' }} --out out/packages/linux
       - uses: actions/upload-artifact@v4
         with:
-          name: scratchpad-v${{ inputs.version || '0.1.1' }}-${{ matrix.output }}
+          name: scratchpad-package-${{ matrix.output }}
           path: out/packages/${{ matrix.output }}/
           if-no-files-found: error
+
+  # A second machine, which has the package and nothing that built it.
+  use-package:
+    needs: package
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            package: windows
+          - os: macos-latest
+            package: macos
+          - os: ubuntu-latest
+            package: linux
+            image: ubuntu:22.04
+          - os: ubuntu-latest
+            package: linux
+            image: ubuntu:26.04
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/verify_package.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: scratchpad-package-${{ matrix.package }}
+          path: package
+      - name: Install a bare desktop
+        if: matrix.package == 'linux'
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install --no-install-recommends -y \
+            xvfb xauth openbox xdotool imagemagick zenity python3 python3-gi gir1.2-atspi-2.0 \
+            at-spi2-core dbus dbus-x11 libglib2.0-bin fonts-dejavu-core \
+            libvulkan1 mesa-vulkan-drivers \
+            libx11-6 libxext6 libxrandr2 libxcursor1 libxfixes3 libxi6 libxss1 libxkbcommon0
+      - name: Use the package
+        if: matrix.package == 'linux'
+        run: |
+          cat > session.sh <<'EOF'
+          openbox &
+          # A screen reader turns this on; the application only builds its
+          # accessibility tree when someone is listening.
+          gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+            --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>'
+          sleep 2
+          python3 tools/verify_package.py package --out check
+          EOF
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash session.sh
+      - name: Use the package
+        if: matrix.package != 'linux'
+        run: python3 tools/verify_package.py package --out check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-check-${{ matrix.package }}-${{ strategy.job-index }}
+          path: check/
 
   static-sdl-windows:
     if: github.event_name == 'workflow_dispatch' && inputs.static_sdl
@@ -140,7 +232,7 @@ jobs:
             throw 'Could not create a short drive mapping for the Alicorn checkout.'
           }
           try {
-            .\tools\alicorn.ps1 package --alicorn-root R:\ --version ${{ inputs.version || '0.1.1' }} --static-sdl --out out\packages\windows-static-sdl
+            .\tools\alicorn.ps1 package --alicorn-root R:\ --version ${{ inputs.version || '0.3.0' }} --static-sdl --out out\packages\windows-static-sdl
           } finally {
             subst R: /d
           }
@@ -191,7 +283,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: scratchpad-v${{ inputs.version || '0.1.1' }}-windows-static-sdl
+          name: scratchpad-v${{ inputs.version || '0.3.0' }}-windows-static-sdl
           path: out/packages/windows-static-sdl/
           if-no-files-found: error
           retention-days: 7

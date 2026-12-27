@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"debug/pe"
 	"encoding/hex"
@@ -20,10 +21,10 @@ import (
 )
 
 const (
-	packageOutputMarker = "scratchpad-consumer-package-v1\n"
-	macSDLVersion       = "3.4.20"
-	macSDLSource        = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz"
-	macSDLSourceSHA256  = "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
+	packageOutputMarker   = "scratchpad-consumer-package-v1\n"
+	pinnedSDLVersion      = "3.4.20"
+	pinnedSDLSource       = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz"
+	pinnedSDLSourceSHA256 = "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
 )
 
 type packageMetadata struct {
@@ -74,8 +75,16 @@ type releaseTarget struct {
 }
 
 type releaseDeps struct {
-	GoModules []goModuleLicense `json:"goModules"`
-	SDL3      releaseSDL        `json:"sdl3"`
+	GoModules    []goModuleLicense `json:"goModules"`
+	SDL3         releaseSDL        `json:"sdl3"`
+	WgpuNative   releaseWgpu       `json:"wgpuNative"`
+	MinimumGlibc string            `json:"minimumGlibc,omitempty"`
+}
+
+type releaseWgpu struct {
+	Version string `json:"version"`
+	Linkage string `json:"linkage"`
+	SHA256  string `json:"sha256"`
 }
 
 type releaseSDL struct {
@@ -88,6 +97,7 @@ type releaseValidation struct {
 	NativeDependencyAudit     string `json:"nativeDependencyAudit"`
 	CodeSignatureVerification string `json:"codeSignatureVerification,omitempty"`
 	RelocatedArchiveLaunch    string `json:"relocatedArchiveLaunch"`
+	Notices                   string `json:"notices"`
 }
 
 type releaseArtifact struct {
@@ -120,8 +130,8 @@ type moduleRecord struct {
 }
 
 func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, version string, staticSDL bool) error {
-	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
-		return fmt.Errorf("consumer packages are supported only on Windows and macOS, not %s", runtime.GOOS)
+	if _, err := sharedWebGPULibrary(runtime.GOOS, runtime.GOARCH); err != nil {
+		return fmt.Errorf("consumer packages need the WebGPU renderer: %w", err)
 	}
 	if runtime.GOOS == "windows" && runtime.GOARCH != "amd64" {
 		return fmt.Errorf("Scratchpad Windows packages require amd64, got %s", runtime.GOARCH)
@@ -169,9 +179,9 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 		}
 		staticRecipe = &recipe
 	}
-	var macSDLRuntime, macSDLLicense string
-	if runtime.GOOS == "darwin" {
-		macSDLRuntime, macSDLLicense, err = buildPinnedMacSDL(root, buildDir)
+	var sdlRuntime, builtSDLLicense string
+	if runtime.GOOS != "windows" {
+		sdlRuntime, builtSDLLicense, err = buildPinnedSDL(root, buildDir)
 		if err != nil {
 			return fmt.Errorf("build pinned SDL runtime: %w", err)
 		}
@@ -203,12 +213,16 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 	frontendEnv := buildEnv
 	if runtime.GOOS == "darwin" {
 		frontendEnv = setEnv(frontendEnv, "MACOSX_DEPLOYMENT_TARGET", "13.0")
-		frontendEnv, err = prepareNativeFrontendEnvWithPrefix(frontendEnv, filepath.Dir(filepath.Dir(macSDLRuntime)))
+		frontendEnv, err = prepareNativeFrontendEnvWithPrefix(frontendEnv, filepath.Dir(filepath.Dir(sdlRuntime)))
 	} else {
 		if staticRecipe != nil {
 			frontendEnv = setEnv(buildEnv, "ODIN_ROOT", staticRecipe.Environment.ODINRoot)
 		} else {
 			frontendEnv, err = prepareNativeFrontendEnv(root, buildEnv)
+		}
+		if runtime.GOOS == "linux" {
+			// Link the SDL that is being packaged, not one the system has.
+			frontendEnv = prependPathEnv(frontendEnv, "LIBRARY_PATH", filepath.Dir(sdlRuntime))
 		}
 	}
 	if err != nil {
@@ -224,9 +238,22 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 		return err
 	}
 
-	goModules, licenseNames, err := stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, buildDir, macSDLLicense, staticRecipe)
+	goModules, licenseNames, err := stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, buildDir, builtSDLLicense, staticRecipe)
 	if err != nil {
 		return err
+	}
+	privateLibraries := []string{backendLibraryName(), filepath.Base(caliberLibrary)}
+	if runtime.GOOS == "windows" {
+		// wgpu_native.dll is passed to Alicorn's packager as a private library
+		// here; on macOS --wgpu-runtime adds it.
+		vcRuntime, err := findWindowsVCRuntime()
+		if err != nil {
+			return err
+		}
+		if err := copyPackageFile(vcRuntime, filepath.Join(buildDir, windowsVCRuntimeName)); err != nil {
+			return err
+		}
+		privateLibraries = append(privateLibraries, "wgpu_native.dll", windowsVCRuntimeName)
 	}
 	iconName := nativePackageIconName(runtime.GOOS)
 	if iconName != "" {
@@ -239,7 +266,7 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 		BundleIdentifier: "com.samanshaiza004.scratchpad",
 		ExecutableName:   "Scratchpad", MinimumMacOSVersion: "13.0", Icon: iconName,
 		Resources:        nativePackageResources(runtime.GOOS, licenseNames),
-		PrivateLibraries: []string{backendLibraryName(), filepath.Base(caliberLibrary)},
+		PrivateLibraries: privateLibraries,
 	}
 	metadataBytes, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {
@@ -268,10 +295,26 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 		sdlLinkage = "static"
 		sdlVersion = staticRecipe.Artifacts.SDL.Version
 	}
-	appExecutable, err := assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath, manifest, version, macSDLRuntime, sdlLinkage, sdlVersion)
+	var appExecutable string
+	if runtime.GOOS == "linux" {
+		appExecutable, manifest.Dependencies.MinimumGlibc, err = assembleLinuxPackage(linuxPackageInput{
+			executable: executable, buildDir: buildDir, appDir: appDir, sdlRuntime: sdlRuntime,
+			alicornRoot: alicornRoot, caliberLibrary: caliberLibrary, version: version, licenses: licenseNames,
+		}, source.Alicorn)
+	} else {
+		appExecutable, err = assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath, manifest, version, sdlRuntime, sdlLinkage, sdlVersion)
+	}
 	if err != nil {
 		return err
 	}
+	if err := verifyPackagedNotices(appDir, runtime.GOOS); err != nil {
+		return err
+	}
+	wgpuHash, err := fileSHA256(filepath.Join(buildDir, webGPULibraryName()))
+	if err != nil {
+		return err
+	}
+	manifest.Dependencies.WgpuNative = releaseWgpu{Version: wgpuNativeVersion, Linkage: "shared", SHA256: wgpuHash}
 	manifest.Dependencies.SDL3, err = readSDLPackageMetadata(filepath.Join(appDir, "alicorn-package.json"))
 	if err != nil {
 		return err
@@ -279,14 +322,15 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 	if staticRecipe != nil {
 		manifest.Dependencies.SDL3.RecipeFingerprint = staticRecipe.Provenance.Fingerprint
 	}
-	if runtime.GOOS == "windows" {
-		if err := consumerPackageSmokeWithOptions(root, appExecutable, staging, staticRecipe != nil); err != nil {
+	if runtime.GOOS != "darwin" {
+		if err := consumerPackageSmoke(root, appExecutable, staging); err != nil {
 			return err
 		}
 	}
 	manifest.Validation = releaseValidation{
 		NativeDependencyAudit:  "passed",
 		RelocatedArchiveLaunch: "passed",
+		Notices:                "passed",
 	}
 	if runtime.GOOS == "darwin" {
 		manifest.Validation.CodeSignatureVerification = "passed"
@@ -307,6 +351,9 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 	if staticRecipe != nil {
 		archiveName = fmt.Sprintf("Scratchpad-v%s-%s-%s-static-sdl.zip", version, runtime.GOOS, runtime.GOARCH)
 	}
+	if runtime.GOOS == "linux" {
+		archiveName = strings.TrimSuffix(archiveName, ".zip") + ".tar.gz"
+	}
 	archivePath := filepath.Join(staging, archiveName)
 	if runtime.GOOS == "windows" {
 		if err := zipDirectory(appDir, archivePath, "Scratchpad"); err != nil {
@@ -315,7 +362,14 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 		if err := verifyWindowsGuiSubsystem(filepath.Join(appDir, "Scratchpad.exe")); err != nil {
 			return err
 		}
-		if err := windowsArchiveSmoke(root, archivePath, staging, staticRecipe != nil); err != nil {
+		if err := windowsArchiveSmoke(root, archivePath, staging); err != nil {
+			return err
+		}
+	} else if runtime.GOOS == "linux" {
+		if err := tarDirectory(appDir, archivePath, "Scratchpad"); err != nil {
+			return err
+		}
+		if err := linuxArchiveSmoke(root, archivePath, staging); err != nil {
 			return err
 		}
 	} else {
@@ -479,7 +533,7 @@ func packageSource(root, alicornRoot, caliberRoot string) (releaseSource, error)
 	return releaseSource{Scratchpad: revisions[0], Alicorn: revisions[1], Caliber: revisions[2]}, nil
 }
 
-func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, buildDir, macSDLLicense string, staticRecipe *windowsStaticLinkRecipe) ([]goModuleLicense, []string, error) {
+func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, buildDir, builtSDLLicense string, staticRecipe *windowsStaticLinkRecipe) ([]goModuleLicense, []string, error) {
 	accessKitApache := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-0.23.1", "LICENSE-APACHE")
 	accessKitMIT := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-0.23.1", "LICENSE-MIT")
 	sdlLicense := filepath.Join(root, "packaging", "SDL-LICENSE.txt")
@@ -503,15 +557,45 @@ func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, build
 		{name: "AccessKit-LICENSE-APACHE.txt", path: accessKitApache},
 		{name: "AccessKit-LICENSE-MIT.txt", path: accessKitMIT},
 		{name: "Odin-LICENSE.txt", path: odinLicense},
+		{name: "AliKit-LICENSE.txt", path: filepath.Join(root, "third_party", "alicorn-kit", "LICENSE")},
+		{name: "Scratchpad-THIRD-PARTY-NOTICES.md", path: filepath.Join(root, "THIRD_PARTY_NOTICES.md")},
+		{name: "Twemoji-LICENSE-GRAPHICS.txt", path: filepath.Join(alicornRoot, "assets", "fonts", "emoji", "LICENSE-GRAPHICS")},
+		{name: "Twemoji-COLR-LICENSE.txt", path: filepath.Join(alicornRoot, "assets", "fonts", "emoji", "LICENSE-BUILD")},
+	}
+	if runtime.GOOS == "linux" {
+		// Alicorn's Windows and macOS packagers add these themselves.
+		accessKit := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-"+accessKitVersion)
+		wgpuApache, wgpuMIT := wgpuNativeLicenses(alicornRoot)
+		licenseSources = append(licenseSources,
+			licenseSource{name: "wgpu-native-LICENSE-APACHE.txt", path: wgpuApache},
+			licenseSource{name: "wgpu-native-LICENSE-MIT.txt", path: wgpuMIT},
+			licenseSource{name: "AccessKit-LICENSE.chromium.txt", path: filepath.Join(accessKit, "LICENSE.chromium")},
+			licenseSource{name: "AccessKit-AUTHORS.txt", path: filepath.Join(accessKit, "AUTHORS")},
+			licenseSource{name: "odin-accesskit-LICENSE.txt", path: filepath.Join(alicornRoot, ".deps", "odin-accesskit", "LICENSE")},
+			licenseSource{name: "Reicon-LICENSE.txt", path: filepath.Join(alicornRoot, "assets", "icons", "reicon", "LICENSE")},
+		)
 	}
 	if runtime.GOOS == "windows" {
 		licenseSources = append(licenseSources, licenseSource{
 			name: "Windows-Caption-LICENSE.txt",
 			path: filepath.Join(alicornRoot, "third_party", "windows_caption", "LICENSE"),
 		})
+		cc, err := commandOutput(root, goExe, "env", "CC")
+		if err != nil {
+			return nil, nil, err
+		}
+		compiler, err := exec.LookPath(strings.TrimSpace(string(cc)))
+		if err != nil {
+			return nil, nil, err
+		}
+		sources, err := mingwLicenseSources(compiler)
+		if err != nil {
+			return nil, nil, err
+		}
+		licenseSources = append(licenseSources, sources...)
 	}
-	if runtime.GOOS == "darwin" {
-		licenseSources = append(licenseSources, licenseSource{name: "SDL-LICENSE.txt", path: macSDLLicense})
+	if runtime.GOOS != "windows" {
+		licenseSources = append(licenseSources, licenseSource{name: "SDL-LICENSE.txt", path: builtSDLLicense})
 	} else {
 		licenseSources = append(licenseSources, licenseSource{name: "SDL-LICENSE.txt", path: sdlLicense})
 	}
@@ -524,15 +608,20 @@ func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, build
 		return nil, nil, fmt.Errorf("locate Go toolchain license: %w", err)
 	}
 	licenseSources = append(licenseSources, licenseSource{name: "Go-LICENSE.txt", path: goLicense})
-	if rustRoot, rustErr := commandOutput(root, "rustc", "--print", "sysroot"); rustErr == nil {
-		rustLicenses := filepath.Join(strings.TrimSpace(string(rustRoot)), "share", "doc", "rust", "licenses")
-		for _, name := range []string{"LICENSE-APACHE", "LICENSE-MIT"} {
-			path := filepath.Join(rustLicenses, name)
-			if _, statErr := os.Stat(path); statErr == nil {
-				licenseSources = append(licenseSources, licenseSource{name: "Rust-" + name + ".txt", path: path})
-			}
-		}
+	rustRoot, err := commandOutput(root, "rustc", "--print", "sysroot")
+	if err != nil {
+		return nil, nil, fmt.Errorf("locate Rust's notices: %w", err)
 	}
+	// This one file covers the standard library and what it is built from.
+	licenseSources = append(licenseSources, licenseSource{
+		name: "Rust-standard-library-COPYRIGHT.html",
+		path: filepath.Join(strings.TrimSpace(string(rustRoot)), "share", "doc", "rust", "COPYRIGHT-library.html"),
+	})
+	crateNotices := filepath.Join(buildDir, rustCrateNoticesName)
+	if err := stageRustCrateNotices(root, caliberRoot, runtime.GOOS, runtime.GOARCH, crateNotices); err != nil {
+		return nil, nil, err
+	}
+	licenseSources = append(licenseSources, licenseSource{name: rustCrateNoticesName, path: crateNotices})
 
 	modules, err := goRuntimeModules(root, goExe)
 	if err != nil {
@@ -626,7 +715,8 @@ func odinToolchainLicensePath(odinExe string) (string, error) {
 
 func goRuntimeModules(root, goExe string) ([]moduleRecord, error) {
 	format := `{{if .Module}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}`
-	output, err := commandOutput(root, goExe, "list", "-deps", "-f", format, "-tags", "treesitter_release", "./...")
+	// Ask about the library that ships, with the tags it is built with.
+	output, err := commandOutput(filepath.Join(root, "bridge", "caliber"), goExe, "list", "-deps", "-f", format, "-tags", backendBuildTags(true), "./cshared")
 	if err != nil {
 		return nil, fmt.Errorf("enumerate Go runtime dependencies for license notices: %w", err)
 	}
@@ -696,12 +786,9 @@ func moduleLicenseFiles(moduleDir string) ([]string, error) {
 	return files, nil
 }
 
-func buildPinnedMacSDL(root, buildDir string) (runtimeLibrary, license string, err error) {
-	if runtime.GOOS != "darwin" {
-		return "", "", errors.New("pinned macOS SDL can only be built on macOS")
-	}
-	sdlRoot := filepath.Join(buildDir, "sdl-"+macSDLVersion)
-	archive := filepath.Join(sdlRoot, "SDL3-"+macSDLVersion+".tar.gz")
+func buildPinnedSDL(root, buildDir string) (runtimeLibrary, license string, err error) {
+	sdlRoot := filepath.Join(buildDir, "sdl-"+pinnedSDLVersion)
+	archive := filepath.Join(sdlRoot, "SDL3-"+pinnedSDLVersion+".tar.gz")
 	source := filepath.Join(sdlRoot, "source")
 	cmakeBuild := filepath.Join(sdlRoot, "build")
 	prefix := filepath.Join(sdlRoot, "prefix")
@@ -709,7 +796,7 @@ func buildPinnedMacSDL(root, buildDir string) (runtimeLibrary, license string, e
 		return "", "", err
 	}
 	if _, err := os.Stat(archive); errors.Is(err, os.ErrNotExist) {
-		if err := runCommand(root, nil, "download pinned SDL source", "curl", "-fL", "--retry", "3", "--connect-timeout", "20", "--max-time", "180", macSDLSource, "-o", archive); err != nil {
+		if err := runCommand(root, nil, "download pinned SDL source", "curl", "-fL", "--retry", "3", "--connect-timeout", "20", "--max-time", "180", pinnedSDLSource, "-o", archive); err != nil {
 			return "", "", err
 		}
 	} else if err != nil {
@@ -719,7 +806,7 @@ func buildPinnedMacSDL(root, buildDir string) (runtimeLibrary, license string, e
 	if err != nil {
 		return "", "", err
 	}
-	if actualHash != macSDLSourceSHA256 {
+	if actualHash != pinnedSDLSourceSHA256 {
 		return "", "", fmt.Errorf("pinned SDL source checksum mismatch: got %s", actualHash)
 	}
 	if _, err := os.Stat(filepath.Join(source, "CMakeLists.txt")); errors.Is(err, os.ErrNotExist) {
@@ -736,28 +823,42 @@ func buildPinnedMacSDL(root, buildDir string) (runtimeLibrary, license string, e
 	if err != nil {
 		return "", "", err
 	}
-	if version != macSDLVersion {
-		return "", "", fmt.Errorf("pinned SDL source declares version %s, expected %s", version, macSDLVersion)
+	if version != pinnedSDLVersion {
+		return "", "", fmt.Errorf("pinned SDL source declares version %s, expected %s", version, pinnedSDLVersion)
 	}
 	configure := []string{
 		"-S", source, "-B", cmakeBuild,
 		"-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + prefix,
-		"-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0",
 		"-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TEST_LIBRARY=OFF",
 		"-DSDL_TESTS=OFF", "-DSDL_INSTALL_TESTS=OFF", "-DSDL_DISABLE_INSTALL_DOCS=ON",
 		"-DSDL_FRAMEWORK=OFF", "-DSDL_RPATH=OFF",
+	}
+	if runtime.GOOS == "darwin" {
+		configure = append(configure, "-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0")
+	} else {
+		configure = append(configure, "-DCMAKE_INSTALL_LIBDIR=lib")
 	}
 	buildEnv := nativeCompilerEnv(runtime.GOOS, os.Environ())
 	if err := runCommand(root, buildEnv, "configure pinned shared SDL", "cmake", configure...); err != nil {
 		return "", "", err
 	}
-	if err := runCommand(root, buildEnv, "build pinned shared SDL", "cmake", "--build", cmakeBuild, "--config", "Release", "--target", "SDL3-shared"); err != nil {
+	if err := runCommand(root, buildEnv, "build pinned shared SDL", "cmake", "--build", cmakeBuild, "--parallel", "--config", "Release", "--target", "SDL3-shared"); err != nil {
 		return "", "", err
 	}
 	if err := runCommand(root, nil, "install pinned shared SDL", "cmake", "--install", cmakeBuild, "--config", "Release"); err != nil {
 		return "", "", err
 	}
 	runtimeLibrary = filepath.Join(prefix, "lib", "libSDL3.dylib")
+	if runtime.GOOS == "linux" {
+		runtimeLibrary = filepath.Join(prefix, "lib", "libSDL3.so.0")
+		config, err := os.ReadFile(filepath.Join(cmakeBuild, "include-config-release", "build_config", "SDL_build_config.h"))
+		if err != nil {
+			return "", "", err
+		}
+		if err := checkLinuxSDLConfig(string(config)); err != nil {
+			return "", "", err
+		}
+	}
 	if _, err := os.Stat(runtimeLibrary); err != nil {
 		return "", "", fmt.Errorf("pinned SDL runtime was not installed at %s: %w", runtimeLibrary, err)
 	}
@@ -766,6 +867,18 @@ func buildPinnedMacSDL(root, buildDir string) (runtimeLibrary, license string, e
 		return "", "", fmt.Errorf("pinned SDL source has no license file: %w", err)
 	}
 	return runtimeLibrary, license, nil
+}
+
+// checkLinuxSDLConfig rejects an SDL without one of the desktop's display
+// systems. SDL leaves a driver out, without an error, when its headers are
+// missing from the machine that builds it.
+func checkLinuxSDLConfig(config string) error {
+	for _, feature := range []string{"SDL_VIDEO_DRIVER_X11", "SDL_VIDEO_DRIVER_WAYLAND", "HAVE_DBUS_DBUS_H"} {
+		if !regexp.MustCompile(`(?m)^#define ` + feature + ` 1\s*$`).MatchString(config) {
+			return fmt.Errorf("SDL was built without %s; install its Linux development packages", feature)
+		}
+	}
+	return nil
 }
 
 func readSDLSourceVersion(path string) (string, error) {
@@ -796,10 +909,11 @@ func safeFilePart(value string) string {
 	return strings.Trim(builder.String(), "-_")
 }
 
-func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath string, manifest scratchpadBuildManifest, version, macSDLRuntime, sdlLinkage, sdlVersion string) (string, error) {
+func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath string, manifest scratchpadBuildManifest, version, sdlRuntime, sdlLinkage, sdlVersion string) (string, error) {
 	sdlLicense := filepath.Join(buildDir, "licenses", "SDL-LICENSE.txt")
 	accessKitApache := filepath.Join(buildDir, "licenses", "AccessKit-LICENSE-APACHE.txt")
 	accessKitMIT := filepath.Join(buildDir, "licenses", "AccessKit-LICENSE-MIT.txt")
+	wgpuApache, wgpuMIT := wgpuNativeLicenses(alicornRoot)
 	if runtime.GOOS == "windows" {
 		powershell := "powershell.exe"
 		if found, err := exec.LookPath("pwsh.exe"); err == nil {
@@ -811,6 +925,8 @@ func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, a
 			"-SDLLicense", sdlLicense,
 			"-AccessKitLicenseApache", accessKitApache, "-AccessKitLicenseMIT", accessKitMIT,
 			"-OutputDirectory", appDir,
+			"-WgpuLinkage", "Shared", "-WgpuArtifact", filepath.Join(buildDir, webGPULibraryName()),
+			"-WgpuLicenseApache", wgpuApache, "-WgpuLicenseMIT", wgpuMIT,
 		}
 		if sdlLinkage == "shared" {
 			args = append(args, "-SDLRuntime", filepath.Join(buildDir, "SDL3.dll"))
@@ -830,8 +946,10 @@ func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, a
 	args := []string{
 		filepath.Join(alicornRoot, "tools", "package_macos.py"),
 		"--executable", executable, "--metadata", metadataPath, "--linkage", "shared",
-		"--sdl-version", macSDLVersion, "--sdl-runtime", macSDLRuntime, "--sdl-license", sdlLicense,
+		"--sdl-version", pinnedSDLVersion, "--sdl-runtime", sdlRuntime, "--sdl-license", sdlLicense,
 		"--accesskit-license-apache", accessKitApache, "--accesskit-license-mit", accessKitMIT,
+		"--wgpu-runtime", filepath.Join(buildDir, webGPULibraryName()),
+		"--wgpu-license-apache", wgpuApache, "--wgpu-license-mit", wgpuMIT,
 		"--output", appDir,
 	}
 	if err := runCommand(root, nil, "Alicorn macOS dependency package audit", "python3", args...); err != nil {
@@ -910,11 +1028,7 @@ func writePackageBuildManifest(appDir string, manifest scratchpadBuildManifest) 
 	return os.WriteFile(readmePath, []byte(readme), 0o644)
 }
 
-func consumerPackageSmoke(root, executable, tempParent string) error {
-	return consumerPackageSmokeWithOptions(root, executable, tempParent, false)
-}
-
-func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolateWindowsPath bool) (retErr error) {
+func consumerPackageSmoke(root, executable, tempParent string) (retErr error) {
 	smokeRoot, err := os.MkdirTemp(tempParent, ".relocated-smoke-")
 	if err != nil {
 		return err
@@ -928,19 +1042,21 @@ func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolat
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		return err
 	}
+	// These would let the package find a library it does not carry.
 	env := os.Environ()
+	for _, key := range []string{"SCRATCHPAD_BACKEND_LIBRARY", "LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "ODIN_ROOT"} {
+		env = unsetEnv(env, key)
+	}
 	env = setEnv(env, "SCRATCHPAD_ALICORN_SMOKE", "1")
 	env = setEnv(env, "SCRATCHPAD_ALICORN_WORKSPACE", workDir)
 	env = setEnv(env, "SCRATCHPAD_DISABLE_RECOVERY", "1")
 	env = setEnv(env, "SCRATCHPAD_DISABLE_SESSION", "1")
 	if runtime.GOOS == "windows" {
-		if isolateWindowsPath {
-			systemRoot := os.Getenv("SystemRoot")
-			if systemRoot == "" {
-				return errors.New("cannot isolate static-package smoke PATH: SystemRoot is unset")
-			}
-			env = setEnv(env, "PATH", filepath.Join(systemRoot, "System32")+string(os.PathListSeparator)+systemRoot)
+		systemRoot := os.Getenv("SystemRoot")
+		if systemRoot == "" {
+			return errors.New("cannot isolate the package smoke's PATH: SystemRoot is unset")
 		}
+		env = setEnv(env, "PATH", filepath.Join(systemRoot, "System32")+string(os.PathListSeparator)+systemRoot)
 		env = setEnv(env, "APPDATA", configDir)
 		env = setEnv(env, "LOCALAPPDATA", configDir)
 		env = setEnv(env, "USERPROFILE", smokeRoot)
@@ -960,13 +1076,39 @@ func consumerPackageSmokeWithOptions(root, executable, tempParent string, isolat
 	}
 	defer func() { retErr = errors.Join(retErr, unchanged()) }()
 	if err := runCommandWithTimeout(workDir, env, 30*time.Second, executable); err != nil {
-		if logs, globErr := filepath.Glob(filepath.Join(logRoot, "session-*.log")); globErr == nil && len(logs) > 0 {
-			latest := logs[len(logs)-1] // Glob returns names in timestamp order.
-			if data, readErr := os.ReadFile(latest); readErr == nil && len(data) != 0 {
-				return fmt.Errorf("consumer launch from unrelated directory: %w\nsession log (%s):\n%s", err, latest, strings.TrimSpace(string(data)))
-			}
+		if name, log := latestSessionLog(logRoot); log != "" {
+			return fmt.Errorf("consumer launch from unrelated directory: %w\nsession log (%s):\n%s", err, name, log)
 		}
 		return fmt.Errorf("consumer launch from unrelated directory: %w", err)
+	}
+	name, log := latestSessionLog(logRoot)
+	if err := checkConsumerLog(log); err != nil {
+		return fmt.Errorf("%w\nsession log (%s):\n%s", err, name, log)
+	}
+	return nil
+}
+
+func latestSessionLog(directory string) (string, string) {
+	logs, err := filepath.Glob(filepath.Join(directory, "session-*.log"))
+	if err != nil || len(logs) == 0 {
+		return "", ""
+	}
+	latest := logs[len(logs)-1] // Glob returns names in timestamp order.
+	data, err := os.ReadFile(latest)
+	if err != nil {
+		return "", ""
+	}
+	return latest, strings.TrimSpace(string(data))
+}
+
+// checkConsumerLog looks for what the exit code does not tell: that WebGPU had
+// an adapter, and that the accessibility bridge started.
+func checkConsumerLog(log string) error {
+	if !strings.Contains(log, "[alicorn-webgpu] adapter backend=") {
+		return errors.New("the packaged application did not report a WebGPU adapter")
+	}
+	if strings.Contains(log, "native semantics are unavailable") {
+		return errors.New("the packaged application started without its accessibility bridge")
 	}
 	return nil
 }
@@ -1087,7 +1229,7 @@ func unzipArchive(source, destination string) error {
 	return nil
 }
 
-func windowsArchiveSmoke(root, archive string, tempParent string, isolateWindowsPath bool) error {
+func windowsArchiveSmoke(root, archive string, tempParent string) error {
 	extractDir, err := os.MkdirTemp(tempParent, ".zip-smoke-")
 	if err != nil {
 		return err
@@ -1100,7 +1242,7 @@ func windowsArchiveSmoke(root, archive string, tempParent string, isolateWindows
 	if err := verifyWindowsGuiSubsystem(executable); err != nil {
 		return err
 	}
-	return consumerPackageSmokeWithOptions(root, executable, tempParent, isolateWindowsPath)
+	return consumerPackageSmoke(root, executable, tempParent)
 }
 
 func macArchiveSmoke(root, archive string, tempParent string) error {
@@ -1159,6 +1301,8 @@ func readSDLPackageMetadata(path string) (releaseSDL, error) {
 	if err != nil {
 		return releaseSDL{}, err
 	}
+	// Windows PowerShell starts the file with a byte order mark.
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	var packageManifest struct {
 		Host struct {
 			SDLVersion string `json:"sdlVersion"`
@@ -1172,4 +1316,57 @@ func readSDLPackageMetadata(path string) (releaseSDL, error) {
 		return releaseSDL{}, errors.New("Alicorn package manifest is missing its SDL version or linkage")
 	}
 	return releaseSDL{Version: packageManifest.Host.SDLVersion, Linkage: packageManifest.Host.SDLLinkage}, nil
+}
+
+func wgpuNativeLicenses(alicornRoot string) (apache, mit string) {
+	directory := filepath.Join(alicornRoot, "dependencies", "licenses", "wgpu-native-v"+wgpuNativeVersion)
+	return filepath.Join(directory, "LICENSE-APACHE.txt"), filepath.Join(directory, "LICENSE-MIT.txt")
+}
+
+// requiredPackageNotices are the notices every package carries, whichever tool
+// put them there.
+func requiredPackageNotices(goos string) []string {
+	names := []string{
+		"Scratchpad-LICENSE.txt", "Scratchpad-THIRD-PARTY-NOTICES.md",
+		"Alicorn-LICENSE.txt", "AliKit-LICENSE.txt", "Reicon-LICENSE.txt", "Runa-LICENSE.txt",
+		"Atkinson-Hyperlegible-Next-OFL.txt", "Atkinson-Hyperlegible-Mono-OFL.txt",
+		"Twemoji-LICENSE-GRAPHICS.txt", "Twemoji-COLR-LICENSE.txt",
+		"SDL-LICENSE.txt", "wgpu-native-LICENSE-APACHE.txt", "wgpu-native-LICENSE-MIT.txt",
+		"AccessKit-LICENSE-APACHE.txt", "AccessKit-LICENSE-MIT.txt", "AccessKit-LICENSE.chromium.txt",
+		"AccessKit-AUTHORS.txt", "odin-accesskit-LICENSE.txt",
+		"Caliber-LICENSE-APACHE.txt", "Caliber-LICENSE-MIT.txt",
+		"Go-LICENSE.txt", "Odin-LICENSE.txt", "Rust-standard-library-COPYRIGHT.html", rustCrateNoticesName,
+	}
+	if goos == "windows" {
+		names = append(names, "Windows-Caption-LICENSE.txt", "MinGW-w64-runtime-COPYING.txt", "winpthreads-COPYING.txt", "GCC-RUNTIME-EXCEPTION.txt")
+	}
+	return names
+}
+
+func verifyPackagedNotices(appDir, goos string) error {
+	present := map[string]bool{}
+	err := filepath.WalkDir(appDir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		present[entry.Name()] = present[entry.Name()] || info.Size() > 0
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	var missing []string
+	for _, name := range requiredPackageNotices(goos) {
+		if !present[name] {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("the package is missing notices: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
