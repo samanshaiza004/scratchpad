@@ -22,6 +22,9 @@ test_backend_stop_request_encodes_session_as_a_value :: proc(t: ^testing.T) {
 			"shutdown JSON should include active document, editor position, and viewport state")
 	}
 	delete(encoded, context.temp_allocator)
+	discarding, discard_err := backend_stop_request_encode(9, &session, context.temp_allocator, true)
+	testing.expect(t, discard_err == nil && strings.contains(transmute(string)discarding, `"discard_unsaved":true`),
+		"a shutdown that discards unsaved text should say so")
 
 	without_session, no_session_err := backend_stop_request_encode(10, nil, context.temp_allocator)
 	testing.expect(t, no_session_err == nil && !strings.contains(transmute(string)without_session, `"session"`),

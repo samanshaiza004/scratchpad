@@ -5,9 +5,10 @@ import gui "alicorn:ui"
 
 // The Go to Line surface.
 
-go_to_line_open_surface :: proc(app: ^App) {
+go_to_line_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || !app.backend.started { return }
 	if _, found := find_document(&app.backend.state, app.backend.state.active); !found { return }
+	pickers_close(app, rt)
 	app.go_to_line_open = true
 	app.go_to_line_query_node = 0
 	app.go_to_line_focus_pending = true

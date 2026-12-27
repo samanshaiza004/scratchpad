@@ -61,7 +61,7 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 	if command == action_id_for(ACTION_VIEW_THEME_RELIEF) { _ = scratchpad_theme_select(app, rt, .Workbench_Relief); return }
 	if command == action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK) { _ = scratchpad_theme_select(app, rt, .Charcoal_Ink); return }
 	if command == action_id_for(ACTION_VIEW_COMMAND_PALETTE) { command_palette_open_surface(app, rt); return }
-	if command == action_id_for(ACTION_DOCUMENT_GO_TO_LINE) { go_to_line_open_surface(app); return }
+	if command == action_id_for(ACTION_DOCUMENT_GO_TO_LINE) { go_to_line_open_surface(app, rt); return }
 	if command == action_id_for(ACTION_DOCUMENT_TOGGLE_WRAP) { editor_toggle_wrap_mode(app); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FILE) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FILE); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FOLDER) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FOLDER); return }
@@ -182,6 +182,15 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 		return
 	case ACTION_WORKSPACE_NEW_FOLDER:
 		workspace_mutation_open_create(app, rt, .Create_Folder)
+		return
+	case ACTION_WORKSPACE_RENAME:
+		workspace_mutation_open_current(app, rt, .Rename)
+		return
+	case ACTION_WORKSPACE_MOVE:
+		workspace_mutation_open_current(app, rt, .Move)
+		return
+	case ACTION_WORKSPACE_TRASH:
+		workspace_mutation_open_current(app, rt, .Trash)
 		return
 	case ACTION_WORKSPACE_SETTINGS:
 		if !scratchpad_theme_preview_begin(app) {

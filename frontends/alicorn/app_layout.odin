@@ -246,13 +246,11 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 							_ = find_query_build(app, ui)
 							if button_named(ui, gui.button(ui, "Aa", key="find-match-case", width=scaled(ui, 38), height=scaled(ui, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar), "Match case", alicorn.Button_State{selected=app.find_match_case}) {
 								app.find_match_case = !app.find_match_case
-								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app)
 							}
 							_ = gui.tooltip(ui, "Match case")
 							if button_named(ui, gui.button(ui, "W", key="find-whole-word", width=scaled(ui, 34), height=scaled(ui, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar), "Match whole word", alicorn.Button_State{selected=app.find_whole_word}) {
 								app.find_whole_word = !app.find_whole_word
-								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app)
 							}
 							_ = gui.tooltip(ui, "Whole word")

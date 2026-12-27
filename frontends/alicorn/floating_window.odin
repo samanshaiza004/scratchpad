@@ -18,6 +18,7 @@ Floating_Window_State :: struct {
 	editor_window_ready: bool,
 	editor_row_targets: [dynamic]Editor_Row_Target,
 	editor_scroll_owner: alicorn.Node_ID,
+	editor_scroll_owner_view: u64,
 	editor_restore_scroll: bool,
 	editor_restore_vertical: bool,
 	editor_restore_horizontal: bool,
@@ -78,6 +79,7 @@ Floating_Window_Scope :: struct {
 	editor_window_ready: bool,
 	editor_row_targets: [dynamic]Editor_Row_Target,
 	editor_scroll_owner: alicorn.Node_ID,
+	editor_scroll_owner_view: u64,
 	editor_restore_scroll, editor_restore_vertical, editor_restore_horizontal: bool,
 	editor_restore_x, editor_restore_y: f32,
 	editor_presented_document_id: string,
@@ -176,6 +178,7 @@ floating_editor_scope_enter :: proc(state: ^Floating_Window_State, rt: ^alicorn.
 		editor_window_ready=app.editor_window_ready,
 		editor_row_targets=app.editor_row_targets,
 		editor_scroll_owner=app.editor_scroll_owner,
+		editor_scroll_owner_view=app.editor_scroll_owner_view,
 		editor_restore_scroll=app.editor_restore_scroll,
 		editor_restore_vertical=app.editor_restore_vertical,
 		editor_restore_horizontal=app.editor_restore_horizontal,
@@ -226,6 +229,7 @@ floating_editor_scope_enter :: proc(state: ^Floating_Window_State, rt: ^alicorn.
 	app.editor_row_targets = state.editor_row_targets
 	state.editor_row_targets = {}
 	app.editor_scroll_owner = state.editor_scroll_owner
+	app.editor_scroll_owner_view = state.editor_scroll_owner_view
 	app.editor_restore_scroll = state.editor_restore_scroll
 	app.editor_restore_vertical = state.editor_restore_vertical
 	app.editor_restore_horizontal = state.editor_restore_horizontal
@@ -263,6 +267,7 @@ floating_editor_scope_leave :: proc(state: ^Floating_Window_State, app: ^App, sc
 	state.editor_window_ready = app.editor_window_ready
 	state.editor_row_targets = app.editor_row_targets
 	state.editor_scroll_owner = app.editor_scroll_owner
+	state.editor_scroll_owner_view = app.editor_scroll_owner_view
 	state.editor_restore_scroll = app.editor_restore_scroll
 	state.editor_restore_vertical = app.editor_restore_vertical
 	state.editor_restore_horizontal = app.editor_restore_horizontal
@@ -329,6 +334,7 @@ floating_editor_scope_leave :: proc(state: ^Floating_Window_State, app: ^App, sc
 	app.editor_window_ready = scope.editor_window_ready
 	app.editor_row_targets = scope.editor_row_targets
 	app.editor_scroll_owner = scope.editor_scroll_owner
+	app.editor_scroll_owner_view = scope.editor_scroll_owner_view
 	app.editor_restore_scroll = scope.editor_restore_scroll
 	app.editor_restore_vertical = scope.editor_restore_vertical
 	app.editor_restore_horizontal = scope.editor_restore_horizontal

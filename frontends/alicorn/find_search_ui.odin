@@ -356,6 +356,9 @@ find_capture_editor_selection :: proc(app: ^App) {
 	app.find_restore_document_id = document_id
 	app.find_restore_anchor = view.selection_anchor
 	app.find_restore_caret = view.caret_byte
+	app.find_restore_revision = document.editor_revision
+	app.find_selected_anchor = view.selection_anchor
+	app.find_selected_caret = view.caret_byte
 	app.find_restore_anchor_affinity = view.anchor_affinity
 	app.find_restore_caret_affinity = view.caret_affinity
 	app.find_restore_valid = true
@@ -459,7 +462,7 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 		view.caret_affinity = .Trailing
 		view.preferred_x_set = false
 		view.position_reconcile_pending = true
-		app.find_presentation.editor_revision = 0
+		app.find_presentation.select_next = true
 		find_set_message(&app.find_replace_message, "Replaced current match.")
 		find_refresh_if_needed(app)
 	} else if response.ok {
@@ -467,7 +470,7 @@ find_replace_current :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	} else {
 		find_set_message(&app.find_replace_message, response.message)
 		if response.code == "stale_editor_revision" || response.code == "stale_find_match" {
-			app.find_presentation.editor_revision = 0
+			app.find_presentation.select_next = true
 			find_refresh_if_needed(app)
 		}
 	}
@@ -538,7 +541,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 			view.caret_affinity = .Trailing
 			view.preferred_x_set = false
 			view.position_reconcile_pending = true
-			app.find_presentation.editor_revision = 0
+			app.find_presentation.select_next = true
 			find_set_message(&app.find_replace_message, fmt.tprintf("Replaced %d matches.", response.matches_replaced))
 			find_refresh_if_needed(app)
 		case:
@@ -547,7 +550,7 @@ find_replace_all :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	} else {
 		find_set_message(&app.find_replace_message, response.message)
 		if response.code == "stale_editor_revision" {
-			app.find_presentation.editor_revision = 0
+			app.find_presentation.select_next = true
 			find_refresh_if_needed(app)
 		}
 	}
@@ -576,6 +579,8 @@ find_apply_active_match :: proc(app: ^App, reveal := true) -> bool {
 	editor_undo_group_break(view)
 	view.selection_anchor = u64(match.start)
 	view.caret_byte = u64(match.end)
+	app.find_selected_anchor = view.selection_anchor
+	app.find_selected_caret = view.caret_byte
 	view.anchor_affinity = .Leading
 	view.caret_affinity = .Trailing
 	view.preferred_x_set = false
@@ -1441,15 +1446,23 @@ find_refresh_if_needed :: proc(app: ^App) {
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
 	if !view_ok { return }
 	if app.find_presentation.document_id == document.id &&
-	   app.find_presentation.editor_revision == document.editor_revision &&
+	   app.find_presentation.editor_revision == document.editor_revision && !app.find_presentation.select_next &&
 	   app.find_presentation.query == app.find_query.text &&
 	   app.find_presentation.match_case == app.find_match_case &&
 	   app.find_presentation.whole_word == app.find_whole_word { return }
 
 	view := &app.editor_views[view_index]
-	source_cursor := view.caret_byte
+	source_cursor := view.selection_anchor if app.find_presentation.select_next else view.caret_byte
+	// When only the text changed, the person is editing it. The matches follow the
+	// text, but the caret stays where they are typing.
+	text_changed := app.find_presentation.document_id == document.id &&
+		app.find_presentation.query == app.find_query.text &&
+		app.find_presentation.match_case == app.find_match_case &&
+		app.find_presentation.whole_word == app.find_whole_word &&
+		!app.find_presentation.select_next
 	if app.find_presentation.document_id == document.id &&
 	   app.find_presentation.query == app.find_query.text &&
+	   !app.find_presentation.select_next &&
 	   app.find_presentation.active_match >= 0 &&
 	   app.find_presentation.active_match < len(app.find_presentation.matches) {
 		// When an option changes, keep the user's current result if it still
@@ -1494,7 +1507,7 @@ find_refresh_if_needed :: proc(app: ^App) {
 				find_set_message(&app.find_error, "Could not retain the bounded Find matches.")
 				return
 			}
-			if len(app.find_presentation.matches) > 0 { _ = find_apply_active_match(app) }
+			if len(app.find_presentation.matches) > 0 && !text_changed { _ = find_apply_active_match(app) }
 			return
 		} else {
 			find_set_message(&app.find_error, response.message)
@@ -1520,17 +1533,30 @@ find_refresh_if_needed :: proc(app: ^App) {
 	if len(app.find_presentation.matches) > 0 { _ = find_apply_active_match(app) }
 }
 
+editor_scroll_owner_shows_active :: proc(app: ^App) -> bool {
+	if app.editor_scroll_owner_view == 0 { return true }
+	index := editor_view_find(app.editor_views[:], app.backend.state.active)
+	return index >= 0 && app.editor_views[index].view_id == app.editor_scroll_owner_view
+}
+
 find_restore_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
 	if app.find_restore_pending {
 		if app.find_restore_valid && app.find_restore_document_id != "" {
 			if index := editor_view_find(app.editor_views[:], app.find_restore_document_id); index >= 0 {
 				view := &app.editor_views[index]
-				view.selection_anchor = app.find_restore_anchor
-				view.caret_byte = app.find_restore_caret
-				view.anchor_affinity = app.find_restore_anchor_affinity
-				view.caret_affinity = app.find_restore_caret_affinity
-				view.preferred_x_set = false
+				document, open := find_document(&app.backend.state, app.find_restore_document_id)
+				// The saved offsets mean nothing in edited text, and a caret the
+				// person has placed since then is the one they want.
+				unedited := open && document.editor_revision == app.find_restore_revision && view.optimistic_pending_edits == 0
+				untouched := view.selection_anchor == app.find_selected_anchor && view.caret_byte == app.find_selected_caret
+				if unedited && untouched {
+					view.selection_anchor = app.find_restore_anchor
+					view.caret_byte = app.find_restore_caret
+					view.anchor_affinity = app.find_restore_anchor_affinity
+					view.caret_affinity = app.find_restore_caret_affinity
+					view.preferred_x_set = false
+				}
 			}
 		}
 		app.find_restore_pending = false
@@ -1575,8 +1601,8 @@ find_restore_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		// Some deferred actions switch presentation modes after the current
 		// frame has described its tree. Keep the request pending until the next
 		// frame emits the editor's focus target instead of consuming it while
-		// that target is temporarily absent.
-		if app.editor_scroll_owner != 0 && alicorn.focus(rt, app.editor_scroll_owner) {
+		// that target is temporarily absent, or still shows another document.
+		if app.editor_scroll_owner != 0 && editor_scroll_owner_shows_active(app) && alicorn.focus(rt, app.editor_scroll_owner) {
 			app.editor_focus_pending = false
 		}
 	}

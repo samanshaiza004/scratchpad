@@ -111,6 +111,8 @@ shutdown_discard_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			editor_preedit_clear(&view)
 		}
 	}
+	// Crash recovery would otherwise bring the discarded text back next time.
+	app.shutdown_discards_unsaved = true
 	shutdown_finish(app, rt)
 }
 
@@ -317,7 +319,13 @@ editor_migrate_after_save_as :: proc(app: ^App, old_id: string) {
 	if app == nil || old_id == "" { return }
 	new_id := app.backend.state.active
 	if new_id == "" || new_id == old_id { return }
+	app.editor_focus_pending = true
 	if index := editor_view_find(app.editor_views[:], old_id); index >= 0 {
+		// The tab follows the document to its new name, as it does for a rename.
+		if document, found := find_document(&app.backend.state, new_id); found && app.workbench_model_ready &&
+		   !app_workbench_view_resource_rekey(app, app.editor_views[index].view_id, new_id, document.instance_id) {
+			set_error(app, "The saved document could not be rebound to its workbench view.")
+		}
 		copy, err := strings.clone(new_id, context.allocator)
 		if err == nil {
 			delete(app.editor_views[index].document_id, context.allocator)
@@ -350,6 +358,7 @@ open_path_from_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 		alicorn.trace_action(rt, action_id_for(action.id), action.title)
 		response := bridge.backend_command(&app.backend, "open_path", path=path)
 		handle_command_result(app, rt, &response)
+		if response.ok { app.editor_focus_pending = true }
 		bridge.backend_command_result_destroy(&response, context.allocator)
 		alicorn.cause_end(rt, cause)
 	} else {

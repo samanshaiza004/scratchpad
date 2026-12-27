@@ -13,6 +13,14 @@ picker_focus_query :: proc(rt: ^alicorn.Runtime, key: alicorn.Application_Key, q
 	}
 }
 
+// pickers_close makes room for another picker. Two would both stay open, with only
+// one of them on screen.
+pickers_close :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
+	if app.quick_open.open { quick_open_close_surface(app) }
+	if app.symbol_picker_open { symbol_picker_close_surface(app, false) }
+}
+
 application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.Application_Key) -> bool {
 	rt := gui.runtime_of(host)
 	previous_temp := context.temp_allocator

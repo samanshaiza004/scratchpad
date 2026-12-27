@@ -57,9 +57,7 @@ workspace_address_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		workspace_address_close_surface(app, rt, true)
 		return
 	}
-	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
-	if app.quick_open.open { quick_open_close_surface(app) }
-	if app.symbol_picker_open { symbol_picker_close_surface(app, false) }
+	pickers_close(app, rt)
 	app.workspace_address_previous_focus = alicorn.focused_node(rt)
 	app.workspace_address_open = true
 	app.workspace_address_focus_pending = true

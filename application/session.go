@@ -429,6 +429,21 @@ func (a *Application) FlushRecovery(dir string) error {
 	return errors.Join(previousErr, a.WriteRecovery(dir))
 }
 
+// DiscardRecovery removes the recovery data of a person who chose to discard
+// unsaved changes. Files that could not be restored are not theirs to have
+// discarded, so those stay for a later retry.
+func (a *Application) DiscardRecovery(dir string) error {
+	if a.recoveryWritesBlocked {
+		return nil
+	}
+	if a.recoveryRunning {
+		// Its outcome does not matter, but it must not write after the removal.
+		<-a.recoveryDone
+		a.recoveryRunning = false
+	}
+	return clearRecovery(dir)
+}
+
 func (a *Application) RestoreRecovery(dir string) error {
 	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {

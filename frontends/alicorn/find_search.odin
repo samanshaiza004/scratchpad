@@ -17,6 +17,8 @@ Find_Presentation :: struct {
 	matches:         []bridge.Current_Match,
 	active_match:    int,
 	truncated:       bool,
+	// A replacement was made, so refreshing selects the match after its text.
+	select_next:     bool,
 }
 
 FIND_MAX_MATCHES :: 1000

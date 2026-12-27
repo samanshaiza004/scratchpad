@@ -372,7 +372,11 @@ func (r *Runtime) Stop(input []byte) []byte {
 		r.app.ApplySessionView(*request.Session)
 	}
 	if r.app != nil && r.recoveryDir != "" {
-		if err := r.app.FlushRecovery(r.recoveryDir); err != nil {
+		settle := r.app.FlushRecovery
+		if request.DiscardUnsaved {
+			settle = r.app.DiscardRecovery
+		}
+		if err := settle(r.recoveryDir); err != nil {
 			return marshalResponse(errorResponse(request.RequestID, r.lifecycle, "recovery_flush_failed", fmt.Sprintf("could not preserve unsaved recovery data: %v", err), true))
 		}
 	}

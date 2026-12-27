@@ -60,7 +60,7 @@ quick_open_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		quick_open_close_surface(app)
 		return
 	}
-	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
+	pickers_close(app, rt)
 	app.quick_open.open = true
 	app.quick_open.query_node = 0
 	app.quick_open.results_node = 0

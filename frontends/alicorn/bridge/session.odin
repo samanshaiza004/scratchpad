@@ -528,6 +528,7 @@ Backend_Stop_Request_With_Session :: struct {
 	version:    u32                  `json:"version"`,
 	request_id: u64                  `json:"request_id"`,
 	session:    Backend_Stop_Session `json:"session"`,
+	discard_unsaved: bool            `json:"discard_unsaved,omitempty"`,
 }
 
 Backend_Stop_Session_Document :: struct {
@@ -3108,10 +3109,10 @@ backend_response_destroy :: proc(response: ^Backend_Response, allocator: mem.All
 	response^ = {}
 }
 
-backend_stop_uninitialized :: proc(backend: ^Backend, allocator: mem.Allocator, session: ^Backend_Stop_Session = nil) -> (ok: bool, message: string) {
+backend_stop_uninitialized :: proc(backend: ^Backend, allocator: mem.Allocator, session: ^Backend_Stop_Session = nil, discard_unsaved := false) -> (ok: bool, message: string) {
 	if backend == nil || backend.stop_fn == nil { return false, "backend stop export is unavailable" }
 	backend.request_id += 1
-	request_bytes, marshal_err := backend_stop_request_encode(backend.request_id, session, allocator)
+	request_bytes, marshal_err := backend_stop_request_encode(backend.request_id, session, allocator, discard_unsaved)
 	if marshal_err != nil { return false, fmt.tprintf("could not encode backend stop request: %v", marshal_err) }
 	defer delete(request_bytes, allocator)
 	output: ^u8
@@ -3135,6 +3136,7 @@ backend_stop_request_encode :: proc(
 	request_id: u64,
 	session: ^Backend_Stop_Session,
 	allocator := context.allocator,
+	discard_unsaved := false,
 ) -> (data: []u8, err: json.Marshal_Error) {
 	if session == nil {
 		request := Backend_Stop_Request{version=1, request_id=request_id}
@@ -3144,14 +3146,15 @@ backend_stop_request_encode :: proc(
 		version=1,
 		request_id=request_id,
 		session=session^,
+		discard_unsaved=discard_unsaved,
 	}
 	return json.marshal(request, allocator=allocator)
 }
 
-backend_stop :: proc(backend: ^Backend, allocator := context.allocator, session: ^Backend_Stop_Session = nil) -> (ok: bool, message: string) {
+backend_stop :: proc(backend: ^Backend, allocator := context.allocator, session: ^Backend_Stop_Session = nil, discard_unsaved := false) -> (ok: bool, message: string) {
 	if backend == nil || !backend.started { return true, "" }
 	if backend.api == nil {
-		return backend_stop_uninitialized(backend, allocator, session)
+		return backend_stop_uninitialized(backend, allocator, session, discard_unsaved)
 	}
 	stop_waiters := transmute(Caliber_Stop_Waiters_Proc)(backend.api.context_stop_wake_waiters)
 	stop_status := stop_waiters(backend.caliber_context)
@@ -3163,7 +3166,7 @@ backend_stop :: proc(backend: ^Backend, allocator := context.allocator, session:
 	if backend.resource_leases != 0 {
 		return false, fmt.tprintf("refusing backend stop with %d outstanding Caliber resource lease(s)", backend.resource_leases)
 	}
-	stopped, stop_message := backend_stop_uninitialized(backend, allocator, session)
+	stopped, stop_message := backend_stop_uninitialized(backend, allocator, session, discard_unsaved)
 	if !stopped { return false, stop_message }
 	if stop_status != .OK { return false, fmt.tprintf("backend stopped, but Caliber context_stop_wake_waiters returned: %v", stop_status) }
 	return true, ""

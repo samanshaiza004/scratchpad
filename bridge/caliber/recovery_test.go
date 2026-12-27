@@ -293,3 +293,75 @@ func TestRuntimeWatcherPublishesExternalConflict(t *testing.T) {
 	}
 	t.Fatalf("workspace watcher did not publish conflict state: %+v", state.Documents)
 }
+
+func TestStopDiscardsUnsavedTextOnlyWhenAsked(t *testing.T) {
+	t.Setenv("SCRATCHPAD_DISABLE_RECOVERY", "0")
+	t.Setenv("SCRATCHPAD_DISABLE_SESSION", "0")
+	for _, discard := range []bool{false, true} {
+		root := t.TempDir()
+		path := filepath.Join(root, "note.txt")
+		if err := os.WriteFile(path, []byte("saved"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		start := func(workspacePath string) *Runtime {
+			runtime := NewRuntime()
+			runtime.stateDirOverride = filepath.Join(root, "state")
+			started := decodeResponse(t, runtime.Start(mustJSON(t, StartRequest{
+				Version: ProtocolVersion, RequestID: 1, WorkspacePath: workspacePath,
+			})))
+			if !started.OK {
+				t.Fatalf("start: %+v", started)
+			}
+			return runtime
+		}
+		first := start(root)
+		if err := first.app.OpenDocument(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := first.app.Documents[first.app.Active].ReplaceText([]byte("unsaved")); err != nil {
+			t.Fatal(err)
+		}
+		// A snapshot written while editing must not outlive the discard.
+		if _, err := first.app.MaybeWriteRecovery(first.recoveryDir); err != nil {
+			t.Fatal(err)
+		}
+		stopped := decodeResponse(t, first.Stop(mustJSON(t, StopRequest{
+			Version: ProtocolVersion, RequestID: 2, DiscardUnsaved: discard,
+		})))
+		if !stopped.OK {
+			t.Fatalf("stop: %+v", stopped)
+		}
+
+		// An ordinary launch names no workspace and restores the last session.
+		second := start("")
+		if second.app.Active == "" {
+			t.Fatal("the next start should reopen the document")
+		}
+		want := "unsaved"
+		if discard {
+			want = "saved"
+		}
+		if got := string(second.app.Documents[second.app.Active].Editor.Buffer.Text()); got != want {
+			t.Errorf("discard=%v: the next start shows %q, want %q", discard, got, want)
+		}
+		stopRuntime(t, second)
+	}
+}
+
+func TestDiscardKeepsRecoveryDataThatCouldNotBeRestored(t *testing.T) {
+	recoveryDir := t.TempDir()
+	manifestPath := filepath.Join(recoveryDir, "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte("not a manifest"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := application.New(nil)
+	if notice := restoreRuntimeRecovery(app, recoveryDir); notice == "" {
+		t.Fatal("a damaged manifest should be reported")
+	}
+	if err := app.DiscardRecovery(recoveryDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(manifestPath); err != nil {
+		t.Fatalf("recovery data nobody has seen was removed: %v", err)
+	}
+}

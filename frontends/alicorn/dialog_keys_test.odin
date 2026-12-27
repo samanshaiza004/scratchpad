@@ -203,14 +203,14 @@ test_palette_runs_the_focused_command_on_enter :: proc(t: ^testing.T) {
 	row: alicorn.Node_ID
 	for id in rt.order {
 		node := rt.nodes[id]
-		if node.kind == .Button && strings.has_prefix(node.label, "Use Cool Light Theme") { row = id }
+		if node.kind == .Button && strings.has_prefix(node.label, "Less Semantic Detail") { row = id }
 	}
 	testing.expect(t, row != 0 && alicorn.focus(&rt, row), "a command below the highlighted one should be focusable")
 	// Through the host's order: the palette's key scope receives Enter first.
 	_ = dialog_test_press(&app, &rt, .Return)
 	dialog_test_build(&app, &rt)
 	testing.expect(t, !app.command_palette_open, "running the focused command should close the palette")
-	testing.expect(t, app.command_palette_recent_count == 1 && app.command_palette_recent[0] == action_id_for(ACTION_VIEW_THEME_COOL_LIGHT),
+	testing.expect(t, app.command_palette_recent_count == 1 && app.command_palette_recent[0] == action_id_for(ACTION_SEMANTIC_LESS),
 		"the focused command should run, not the highlighted one")
 	frame_deferred_actions_clear(&app)
 }

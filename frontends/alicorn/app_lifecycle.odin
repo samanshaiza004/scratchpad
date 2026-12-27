@@ -137,7 +137,7 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 		pinned_pane_width=app.pinned_pane_width,
 		documents=documents[:],
 	}
-	return bridge.backend_stop(&app.backend, session=&session)
+	return bridge.backend_stop(&app.backend, session=&session, discard_unsaved=app.shutdown_discards_unsaved)
 }
 
 application_start :: proc(app: ^App, host: gui.Application_Context) {

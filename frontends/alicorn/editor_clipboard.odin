@@ -226,7 +226,6 @@ editor_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: str
 				app.editor_views[view_index].authoritative_revision = response.editor_selection.editor_revision
 			}
 			editor_apply_backend_selection(app, rt, response.editor_selection)
-			app.find_presentation.editor_revision = 0
 		}
 		bridge.backend_command_result_destroy(&response, context.allocator)
 		delete(document_id, context.temp_allocator)

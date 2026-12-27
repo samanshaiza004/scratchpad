@@ -531,8 +531,8 @@ manual_folding_reveal_pending :: proc(app: ^App, document: bridge.State_Document
 		manual_folding_reveal_range(app, view, view.reveal_request.source_start, view.reveal_request.source_end)
 		return
 	}
-	if view.pending_goto_line && view.pending_goto_target_line > 0 {
-		line := view.pending_goto_target_line-1
+	if view.pending_goto_line {
+		line := view.pending_goto_target_line
 		manual_folding_reveal_lines(app, view, line, line+1)
 	}
 }

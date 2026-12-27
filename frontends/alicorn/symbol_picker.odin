@@ -16,8 +16,7 @@ symbol_picker_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app.workspace_search_edit_active && !workspace_search_edit_finish(app, rt, refresh=false) {
 		return
 	}
-	if app.command_palette_open { command_palette_close_surface(app, rt, false) }
-	if app.quick_open.open { quick_open_close_surface(app) }
+	pickers_close(app, rt)
 	// Alicorn returns focus to whatever had it. Nothing to return to in search
 	// mode means the search field takes it instead.
 	app.symbol_picker_refocus_search = app.workspace_search_mode && alicorn.focused_node(rt) == 0

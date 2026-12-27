@@ -50,6 +50,8 @@ type StopRequest struct {
 	Version   uint32                   `json:"version"`
 	RequestID uint64                   `json:"request_id"`
 	Session   *application.SessionView `json:"session,omitempty"`
+	// DiscardUnsaved drops unsaved text instead of keeping it for recovery.
+	DiscardUnsaved bool `json:"discard_unsaved,omitempty"`
 }
 
 type CommandRequest struct {

@@ -447,7 +447,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 
 	semantic_zoom_prepare(app, rt, document, view)
 	manual_folding_prepare(app, document, view)
-	if view.reveal_request.pending { semantic_zoom_reveal_input(app, rt, view) }
+	if view.reveal_request.pending || view.pending_goto_line { semantic_zoom_reveal_input(app, rt, view) }
 	manual_folding_reveal_pending(app, document, view)
 
 	window, window_matches := editor_presentation_window(
@@ -617,6 +617,20 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 	          request.editor_revision < document.editor_revision {
 		editor_reveal_request_clear(&view.reveal_request)
 	}
+	if view.pending_goto_line && !request.pending && view.wrap_height_index_ready && line_count > 0 {
+		// The line's text is not loaded, and only rows on screen are. Bring the
+		// line on screen; the caret follows once its text arrives.
+		target_line := int(min(view.pending_goto_target_line, u64(line_count-1)))
+		target_top := editor_geometry_line_top(view, target_line)
+		target_height := alicorn.virtual_list_height_index_item_height(geometry_index, editor_geometry_row(view, target_line))
+		if target_height <= 0 { target_height = EDITOR_ROW_HEIGHT*text_scale }
+		if target_top < scroll_y || target_top+target_height > scroll_y+viewport_height {
+			desired_y, _ := editor_reveal_content_offset(scroll_y, viewport_height, target_top, target_height, .Center_When_Needed)
+			scroll_y = min(max(desired_y, 0), max(geometry_index.total_height-viewport_height, 0))
+			view.scroll_y = scroll_y
+			view.restore_y_pending = true
+		}
+	}
 	visible_intrinsic_width: f32 = 0
 	if semantic_zoom_active(view) {
 		visible_intrinsic_width = semantic_zoom_frontier_width(app, rt, view, document, scroll_y, viewport_height, gutter_width, wrap_width, text_scale)
@@ -720,6 +734,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 		_ = alicorn.text_input_target_set_suspended(rt, list.scroll.id, suspend_text_input)
 	}
 	app.editor_scroll_owner = list.scroll.id
+	app.editor_scroll_owner_view = view.view_id
 	restore := editor_view_sync_scroll(
 		view,
 		list.scroll.offset_y,
@@ -1234,7 +1249,7 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 				}
 				if wide && gui.button(ui, "Go to Line…", key="document-goto-line", height=control_height,
 					text_style=text_style, content_style=button_content, variant=.Quiet) {
-					go_to_line_open_surface(app)
+					go_to_line_open_surface(app, gui.runtime_of(ui))
 				}
 			}
 			gui.adaptive_alternative_end(ui, alternative)

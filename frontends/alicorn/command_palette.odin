@@ -2,6 +2,8 @@ package main
 
 import "core:fmt"
 import "core:mem"
+import "core:strings"
+import "core:unicode"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import alikit "alikit:command_palette"
@@ -31,6 +33,20 @@ command_palette_ascii_upper :: proc(value: u8) -> u8 {
 	return value
 }
 
+has_non_ascii :: proc(text: string) -> bool {
+	for index in 0..<len(text) { if text[index] >= 0x80 { return true } }
+	return false
+}
+
+// Leaves ASCII alone, because its capitals mark where words start.
+lower_non_ascii :: proc(text: string) -> string {
+	folded := strings.builder_make(0, len(text), context.temp_allocator)
+	for character in text {
+		strings.write_rune(&folded, character if character < 0x80 else unicode.to_lower(character))
+	}
+	return strings.to_string(folded)
+}
+
 command_palette_word_boundary :: proc(previous, current: u8) -> bool {
 	previous_alphanumeric :=
 		(previous >= 'a' && previous <= 'z') ||
@@ -50,6 +66,13 @@ command_palette_word_boundary :: proc(previous, current: u8) -> bool {
 // deterministic and allocation-free while handling typos-in-spacing well.
 command_palette_field_score :: proc(query, field: string) -> int {
 	if len(query) == 0 || len(field) == 0 { return -1 }
+	query, field := query, field
+	// The scan below compares bytes and ignores the case of ASCII letters. Only a
+	// query with other letters needs them folded, which most do not have.
+	if has_non_ascii(query) {
+		query = lower_non_ascii(query)
+		if has_non_ascii(field) { field = lower_non_ascii(field) }
+	}
 	if len(query) == len(field) {
 		equal := true
 		for index in 0..<len(query) {
@@ -274,6 +297,11 @@ command_palette_menu_action_name :: proc(app: ^App, id: alicorn.Action_ID) -> st
 	case action_id_for(ACTION_PIN_SELECTION): return ACTION_PIN_SELECTION
 	case action_id_for(ACTION_PINNED_FOCUS): return ACTION_PINNED_FOCUS
 	case action_id_for(ACTION_PINNED_TOGGLE): return ACTION_PINNED_TOGGLE
+	case action_id_for(ACTION_VIEW_EDITOR_ZOOM_IN): return ACTION_VIEW_EDITOR_ZOOM_IN
+	case action_id_for(ACTION_VIEW_EDITOR_ZOOM_OUT): return ACTION_VIEW_EDITOR_ZOOM_OUT
+	case action_id_for(ACTION_VIEW_EDITOR_ZOOM_RESET): return ACTION_VIEW_EDITOR_ZOOM_RESET
+	case action_id_for(ACTION_WORKSPACE_ADDRESS): return ACTION_WORKSPACE_ADDRESS
+	case action_id_for(ACTION_WORKSPACE_RECENT): return ACTION_WORKSPACE_RECENT
 	case action_id_for(ACTION_VIEW_THEME_WARM): return ACTION_VIEW_THEME_WARM
 	case action_id_for(ACTION_VIEW_THEME_COOL_LIGHT): return ACTION_VIEW_THEME_COOL_LIGHT
 	case action_id_for(ACTION_VIEW_THEME_FLAT): return ACTION_VIEW_THEME_FLAT
@@ -401,6 +429,7 @@ command_palette_open_surface :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		set_error(app, "The command palette could not allocate its search state.")
 		return
 	}
+	pickers_close(app, rt)
 	if !alikit.open_palette(&app.command_palette_component, rt, .Caller_Filtered) {
 		set_error(app, "The command palette could not be opened.")
 		return

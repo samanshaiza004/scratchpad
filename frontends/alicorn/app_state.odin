@@ -127,6 +127,8 @@ App :: struct {
 	semantic_zoom_wheel: Semantic_Zoom_Wheel,
 	editor_request_generation: u64,
 	editor_scroll_owner:    alicorn.Node_ID,
+	// The view that owner shows, so focus never goes to an editor being replaced.
+	editor_scroll_owner_view: u64,
 	editor_restore_scroll:  bool,
 	editor_restore_vertical: bool,
 	editor_restore_horizontal: bool,
@@ -321,9 +323,14 @@ App :: struct {
 	find_restore_document_id: string,
 	find_restore_anchor:    u64,
 	find_restore_caret:     u64,
+	find_restore_revision:  u64,
+	// The selection Find last made. Another one was placed by the person.
+	find_selected_anchor:   u64,
+	find_selected_caret:    u64,
 	find_restore_anchor_affinity: alicorn.Text_Affinity,
 	find_restore_caret_affinity: alicorn.Text_Affinity,
 	editor_focus_pending:   bool,
+	shutdown_discards_unsaved: bool,
 	find_presentation:      Find_Presentation,
 	find_error:             string,
 	find_replace_message:   string,

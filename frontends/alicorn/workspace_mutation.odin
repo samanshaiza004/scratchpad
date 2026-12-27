@@ -48,6 +48,29 @@ workspace_mutation_open_selected :: proc(app: ^App, rt: ^alicorn.Runtime, kind: 
 	}
 }
 
+// For a command that names no path. It acts on the sidebar's row when the keyboard
+// is there, and otherwise on the document being edited.
+workspace_mutation_open_current :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspace_Mutation_Kind) {
+	if app == nil || rt == nil || !app.backend.state.has_workspace { return }
+	from := alicorn.focused_node(rt)
+	// The palette has not given focus back yet when its command runs.
+	if app.command_palette_previous_focus != 0 { from = app.command_palette_previous_focus }
+	if app.tree_scroll_owner != 0 && from == app.tree_scroll_owner && app.tree_focused_path != "" {
+		workspace_mutation_open_selected(app, rt, kind)
+		return
+	}
+	document, found := find_document(&app.backend.state, app.backend.state.active)
+	root := app.backend.state.workspace_root
+	if !found || len(document.path) <= len(root)+1 || !strings.has_prefix(document.path, root) ||
+	   (document.path[len(root)] != '/' && document.path[len(root)] != '\\') {
+		set_error(app, "Open a file in this workspace, or choose one in the sidebar, first.")
+		return
+	}
+	path := document.path[len(root)+1:]
+	workspace_mutation_begin(app, rt, kind, path, false)
+	if kind == .Rename { workspace_mutation_set_name(app, tree_basename(path)) }
+}
+
 workspace_mutation_begin :: proc(app: ^App, rt: ^alicorn.Runtime, kind: Workspace_Mutation_Kind, source: string, source_is_dir: bool) {
 	if app == nil || rt == nil { return }
 	workspace_mutation_clear(app)
