@@ -305,8 +305,11 @@ class Mac:
 
     def chord(self, keys):
         *modifiers, key = keys.split("+")
-        held = {"cmd": "command down", "shift": "shift down", "ctrl": "control down"}
-        self.script(f"se.keyCode({self.CODES[key]}, {{using: {json.dumps([held[m] for m in modifiers])}}})")
+        # The event a keyboard makes. System Events' own keyCode does not reach the
+        # menus' shortcuts reliably.
+        flags = sum({"cmd": 0x100000, "shift": 0x20000, "ctrl": 0x40000}[m] for m in modifiers)
+        self.script(f"for (const down of [true, false]) {{ const e = $.CGEventCreateKeyboardEvent(null, {self.CODES[key]}, down);"
+                    f"$.CGEventSetFlags(e, {flags}); $.CGEventPost(0, e); delay(0.05); }}")
 
     def text(self, text):
         self.script("function run(a) { for (const c of a[0]) { se.keystroke(c); delay(0.02); } }", text)
@@ -331,17 +334,27 @@ function run(a) {
 }""", window))
 
     def libraries(self):
-        return sorted({line.split()[-1] for line in run("vmmap", "-w", str(self.pid)).splitlines() if ".dylib" in line and "/" in line})
+        # The path is the last column and may contain spaces.
+        lines = run("vmmap", "-w", str(self.pid)).splitlines()
+        return sorted({line[line.index(" /") + 1:].strip() for line in lines if ".dylib" in line and " /" in line})
 
     def picture(self, path):
         run("screencapture", "-x", str(path))
 
     def answer_save_dialog(self, path):
         self.chord("cmd+shift+g")
+        time.sleep(1.5)
+        # System Events types an accented letter as "a", so name the folder directly.
+        self.script("""function run(a) {
+  const field = app.windows[0].entireContents().find(e => { try { return e.role() === 'AXTextField' && e.focused(); } catch (x) { return false; } });
+  field.value = a[0];
+}""", str(path.parent) + "/")
         time.sleep(1)
-        self.text(str(path.parent))
         self.chord("enter")
-        time.sleep(1)
+        # The folder panel slides away before the Save panel takes keys again.
+        main = self.windows()[0][0]
+        until(lambda: sum(item["role"] == "AXSheet" for item in self.tree(main)) == 1, "the folder panel closing")
+        time.sleep(1.5)
         self.chord("cmd+a")
         self.text(path.name)
         self.chord("enter")
