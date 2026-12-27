@@ -38,6 +38,13 @@ as separate entries.
   `gui.Text_Buffer` fields, and `testui` screen tests. Updated the Alicorn pin.
 
 ### Added
+- Packages again, now with WebGPU, for Windows x64, Apple Silicon and, for the
+  first time, Linux x64. They carry every library that is not part of the system,
+  including the Visual C++ runtime on Windows, and the notices of the Go modules
+  and Rust crates compiled into them. `tools/verify_package.py` uses a finished
+  package on a machine without the build tools.
+- The backend embeds one Go grammar instead of about 200, which halves the size
+  of the Windows download.
 - Added Alicorn's optional bundled Twemoji 17.0.3 color-font fallback to the
   primary and floating editor runtimes, preserving source Unicode text.
 

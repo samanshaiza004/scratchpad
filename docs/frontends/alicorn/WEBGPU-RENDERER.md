@@ -35,10 +35,8 @@ Odin installation. Odin ships it for Windows; on macOS and Linux Alicorn's
 `tools/setup_macos_wgpu_native.sh` and `tools/setup_linux_wgpu_native.sh` install
 it. `cmd/alicorn-dev` has no entry for Intel Macs.
 
-`package` refuses to run. A package has to carry this library and its two
-licences. Alicorn's Windows and macOS packagers accept them
-(`package_app.ps1 -WgpuLinkage`, `package_macos.py --wgpu-runtime`), but
-`cmd/alicorn-dev/package.go` does not pass them yet.
+`package` carries this library with its two licences and the notices of the Rust
+crates inside it. See the [packaging guide](../../../packaging/README.md).
 
 ## Compared with SDL_GPU
 

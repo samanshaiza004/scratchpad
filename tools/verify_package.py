@@ -86,14 +86,23 @@ class Windows:
 
     def focus(self, window):
         # Windows lets the program that made the last input change the foreground.
-        self.user.keybd_event(0x12, 0, 0, 0)
-        self.user.keybd_event(0x12, 0, 2, 0)
+        # No keyboard has this key, so no application acts on it; Alt opens a menu.
+        self.user.keybd_event(0xE8, 0, 0, 0)
+        self.user.keybd_event(0xE8, 0, 2, 0)
         self.user.SetForegroundWindow(window)
         until(lambda: self.user.GetForegroundWindow() == window, "keyboard focus", 10)
 
     KEYS = {"enter": 0x0D, "escape": 0x1B, "ctrl": 0x11, "shift": 0x10, "end": 0x23}
 
+    def in_front(self):
+        """Someone else may be using this computer: never type into their window."""
+        owner = self.w.DWORD()
+        self.user.GetWindowThreadProcessId(self.user.GetForegroundWindow(), self.c.byref(owner))
+        if owner.value != self.pid:
+            raise AssertionError("another program came to the front")
+
     def chord(self, keys):
+        self.in_front()
         codes = [self.KEYS.get(key) or ord(key.upper()) for key in keys.split("+")]
         extended = lambda code: 1 if code == 0x23 else 0
         for code in codes:
@@ -111,11 +120,14 @@ class Windows:
             _fields_ = [("type", w.DWORD), ("key", Key), ("padding", c.c_byte * 8)]
 
         for character in text:
+            self.in_front()
             events = (Input * 2)(Input(1, Key(0, ord(character), 4, 0, 0)), Input(1, Key(0, ord(character), 6, 0, 0)))
             self.user.SendInput(2, events, c.sizeof(Input))
             time.sleep(0.02)
 
     def pointer(self, x, y, button=None):
+        if button == "down":
+            self.in_front()
         self.user.SetCursorPos(int(x), int(y))
         if button:
             self.user.mouse_event({"down": 2, "up": 4}[button], 0, 0, 0, 0)
@@ -146,10 +158,14 @@ ConvertTo-Json -Compress -Depth 3 @($out)
         return [line.strip() for line in output.splitlines() if line.strip()]
 
     def picture(self, path):
+        # Only the application's windows, not the rest of the desktop.
+        shapes = [shape for _, _, shape in self.windows()]
+        left, top = min(s[0] for s in shapes), min(s[1] for s in shapes)
+        right, bottom = max(s[0] + s[2] for s in shapes), max(s[1] + s[3] for s in shapes)
         run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
             "Add-Type -AssemblyName System.Windows.Forms, System.Drawing;"
-            "$s=[Windows.Forms.SystemInformation]::VirtualScreen;$b=New-Object Drawing.Bitmap $s.Width,$s.Height;"
-            "[Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Left,$s.Top,0,0,$b.Size);"
+            f"$b=New-Object Drawing.Bitmap {right - left},{bottom - top};"
+            f"[Drawing.Graphics]::FromImage($b).CopyFromScreen({left},{top},0,0,$b.Size);"
             f"$b.Save('{path}')")
 
     def answer_save_dialog(self, path):
@@ -603,7 +619,7 @@ def main():
     arguments.out.mkdir(parents=True, exist_ok=True)
     check = Check(arguments.package.resolve(), arguments.out.resolve())
     check.everything()
-    expected = 10
+    expected = 11
     passed = len(check.results) == expected and all(result["passed"] for result in check.results)
     (arguments.out / "report.json").write_text(json.dumps({"system": SYSTEM, "passed": passed, "checks": check.results}, indent=2), encoding="utf-8")
     print(f"{'passed' if passed else 'FAILED'}: {sum(result['passed'] for result in check.results)} of {expected} checks")

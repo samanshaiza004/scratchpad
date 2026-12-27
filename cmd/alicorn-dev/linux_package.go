@@ -128,6 +128,7 @@ func relocateLinuxImage(path string, bundled map[string]bool) error {
 	if err != nil {
 		return err
 	}
+	fmt.Printf("%s as linked: needed=%v runpath=%v\n", filepath.Base(path), image.needed, image.runpath)
 	var args []string
 	usesBundled := false
 	for _, needed := range image.needed {
@@ -145,7 +146,6 @@ func relocateLinuxImage(path string, bundled map[string]bool) error {
 	if len(args) == 0 {
 		return nil
 	}
-	fmt.Printf("%s records needed=%v runpath=%v; rewriting for the package\n", filepath.Base(path), image.needed, image.runpath)
 	if _, err := exec.LookPath("patchelf"); err != nil {
 		return errors.New("patchelf is required to build a Linux package; install it with the system package manager")
 	}
