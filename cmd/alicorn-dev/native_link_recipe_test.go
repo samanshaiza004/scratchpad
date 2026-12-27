@@ -59,7 +59,7 @@ func validWindowsStaticLinkRecipe(t *testing.T) (windowsStaticLinkRecipe, string
 		Odin: struct {
 			Executable        string   `json:"executable"`
 			CompilerArguments []string `json:"compilerArguments"`
-		}{Executable: odin, CompilerArguments: []string{"-extra-linker-flags:/LIBPATH:\"C:/path with spaces\" SDL3.lib"}},
+		}{Executable: odin, CompilerArguments: []string{"-collection:accesskit=C:/accesskit", "-collection:accesskit_c=C:/native", "-extra-linker-flags:/LIBPATH:\"C:/path with spaces\" SDL3.lib"}},
 	}
 	recipe.Environment.ODINRoot = odinRoot
 	recipe.Artifacts.SDL.Version = "3.4.20"

@@ -99,7 +99,15 @@ func validateWindowsStaticLinkRecipe(recipe windowsStaticLinkRecipe, requestedOd
 	if recipe.Odin.Executable == "" || recipe.Odin.Executable != requestedOdin {
 		return fmt.Errorf("Alicorn recipe Odin executable %q does not match requested compiler %q", recipe.Odin.Executable, requestedOdin)
 	}
-	if len(recipe.Odin.CompilerArguments) != 1 || !strings.HasPrefix(recipe.Odin.CompilerArguments[0], "-extra-linker-flags:") {
+	linkerArguments := 0
+	for _, argument := range recipe.Odin.CompilerArguments {
+		if strings.HasPrefix(argument, "-extra-linker-flags:") {
+			linkerArguments++
+		} else if !strings.HasPrefix(argument, "-collection:accesskit") {
+			return fmt.Errorf("Alicorn native-link recipe has an unknown Odin argument %q", argument)
+		}
+	}
+	if linkerArguments != 1 {
 		return errors.New("Alicorn native-link recipe must provide one Odin -extra-linker-flags argument")
 	}
 	if recipe.Artifacts.SDL.Version == "" || recipe.Provenance.Fingerprint == "" || recipe.Provenance.Manifest == "" {

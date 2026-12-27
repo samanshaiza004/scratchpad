@@ -125,7 +125,7 @@ jobs:
   # A second machine, which has the package and nothing that built it.
   use-package:
     needs: package
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.package.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:
