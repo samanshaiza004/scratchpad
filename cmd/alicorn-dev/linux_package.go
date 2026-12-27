@@ -120,9 +120,10 @@ func checkLinuxImage(name string, image linuxImage, bundled map[string]bool) err
 
 // relocateLinuxImage rewrites what the linker recorded about the build machine.
 //
-// Rust's shared libraries have no SONAME. Odin links wgpu-native by path, so the
-// linker records that whole path as the name of the dependency. A search path
-// cannot repair this, because the loader does not search for a name with a slash.
+// Rust's shared libraries have no SONAME, so a linker that is given one by path
+// may record that whole path as the name of the dependency. A search path cannot
+// repair this, because the loader does not search for a name with a slash. The
+// hosted build records plain names.
 func relocateLinuxImage(path string, bundled map[string]bool) error {
 	image, err := readLinuxImage(path)
 	if err != nil {

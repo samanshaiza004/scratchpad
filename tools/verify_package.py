@@ -92,6 +92,10 @@ class Windows:
         self.user.SetForegroundWindow(window)
         until(lambda: self.user.GetForegroundWindow() == window, "keyboard focus", 10)
 
+    def fit(self, window):
+        """A small screen cuts the window off, and a tab needs somewhere to be dropped."""
+        self.user.SetWindowPos(window, 0, 60, 40, 880, 600, 0x14)
+
     KEYS = {"enter": 0x0D, "escape": 0x1B, "ctrl": 0x11, "shift": 0x10, "end": 0x23}
 
     def in_front(self):
@@ -107,6 +111,7 @@ class Windows:
         extended = lambda code: 1 if code == 0x23 else 0
         for code in codes:
             self.user.keybd_event(code, self.user.MapVirtualKeyW(code, 0), extended(code), 0)
+            time.sleep(0.05)  # nobody lets go of Ctrl within a frame
         for code in reversed(codes):
             self.user.keybd_event(code, self.user.MapVirtualKeyW(code, 0), extended(code) | 2, 0)
 
@@ -190,14 +195,15 @@ class Linux:
         found = []
         listing = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", ".+"], capture_output=True, text=True).stdout
         for window in listing.split():
-            shape = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window], capture_output=True, text=True).stdout
-            values = dict(line.split("=") for line in shape.splitlines() if "=" in line)
+            # xdotool counts a decorated window's title bar twice.
+            shape = subprocess.run(["xwininfo", "-id", window], capture_output=True, text=True).stdout
+            values = dict((name.strip(), value.strip()) for name, _, value in (line.partition(":") for line in shape.splitlines()))
             title = subprocess.run(["xdotool", "getwindowname", window], capture_output=True, text=True).stdout.strip()
             owner = subprocess.run(["xdotool", "getwindowpid", window], capture_output=True, text=True).stdout.strip()
-            if owner and int(values.get("WIDTH", 0)) > 60:
+            if owner and int(values.get("Width", 0)) > 60:
                 command = pathlib.Path(f"/proc/{owner}/comm").read_text().strip()
                 if owner == str(self.pid) or command == "zenity":
-                    found.append((int(window), title, tuple(int(values[key]) for key in ("X", "Y", "WIDTH", "HEIGHT"))))
+                    found.append((int(window), title, tuple(int(values[key]) for key in ("Absolute upper-left X", "Absolute upper-left Y", "Width", "Height"))))
         return found
 
     def focus(self, window):
@@ -215,7 +221,10 @@ class Linux:
             run("xdotool", "mouse" + button, "1")
 
     def tree(self, window):
-        title = next((title for handle, title, _ in self.windows() if handle == window), None)
+        shapes = {handle: area for handle, _, area in self.windows()}
+        origin = shapes.get(window, (0, 0))
+        # Every frame has the same accessible name, so tell windows apart by age.
+        position = sorted(shapes).index(window) if window in shapes else 0
         items = []
 
         def visit(node, depth):
@@ -228,8 +237,8 @@ class Linux:
                 value = self.atspi.Text.get_text(text, 0, min(self.atspi.Text.get_character_count(text), 4000))
             component = node.get_component_iface()
             if component is not None:
-                area = component.get_extents(self.atspi.CoordType.SCREEN)
-                box = [area.x, area.y, area.width, area.height]
+                area = component.get_extents(self.atspi.CoordType.WINDOW)
+                box = [origin[0] + area.x, origin[1] + area.y, area.width, area.height]
             items.append({"role": node.get_role_name(), "name": node.get_name() or "", "value": value, "box": box,
                           "focused": node.get_state_set().contains(self.atspi.StateType.FOCUSED)})
             for index in range(node.get_child_count()):
@@ -242,7 +251,7 @@ class Linux:
                 continue
             for number in range(application.get_child_count()):
                 frame = application.get_child_at_index(number)
-                if frame is not None and (application.get_child_count() == 1 or frame.get_name() == title):
+                if frame is not None and (application.get_child_count() == 1 or number == position):
                     visit(frame, 0)
         return items
 
@@ -260,7 +269,8 @@ class Linux:
         self.chord("enter")
 
     def close(self, window):
-        run("xdotool", "windowquit", str(window))
+        # What a window manager sends for its close button.
+        run("wmctrl", "-i", "-c", hex(int(window)))
 
 
 class Mac:
@@ -287,6 +297,9 @@ class Mac:
     def focus(self, window):
         self.script("function run(a) { app.frontmost = true; for (const w of app.windows()) if (w.title() === a[0]) w.actions.byName('AXRaise').perform(); }", window)
         time.sleep(0.5)
+
+    def fit(self, window):
+        self.script("function run(a) { for (const w of app.windows()) if (w.title() === a[0]) { w.position = [60, 60]; w.size = [880, 560]; } }", window)
 
     CODES = {"enter": 36, "escape": 53, "end": 119, "a": 0, "g": 5, "p": 35, "s": 1, "w": 13}
 
@@ -457,6 +470,8 @@ class Check:
         self.main = until(ready, "a window", 60)[0][0]
         until(lambda: "[alicorn-webgpu] adapter backend=" in self.log(), "a WebGPU adapter", 30)
         self.desktop.focus(self.main)
+        if hasattr(self.desktop, "fit"):
+            self.desktop.fit(self.main)
         time.sleep(1)
         return f"started from {elsewhere}"
 
@@ -526,7 +541,13 @@ class Check:
 
     def unsaved_dialog(self):
         self.desktop.focus(self.main)
+        # Save As leaves no keyboard focus in the editor.
+        text = until(lambda: self.find(self.main, lambda item: "typed in the package" in item["value"]), "the saved document's text")
+        x, y, width, height = text["box"]
+        self.click(x + width / 2, y + min(height / 2, 12))
+        self.desktop.chord("end")
         self.type(" unsaved")
+        until(lambda: self.find(self.main, lambda item: "package unsaved" in item["value"]), "the new text in the accessibility tree")
         self.desktop.close(self.main)
         cancel = until(lambda: self.find(self.main, lambda item: item["name"] == "Cancel"), "the question about unsaved text")
         self.picture("unsaved-dialog")
@@ -569,9 +590,9 @@ class Check:
         self.desktop.focus(second)
         x, y, width, height = editor["box"]
         self.click(x + width / 2, y + min(height / 2, 12))
-        self.desktop.chord(MODIFIER + "+a")
-        self.type("typed in the second window")
-        self.save(self.workspace / "copy.txt", "typed in the second window")
+        self.desktop.chord("end")
+        self.type(", then in a second window")
+        self.save(self.workspace / "copy.txt", "typed in the package unsaved, then in a second window")
         self.desktop.close(second)
         until(lambda: len(self.desktop.windows()) == 1, "the second window closing")
         if self.process.poll() is not None:

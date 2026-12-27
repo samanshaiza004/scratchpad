@@ -160,7 +160,7 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
           apt-get install --no-install-recommends -y \
-            xvfb xauth openbox xdotool imagemagick zenity python3 python3-gi gir1.2-atspi-2.0 \
+            xvfb xauth openbox wmctrl x11-utils xdotool imagemagick zenity python3 python3-gi gir1.2-atspi-2.0 \
             at-spi2-core dbus dbus-x11 libglib2.0-bin fonts-dejavu-core \
             libvulkan1 mesa-vulkan-drivers \
             libx11-6 libxext6 libxrandr2 libxcursor1 libxfixes3 libxi6 libxss1 libxkbcommon0

@@ -61,10 +61,12 @@ that have the package and none of the tools that built it.
   of the machine that built it; the manifest records the version as
   `minimumGlibc`. Build on the oldest distribution you support.
 
-A Linux build links wgpu-native and Caliber by the path they had on the build
-machine, because Rust libraries carry no `SONAME`. The packager rewrites those
-entries to plain file names, replaces every `RUNPATH` with `$ORIGIN`, and then
-refuses the package if any path outside it is left.
+The Linux packager reads what the linker recorded in every image. A library
+named by its path on the build machine becomes a plain file name, any search path
+other than `$ORIGIN` is dropped, and the package is refused if a path outside it
+is left or a library is neither bundled nor part of the base system. With the
+hosted build there is nothing to rewrite. A `RUNPATH` to the Odin SDK, which
+Alicorn's own `tools/common.sh` adds for its examples, would be caught here.
 
 macOS packaging ad-hoc signs the final app after all dependency path rewriting,
 then verifies the signature and the extracted ZIP. Ad-hoc signing is not
