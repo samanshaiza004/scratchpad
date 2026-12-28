@@ -371,9 +371,12 @@ function run(a) {
         run("screencapture", "-x", str(path))
 
     def answer_save_dialog(self, path):
-        # The panel opens on the folder that holds the workspace, with a name
-        # selected. The application takes Cmd+A for itself.
+        # The panel opens on the document's folder with its name filled in. Cmd+A
+        # must select that name, and not the text of the document behind the panel.
         main = self.windows()[0][0]
+        self.text("wrong ")
+        self.chord("cmd+a")
+        time.sleep(0.3)
         self.text(path.name)
         time.sleep(0.5)
         field = next((item for item in self.tree(main) if item["role"] == "AXTextField" and item["focused"]), None)
@@ -577,7 +580,7 @@ class Check:
 
     def file_dialog(self):
         before = {window for window, _, _ in self.desktop.windows()}
-        target = self.copy = (self.workspace.parent if SYSTEM == "darwin" else self.workspace) / "copy.txt"
+        target = self.copy = self.workspace / "copy.txt"
         self.desktop.chord(MODIFIER + "+shift+s")
         dialog = until(lambda: next((w for w in self.desktop.windows() if w[0] not in before), None), "the system's Save dialog", 30)
         time.sleep(1.5)
