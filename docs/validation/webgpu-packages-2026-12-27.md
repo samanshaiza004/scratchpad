@@ -13,7 +13,7 @@ package.
 
 Packages of `99980592` (Alicorn) and `197cd964` (Caliber), version 0.3.0.
 
-| Check | Windows Server (hosted) | Ubuntu 22.04 container | Ubuntu 26.04 container | macOS 15 arm64 (hosted) |
+| Check | Windows Server (hosted) | Ubuntu 22.04 container | Ubuntu 26.04 container | macOS 15 and 26 arm64 (hosted) |
 | --- | --- | --- | --- | --- |
 | Unpacks; every library matches the manifest; notices present | pass | pass | pass | pass |
 | Starts and draws with WebGPU | pass | pass | pass | pass |
@@ -32,9 +32,8 @@ the application cannot reach them through `PATH`, and the list of loaded librari
 shows that it did not use them.
 
 On macOS the drag moved the whole window by exactly the distance the pointer
-travelled, and no second window opened. The macOS run used the same packages; hosted
-Macs were scarce, so it was completed once on macOS 15, and on macOS 26 only as far
-as saving.
+travelled, and no second window opened. Both macOS
+versions did this, with a slow drag and with a smooth one.
 
 On Windows the same archive format also passed every check on a desktop PC with an
 NVIDIA graphics card.
