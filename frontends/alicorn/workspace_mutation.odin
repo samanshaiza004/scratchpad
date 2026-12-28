@@ -438,41 +438,11 @@ workspace_mutation_migrations_destroy :: proc(migrations: ^[dynamic]Workspace_Do
 
 workspace_mutation_migrate_editor_views :: proc(app: ^App, migrations: []Workspace_Document_Migration) {
 	if app == nil { return }
-	window_invalidated := false
 	for migration in migrations {
-		new_document: ^bridge.State_Document
-		for &document in app.backend.state.documents {
-			if document.path == migration.new_path { new_document = &document; break }
-		}
-		if new_document == nil { continue }
-		if index := editor_view_find(app.editor_views[:], migration.old_id); index >= 0 {
-			if app.workbench_model_ready && !app_workbench_view_resource_rekey(
-				app,
-				app.editor_views[index].view_id,
-				new_document.id,
-				new_document.instance_id,
-			) {
-				set_error(app, "The renamed document could not be rebound to its workbench view.")
-			}
-			new_id, clone_error := strings.clone(new_document.id, context.allocator)
-			if clone_error == nil {
-				delete(app.editor_views[index].document_id, context.allocator)
-				app.editor_views[index].document_id = new_id
-			}
-		}
-		if app.editor_presented_document_id == migration.old_id {
-			new_id, clone_error := strings.clone(new_document.id, context.allocator)
-			if clone_error == nil {
-				delete(app.editor_presented_document_id, context.allocator)
-				app.editor_presented_document_id = new_id
-			}
-		}
-		if app.editor_window_ready && app.editor_window.document_id == migration.old_id && !window_invalidated {
-			editor_window_destroy(&app.editor_window)
-			app.editor_window_ready = false
-			app.editor_request_generation += 1
-			editor_window_rejection_clear(app)
-			window_invalidated = true
+		for document in app.backend.state.documents {
+			if document.path != migration.new_path { continue }
+			editor_document_rekey(app, migration.old_id, document)
+			break
 		}
 	}
 }

@@ -75,3 +75,9 @@ both Vulkan and D3D12, in short episodes while other builds were running, and
 once made the smoke check time out. Later, 86 launches in a row took about 0.6
 seconds each. The cause is not known. If a launch hangs, the last
 `[alicorn-webgpu]` line in the terminal shows which step it reached.
+
+On 2026-12-28 a small program that only creates the instance, adapter and device
+started 80 times while the test suite compiled (processor about 40% busy). None
+stalled. A whole start took 0.2 s with Vulkan (worst 0.45 s) and 0.4 s with D3D12
+(worst 1.4 s), and D3D12 spends most of it looking for an adapter. So a busy
+processor alone does not explain the stall, and it is still open.

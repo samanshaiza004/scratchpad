@@ -254,6 +254,7 @@ clear_dialog_document :: proc(app: ^App) {
 
 save_as_to_path :: proc(app: ^App, rt: ^alicorn.Runtime, document_id, path: string) {
 	if app == nil || rt == nil || !app.backend.started || document_id == "" || path == "" { return }
+	instance_id := save_as_instance(app, document_id)
 	response := bridge.backend_command(&app.backend, "save_as_document", document_id=document_id, path=path)
 	if !response.ok && response.code == "save_as_destination_exists" && response.save_as_conflict.token != 0 {
 		save_as_confirmation_clear(app)
@@ -268,7 +269,7 @@ save_as_to_path :: proc(app: ^App, rt: ^alicorn.Runtime, document_id, path: stri
 			set_error(app, "Could not retain the Save As overwrite confirmation.")
 		}
 	} else {
-		if response.ok { editor_migrate_after_save_as(app, document_id) }
+		if response.ok { editor_migrate_after_save_as(app, document_id, instance_id) }
 		handle_command_result(app, rt, &response)
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
@@ -277,12 +278,13 @@ save_as_to_path :: proc(app: ^App, rt: ^alicorn.Runtime, document_id, path: stri
 save_as_confirm_overwrite :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app != nil && frame_defer_if_describing(app, rt, .Save_As_Confirm, source_start=app.save_as_confirmation_token) { return }
 	if app == nil || rt == nil || !app.save_as_confirmation_open || app.save_as_confirmation_token == 0 { return }
+	instance_id := save_as_instance(app, app.save_as_confirmation_document_id)
 	response := bridge.backend_command(
 		&app.backend, "confirm_save_as",
 		document_id=app.save_as_confirmation_document_id,
 		save_as_token=app.save_as_confirmation_token,
 	)
-	if response.ok { editor_migrate_after_save_as(app, app.save_as_confirmation_document_id) }
+	if response.ok { editor_migrate_after_save_as(app, app.save_as_confirmation_document_id, instance_id) }
 	save_as_confirmation_clear(app)
 	handle_command_result(app, rt, &response)
 	bridge.backend_command_result_destroy(&response, context.allocator)
@@ -313,23 +315,42 @@ save_as_confirmation_clear :: proc(app: ^App) {
 	app.save_as_confirmation_open = false
 }
 
-editor_migrate_after_save_as :: proc(app: ^App, old_id: string) {
-	if app == nil || old_id == "" { return }
-	new_id := app.backend.state.active
-	if new_id == "" || new_id == old_id { return }
+// save_as_instance is the document's identity while it is open, which Save As
+// leaves alone although it changes the document's id.
+save_as_instance :: proc(app: ^App, document_id: string) -> u64 {
+	document, found := find_document(&app.backend.state, document_id)
+	return document.instance_id if found else 0
+}
+
+editor_migrate_after_save_as :: proc(app: ^App, old_id: string, instance_id: u64) {
+	if app == nil || old_id == "" || instance_id == 0 { return }
+	// The person may have moved to another document while the panel was open, so
+	// the active document is not necessarily the one that was saved.
+	for document in app.backend.state.documents {
+		if document.instance_id != instance_id { continue }
+		if document.id != old_id { editor_document_rekey(app, old_id, document) }
+		return
+	}
+}
+
+// editor_document_rekey moves what the interface keeps for a document to its new
+// id, after Save As or a rename. The document stays the same one: it keeps its
+// tab, its view and the keyboard focus.
+editor_document_rekey :: proc(app: ^App, old_id: string, document: bridge.State_Document) {
+	if app == nil || old_id == "" || document.id == "" { return }
 	if index := editor_view_find(app.editor_views[:], old_id); index >= 0 {
-		copy, err := strings.clone(new_id, context.allocator)
-		if err == nil {
-			delete(app.editor_views[index].document_id, context.allocator)
-			app.editor_views[index].document_id = copy
+		if app.workbench_model_ready && !app_workbench_view_resource_rekey(
+			app, app.editor_views[index].view_id, document.id, document.instance_id,
+		) {
+			set_error(app, "The document's new name could not be given to its tab.")
 		}
+		editor_document_id_replace(&app.editor_views[index].document_id, document.id)
+	}
+	if app.floating_window != nil && app.floating_window.document_id == old_id {
+		editor_document_id_replace(&app.floating_window.document_id, document.id)
 	}
 	if app.editor_presented_document_id == old_id {
-		copy, err := strings.clone(new_id, context.allocator)
-		if err == nil {
-			delete(app.editor_presented_document_id, context.allocator)
-			app.editor_presented_document_id = copy
-		}
+		editor_document_id_replace(&app.editor_presented_document_id, document.id)
 	}
 	if app.editor_window_ready && app.editor_window.document_id == old_id {
 		editor_window_destroy(&app.editor_window)
@@ -337,6 +358,13 @@ editor_migrate_after_save_as :: proc(app: ^App, old_id: string) {
 		app.editor_request_generation += 1
 		editor_window_rejection_clear(app)
 	}
+}
+
+editor_document_id_replace :: proc(id: ^string, new_id: string) {
+	copy, err := strings.clone(new_id, context.allocator)
+	if err != nil { return }
+	delete(id^, context.allocator)
+	id^ = copy
 }
 
 open_path_from_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
@@ -360,6 +388,7 @@ open_path_from_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, path: string) {
 request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alicorn.File_Dialog_Kind, title: string) {
 	app.dialog_sequence += 1
 	app.dialog_action = ACTION_WORKSPACE_OPEN
+	location := app.backend.state.workspace_root
 	if kind == .Open_File { app.dialog_action = ACTION_FILE_OPEN }
 	if kind == .Save_File {
 		app.dialog_action = ACTION_FILE_SAVE_AS
@@ -371,12 +400,14 @@ request_file_dialog :: proc(app: ^App, rt: ^alicorn.Runtime, kind: alicorn.File_
 			return
 		}
 		app.dialog_document_id = copy
+		// Start beside the document, with its name filled in.
+		if document, found := find_document(&app.backend.state, copy); found && document.path != "" { location = document.path }
 	}
 	request := alicorn.File_Dialog_Request{
 		id=alicorn.Dialog_ID(app.dialog_sequence),
 		kind=kind,
 		title=title,
-		initial_location=app.backend.state.workspace_root,
+		initial_location=location,
 		allow_many=false,
 	}
 	if !gui.open_file_dialog(gui.Application_Context(rt), request) {

@@ -46,7 +46,8 @@ Floating_Window_State :: struct {
 	return_to_tabs: bool,
 	was_primary_active: bool,
 	caption_title: string,
-	caption_actions: [4]alicorn.Menu,
+	caption_actions: [5]alicorn.Menu,
+	edit_items: [11]alicorn.Menu_Item,
 	semantic_zoom_items: [3]alicorn.Menu_Item,
 	accessibility_source_lane: Accessibility_Source_Lane,
 	accessibility_projection: Editor_Accessibility_Projection,
@@ -395,10 +396,12 @@ floating_window_open :: proc(app: ^App, rt: ^alicorn.Runtime, document_id: strin
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_Less), label="Less Semantic Detail", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_Less)},
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_Full), label="Full Source", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_Full)},
 	}
+	state.edit_items = edit_menu_items()
 	state.caption_actions = {
 		{label="Save", command=scratchpad_global_command_id(.Save), state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Save)},
 		{label="On top", command=action_id_for("floating.on-top"), state=alicorn.Action_State{enabled=true}},
 		{label="Return to tabs", command=action_id_for("floating.return"), state=alicorn.Action_State{enabled=true}},
+		{label="Edit", items=state.edit_items[:]},
 		{label="Detail", items=state.semantic_zoom_items[:]},
 	}
 	title := fmt.tprintf("%s — Scratchpad", document_title(document.path))
@@ -529,6 +532,8 @@ floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
 	defer floating_editor_scope_leave(window, app, &scope)
 	if !scratchpad_styles_ensure(app, rt) { return }
 	editor_accessibility_requests_drain(app, rt)
+	sync_runtime_actions(app, rt)
+	sync_menu_states(app, rt)
 	document_column, described := gui.layout_begin(
 		ui, gui.layout_style(.Column, grow=1, gap=0, clip=true),
 		label="scratchpad-floating-document",
@@ -559,7 +564,8 @@ floating_window_render :: proc(window: ^Floating_Window_State, ui: ^gui.UI) {
 	style_scope := gui.style_begin(ui, alicorn.Style_Environment{theme=app.editor_theme})
 	if gui.surface(ui, gui.layout_style(.Column, grow=1, align=.Start, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string("floating-document-surface"), label="floating-document-surface", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
 		if document, found := find_document(&app.backend.state, window.document_id); found {
-			if gui.key_scope(ui, gui.key_string(document.id)) {
+			// Save As changes the document's id, and the window keeps its editor.
+			if gui.key_scope(ui, gui.key_string("floating-document-editor")) {
 				build_document_editor(app, ui, document)
 			}
 		} else {

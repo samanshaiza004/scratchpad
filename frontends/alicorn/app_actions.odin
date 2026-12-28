@@ -375,6 +375,8 @@ dispatch_action :: proc(app: ^App, rt: ^alicorn.Runtime, action_id: string) {
 sync_runtime_actions :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
 	composition_active := editor_active_preedit(app)
+	active, has_active := find_document(&app.backend.state, app.backend.state.active)
+	own_window := app.editor_visible_window_lane_override != nil
 	for action in app.backend.state.actions {
 		if action.id == "" || action.title == "" { continue }
 		enabled := action.enabled
@@ -383,6 +385,13 @@ sync_runtime_actions :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			if document, found := find_document(&app.backend.state, app.backend.state.active); found {
 				enabled = document.language == "markdown"
 			}
+		}
+		if own_window {
+			// The backend publishes its actions for the main window's document.
+			// In a document's own window each command decides for itself.
+			enabled = has_active
+			if action.id == ACTION_EDIT_UNDO { enabled = active.can_undo }
+			if action.id == ACTION_EDIT_REDO { enabled = active.can_redo }
 		}
 		if action.id == ACTION_EDIT_UNDO && editor_has_pending_active_document_edit(app) { enabled = true }
 		if composition_active && (action.id == ACTION_EDIT_UNDO || action.id == ACTION_EDIT_REDO || action.id == ACTION_SELECTION_EXPAND) { enabled = false }
@@ -396,7 +405,11 @@ sync_runtime_actions :: proc(app: ^App, rt: ^alicorn.Runtime) {
 
 sync_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil { return }
-	composition_active := editor_active_preedit(app)
+	if app.editor_visible_window_lane_override != nil && app.floating_window != nil {
+		// A turn of the document's own window decides for that window's menu only.
+		edit_menu_states_sync(app, rt, app.floating_window.edit_items[:])
+		return
+	}
 	for &item in app.file_items {
 		if item.kind != .Command { continue }
 		item.state = menu_action_state(&app.backend.state, item.command)
@@ -438,6 +451,44 @@ sync_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		}
 	}
 	active_view: ^Editor_View_State
+	if has_text {
+		if view_index := editor_view_find(app.editor_views[:], active_document.id); view_index >= 0 {
+			active_view = &app.editor_views[view_index]
+		}
+	}
+	for &item in app.document_items {
+		if item.kind != .Command { continue }
+		action := string_for_action_id(item.command)
+		if action == ACTION_EDITOR_TOGGLE_FOLD || action == ACTION_EDITOR_FOLD_ALL || action == ACTION_EDITOR_UNFOLD_ALL {
+			item.state = alicorn.Action_State{enabled=has_text && manual_folding_menu_enabled(active_view, active_document, action)}
+		}
+	}
+	edit_menu_states_sync(app, rt, app.edit_items[:])
+}
+
+// edit_menu_items is the Edit menu of both windows.
+edit_menu_items :: proc() -> [11]alicorn.Menu_Item {
+	return [11]alicorn.Menu_Item{
+		{kind=.Command, command=scratchpad_global_command_id(.Undo), label="Undo", shortcut=scratchpad_global_command_shortcut(.Undo)},
+		{kind=.Command, command=scratchpad_global_command_id(.Redo), label="Redo", shortcut=scratchpad_global_command_shortcut(.Redo)},
+		{kind=.Separator},
+		{kind=.Command, command=scratchpad_global_command_id(.Cut), label="Cut", shortcut=scratchpad_global_command_shortcut(.Cut)},
+		{kind=.Command, command=scratchpad_global_command_id(.Copy), label="Copy", shortcut=scratchpad_global_command_shortcut(.Copy)},
+		{kind=.Command, command=scratchpad_global_command_id(.Paste), label="Paste", shortcut=scratchpad_global_command_shortcut(.Paste)},
+		{kind=.Separator},
+		{kind=.Command, command=scratchpad_global_command_id(.Select_All), label="Select All", shortcut=scratchpad_global_command_shortcut(.Select_All)},
+		{kind=.Command, command=scratchpad_global_command_id(.Expand_Selection), label="Expand Selection", shortcut=scratchpad_global_command_shortcut(.Expand_Selection)},
+		{kind=.Separator},
+		{kind=.Command, command=scratchpad_global_command_id(.Delete_Line), label="Delete Line", shortcut=scratchpad_global_command_shortcut(.Delete_Line)},
+	}
+}
+
+// edit_menu_states_sync decides which editing commands the active document allows.
+edit_menu_states_sync :: proc(app: ^App, rt: ^alicorn.Runtime, items: []alicorn.Menu_Item) {
+	composition_active := editor_active_preedit(app)
+	active_document, has_document := find_document(&app.backend.state, app.backend.state.active)
+	has_text := has_document && (active_document.view_kind == "" || active_document.view_kind == "text")
+	active_view: ^Editor_View_State
 	active_window: ^Editor_Window
 	window_matches := false
 	if has_text {
@@ -452,13 +503,6 @@ sync_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			)
 		}
 	}
-	for &item in app.document_items {
-		if item.kind != .Command { continue }
-		action := string_for_action_id(item.command)
-		if action == ACTION_EDITOR_TOGGLE_FOLD || action == ACTION_EDITOR_FOLD_ALL || action == ACTION_EDITOR_UNFOLD_ALL {
-			item.state = alicorn.Action_State{enabled=has_text && manual_folding_menu_enabled(active_view, active_document, action)}
-		}
-	}
 	selection_nonempty := active_view != nil && active_view.selection_anchor != active_view.caret_byte
 	selection_available := false
 	if selection_nonempty && window_matches {
@@ -468,14 +512,16 @@ sync_menu_states :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			selection_available = editor_source_bytes_valid_utf8(selected_bytes)
 		}
 	}
-	for &item in app.edit_items {
+	for &item in items {
 		if item.kind != .Command { continue }
 		switch string_for_action_id(item.command) {
 		case ACTION_EDIT_UNDO:
-			item.state = menu_action_state(&app.backend.state, item.command)
+			// From the document, because the backend publishes its actions for the
+			// main window's document only.
+			item.state = alicorn.Action_State{enabled=has_text && active_document.can_undo}
 			if editor_has_pending_active_document_edit(app) { item.state.enabled = true }
 		case ACTION_EDIT_REDO:
-			item.state = menu_action_state(&app.backend.state, item.command)
+			item.state = alicorn.Action_State{enabled=has_text && active_document.can_redo}
 		case ACTION_EDIT_COPY:
 			item.state = alicorn.Action_State{enabled=selection_nonempty && selection_available}
 		case ACTION_EDIT_CUT:
@@ -725,19 +771,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=scratchpad_global_command_id(.Save_As), label="Save As…", shortcut=scratchpad_global_command_shortcut(.Save_As)},
 		{kind=.Command, command=scratchpad_global_command_id(.Close_Document), label="Close Document", shortcut=scratchpad_global_command_shortcut(.Close_Document)},
 	}
-	app.edit_items = [11]alicorn.Menu_Item{
-		{kind=.Command, command=scratchpad_global_command_id(.Undo), label="Undo", shortcut=scratchpad_global_command_shortcut(.Undo)},
-		{kind=.Command, command=scratchpad_global_command_id(.Redo), label="Redo", shortcut=scratchpad_global_command_shortcut(.Redo)},
-		{kind=.Separator},
-		{kind=.Command, command=scratchpad_global_command_id(.Cut), label="Cut", shortcut=scratchpad_global_command_shortcut(.Cut)},
-		{kind=.Command, command=scratchpad_global_command_id(.Copy), label="Copy", shortcut=scratchpad_global_command_shortcut(.Copy)},
-		{kind=.Command, command=scratchpad_global_command_id(.Paste), label="Paste", shortcut=scratchpad_global_command_shortcut(.Paste)},
-		{kind=.Separator},
-		{kind=.Command, command=scratchpad_global_command_id(.Select_All), label="Select All", shortcut=scratchpad_global_command_shortcut(.Select_All)},
-		{kind=.Command, command=scratchpad_global_command_id(.Expand_Selection), label="Expand Selection", shortcut=scratchpad_global_command_shortcut(.Expand_Selection)},
-		{kind=.Separator},
-		{kind=.Command, command=scratchpad_global_command_id(.Delete_Line), label="Delete Line", shortcut=scratchpad_global_command_shortcut(.Delete_Line)},
-	}
+	app.edit_items = edit_menu_items()
 	app.workspace_items = [10]alicorn.Menu_Item{
 		{kind=.Command, command=action_id_for(ACTION_WORKSPACE_NEW_FILE), label="New File"},
 		{kind=.Command, command=action_id_for(ACTION_WORKSPACE_NEW_FOLDER), label="New Folder"},

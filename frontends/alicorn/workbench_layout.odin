@@ -367,7 +367,9 @@ workbench_group_render :: proc(
 								_ = app_workbench_activate_view(app, view.id)
 							}
 						}
-					} else if gui.key_scope(ui, gui.key_string(document.id)) {
+					} else if gui.key_scope(ui, gui.key_u64(u64(view.id))) {
+						// By view and not by document id, which Save As changes:
+						// the editor keeps its focus and its scroll position.
 						switch document.view_kind {
 						case "image":
 							editor_accessibility_retire(app, rt)

@@ -77,6 +77,14 @@ as separate entries.
   editor-bearing group, and pane placement is not yet persisted.
 
 ### Fixed
+- Save As keeps the document's tab, caret, keyboard focus and undo history. It left a
+  tab named "Missing document", and what was typed next went nowhere. The panel now
+  suggests the document's own folder and name.
+- Select All, Cut, Copy, Paste, Undo, Redo and Save in a second window act on the
+  document in that window. Its caption has an Edit menu.
+- On macOS a tab in the title bar can be dragged, and with it a second window opened.
+- A screen reader hears each window's title, and on an X11 desktop finds elements where
+  they are on the screen.
 - Scrolling a large file no longer slows down with its size. While an
   accessibility client was active, each scrolled frame copied the whole
   document's text.

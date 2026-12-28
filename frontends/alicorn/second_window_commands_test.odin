@@ -1,0 +1,59 @@
+package main
+
+import "core:fmt"
+import "core:os"
+import "core:sync"
+import "core:testing"
+import alicorn "alicorn:runtime"
+import "alicorn:testui"
+
+// The editing shortcuts a person uses in the main window, pressed in a document's
+// own window.
+
+@(private="file")
+second_window_ok :: proc(h: ^App_Harness, floating: ^testui.Test_Window, what: string, status: testui.Status) -> bool {
+	return testing.expectf(h.t, status == .Ok, "%s: %v (%s)", what, status, testui.last_turn_diagnostic(floating)) && app_harness_settle(h, what)
+}
+
+@(private="file")
+second_window_saved_text :: proc(h: ^App_Harness, floating: ^testui.Test_Window, what, expected: string, loc := #caller_location) {
+	if !second_window_ok(h, floating, what, testui.press_key(floating, .S, primary=true)) { return }
+	written, read_error := os.read_entire_file(fmt.tprintf("%s/plan.txt", h.workspace), context.temp_allocator)
+	testing.expectf(h.t, read_error == nil && string(written) == expected, "%s should save %q, not %q", what, expected, string(written), loc=loc)
+}
+
+@(test)
+test_editing_shortcuts_work_in_the_second_window :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !app_harness_open(&h, t, {{"plan.txt", "one\ntwo"}, {"notes.txt", "other"}}) { return }
+	if !app_harness_open_file(&h, "notes.txt") || !app_harness_open_file(&h, "plan.txt") { return }
+	if !testing.expect(t, floating_window_open(h.app, h.ui.runtime, h.app.backend.state.active)) { return }
+	if !app_harness_describe(&h) || !app_harness_settle(&h, "float the document") { return }
+	floating := testui.secondary_window(&h.ui)
+	if !testing.expect(t, floating != nil, "the document should have a window") { return }
+	editor, found := alicorn.node_info(floating.runtime, h.app.floating_window.editor_scroll_owner)
+	if !testing.expect(t, found, "the floating editor should be on screen") { return }
+	if !second_window_ok(&h, floating, "click", testui.click_at(floating, editor.bounds.x+editor.bounds.w/2, editor.bounds.y+10)) { return }
+
+	if !second_window_ok(&h, floating, "select all", testui.press_key(floating, .A, primary=true)) { return }
+	if !second_window_ok(&h, floating, "copy", testui.press_key(floating, .C, primary=true)) { return }
+	testing.expect_value(t, testui.clipboard_text(&h.ui), "one\ntwo")
+	if !second_window_ok(&h, floating, "cut", testui.press_key(floating, .X, primary=true)) { return }
+	second_window_saved_text(&h, floating, "cut", "")
+	if !second_window_ok(&h, floating, "undo", testui.press_key(floating, .Z, primary=true)) { return }
+	second_window_saved_text(&h, floating, "undo", "one\ntwo")
+	if !second_window_ok(&h, floating, "redo", testui.press_key(floating, .Z, primary=true, shift=true)) { return }
+	second_window_saved_text(&h, floating, "redo", "")
+	if !second_window_ok(&h, floating, "paste", testui.press_key(floating, .V, primary=true)) { return }
+	second_window_saved_text(&h, floating, "paste", "one\ntwo")
+	if !second_window_ok(&h, floating, "select all again", testui.press_key(floating, .A, primary=true)) { return }
+	if !second_window_ok(&h, floating, "type over it", testui.type_text(floating, "new")) { return }
+	second_window_saved_text(&h, floating, "typing over the selection", "new")
+	if !second_window_ok(&h, floating, "delete the line", testui.press_key(floating, .K, primary=true, shift=true)) { return }
+	second_window_saved_text(&h, floating, "deleting the line", "")
+	other, _ := os.read_entire_file(fmt.tprintf("%s/notes.txt", h.workspace), context.temp_allocator)
+	testing.expect_value(t, string(other), "other")
+}
