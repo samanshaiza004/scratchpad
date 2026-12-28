@@ -238,15 +238,14 @@ class Linux(Desktop):
     def tree(self, window):
         shapes = {handle: area for handle, _, area in self.windows()}
         origin = shapes.get(window, (0, 0))
-        # Every frame has the same accessible name, so tell windows apart by age.
-        position = sorted(shapes).index(window) if window in shapes else 0
+        title = next((name for handle, name, _ in self.windows() if handle == window), None)
         items = []
 
         def visit(node, depth):
             if node is None or depth > 40 or len(items) > 4000:
                 return
             node.clear_cache()
-            value, box = "", [0, 0, 0, 0]
+            value, box, on_screen = "", [0, 0, 0, 0], [0, 0, 0, 0]
             text = node.get_text_iface()
             if text is not None:
                 value = self.atspi.Text.get_text(text, 0, min(self.atspi.Text.get_character_count(text), 4000))
@@ -254,7 +253,9 @@ class Linux(Desktop):
             if component is not None:
                 area = component.get_extents(self.atspi.CoordType.WINDOW)
                 box = [origin[0] + area.x, origin[1] + area.y, area.width, area.height]
-            items.append({"role": node.get_role_name(), "name": node.get_name() or "", "value": value, "box": box,
+                area = component.get_extents(self.atspi.CoordType.SCREEN)
+                on_screen = [area.x, area.y, area.width, area.height]
+            items.append({"role": node.get_role_name(), "name": node.get_name() or "", "value": value, "box": box, "screen": on_screen,
                           "focused": node.get_state_set().contains(self.atspi.StateType.FOCUSED)})
             for index in range(node.get_child_count()):
                 visit(node.get_child_at_index(index), depth + 1)
@@ -266,7 +267,7 @@ class Linux(Desktop):
                 continue
             for number in range(application.get_child_count()):
                 frame = application.get_child_at_index(number)
-                if frame is not None and (application.get_child_count() == 1 or number == position):
+                if frame is not None and frame.get_name() == title:
                     visit(frame, 0)
         return items
 
@@ -316,7 +317,7 @@ class Mac(Desktop):
     def fit(self, window):
         self.script("function run(a) { for (const w of app.windows()) if (w.title() === a[0]) { w.position = [60, 60]; w.size = [880, 560]; } }", window)
 
-    CODES = {"enter": 36, "escape": 53, "end": 119, "a": 0, "g": 5, "p": 35, "s": 1, "w": 13}
+    CODES = {"enter": 36, "escape": 53, "end": 119, "a": 0, "g": 5, "p": 35, "s": 1, "w": 13, "x": 7, "c": 8, "v": 9, "z": 6}
 
     def chord(self, keys):
         *modifiers, key = keys.split("+")
@@ -521,7 +522,19 @@ class Check:
         if "native semantics are unavailable" in self.log():
             raise AssertionError("the application reported that its accessibility bridge did not start")
         named = sum(1 for item in items if item["name"])
-        return f"{len(items)} elements, {named} named"
+        return f"{len(items)} elements, {named} named; {self.window_identity(self.main)}"
+
+    def window_identity(self, window):
+        """A screen reader hears the window's own name, and finds it where it is."""
+        title = next(name for handle, name, _ in self.desktop.windows() if handle == window)
+        tree = self.desktop.tree(window)
+        if not tree or tree[0]["name"] != title:
+            raise AssertionError(f"the window {title!r} is announced as {tree and tree[0]['name']!r}")
+        if SYSTEM == "linux":
+            wrong = [item for item in tree if item["box"][2] > 0 and any(abs(a - b) > 1 for a, b in zip(item["box"], item["screen"]))]
+            if wrong:
+                raise AssertionError(f"{len(wrong)} elements are reported at the wrong place on the screen, such as {wrong[0]}")
+        return f"announced as {title!r}"
 
     def libraries(self):
         loaded = [pathlib.Path(path) for path in self.desktop.libraries()]
@@ -575,11 +588,7 @@ class Check:
 
     def unsaved_dialog(self):
         self.desktop.focus(self.main)
-        # Save As leaves no keyboard focus in the editor.
-        text = until(lambda: self.find(self.main, lambda item: "typed in the package" in item["value"]), "the saved document's text")
-        x, y, width, height = text["box"]
-        self.click(x + width / 2, y + min(height / 2, 12))
-        self.desktop.chord("end")
+        # No click: Save As must leave the keyboard in the document.
         self.type(" unsaved")
         until(lambda: self.find(self.main, lambda item: "package unsaved" in item["value"]), "the new text in the accessibility tree")
         self.desktop.close(self.main)
@@ -622,12 +631,21 @@ class Check:
         self.click(x + width / 2, y + min(height / 2, 12))
         self.desktop.chord("end")
         self.type(", then in a second window")
-        self.save(self.copy, "typed in the package unsaved, then in a second window")
+        text = "typed in the package unsaved, then in a second window"
+        self.save(self.copy, text)
+        # Each of these must act on this window's document.
+        for keys, expected in (("a+x", ""), ("v+v", text + text), ("z", text), ("a+c", text), ("v+v", text + text), ("z+z", text)):
+            for key in keys.split("+"):
+                self.desktop.chord(MODIFIER + "+" + key)
+                time.sleep(0.4)
+            self.save(self.copy, expected)
+        identity = self.window_identity(second)
         self.desktop.close(second)
         until(lambda: len(self.desktop.windows()) == 1, "the second window closing")
         if self.process.poll() is not None:
             raise AssertionError("closing the second window ended the application")
         until(lambda: len(self.desktop.tree(self.main)) > 10, "the first window's accessibility tree afterwards")
+        return identity
 
     def quit(self):
         self.desktop.focus(self.main)
