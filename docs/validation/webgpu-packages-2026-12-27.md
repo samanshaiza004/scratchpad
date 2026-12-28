@@ -65,17 +65,14 @@ notice is not written.
 - No screen reader was used; the check reads the tree that one would read.
 - Checked on hosted machines, not on a person's own clean computer.
 
-## Found on the way, not fixed here
+## Found on the way
 
-- On macOS, dragging a tab that sits in the title bar moves the window. The input was
-  synthetic; a hand on a real Mac should confirm it. Until it is fixed there is no way
-  to open a second window there.
-- On macOS, the Save panel suggests the workspace folder's name, one level up, because
-  Save As passes the folder as the starting location. Cmd+A in the panel selects the
-  document's text and not the name.
-- After Save As, a tab named "Missing document" stays for the old file and the editor
-  loses the keyboard focus, so what is typed next goes nowhere.
-- Select All (Ctrl+A) does nothing in a second window.
-- On Linux, positions in the accessibility tree are relative to the window, not to
-  the screen. Every window's accessible name is "Alicorn" on Windows and Linux.
+Fixed since, and checked again on finished packages in
+[the 2026-12-28 record](webgpu-packages-2026-12-28.md): the macOS tab drag, the name
+the Save panel suggests and Cmd+A in it, the "Missing document" tab and the lost
+keyboard focus after Save As, editing shortcuts in a second window, window names, and
+positions on an X11 screen.
+
+Still open:
+
 - The first window is larger than a 1024×768 screen.
