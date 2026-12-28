@@ -57,7 +57,22 @@ def until(condition, what, seconds=20):
         time.sleep(0.25)
 
 
-class Windows:
+class Desktop:
+    def drag(self, start, end):
+        # Arrive at the tab the way a hand does, then press, move and let go.
+        for step in range(10, -1, -1):
+            self.pointer(start[0] + step * 2, start[1])
+            time.sleep(0.03)
+        time.sleep(0.3)
+        self.pointer(*start, "down")
+        for step in range(1, 25):
+            self.pointer(start[0] + (end[0] - start[0]) * step / 24, start[1] + (end[1] - start[1]) * step / 24)
+            time.sleep(0.03)
+        time.sleep(0.3)
+        self.pointer(*end, "up")
+
+
+class Windows(Desktop):
     """Win32 input and UI Automation."""
 
     def __init__(self, process):
@@ -181,7 +196,7 @@ ConvertTo-Json -Compress -Depth 3 @($out)
         self.user.PostMessageW(window, 0x10, 0, 0)
 
 
-class Linux:
+class Linux(Desktop):
     """xdotool for input and AT-SPI for the accessibility tree."""
 
     def __init__(self, process):
@@ -273,7 +288,7 @@ class Linux:
         run("wmctrl", "-i", "-c", hex(int(window)))
 
 
-class Mac:
+class Mac(Desktop):
     """System Events for the accessibility tree, and Quartz events for input."""
 
     def __init__(self, process):
@@ -319,6 +334,19 @@ class Mac:
         self.held = button == "down" or (button is None and getattr(self, "held", False))
         self.script(f"$.CGEventPost(0, $.CGEventCreateMouseEvent(null, {kind}, {{x: {x}, y: {y}}}, 0))")
 
+    def drag(self, start, end):
+        # One script, because starting one for every movement takes a quarter of a second.
+        self.script("""function run(a) {
+  const [x0, y0, x1, y1] = a.map(Number);
+  const send = (kind, x, y) => { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, kind, {x: x, y: y}, 0)); delay(0.03); };
+  for (let i = 10; i >= 0; i--) send(5, x0 + i * 2, y0);
+  delay(0.4);
+  send(1, x0, y0);
+  for (let i = 1; i <= 24; i++) send(6, x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * i / 24);
+  delay(0.3);
+  send(2, x1, y1);
+}""", *(str(value) for value in (*start, *end)))
+
     def tree(self, window):
         return json.loads(self.script("""
 function run(a) {
@@ -342,21 +370,14 @@ function run(a) {
         run("screencapture", "-x", str(path))
 
     def answer_save_dialog(self, path):
-        self.chord("cmd+shift+g")
-        time.sleep(1.5)
-        # System Events types an accented letter as "a", so name the folder directly.
-        self.script("""function run(a) {
-  const field = app.windows[0].entireContents().find(e => { try { return e.role() === 'AXTextField' && e.focused(); } catch (x) { return false; } });
-  field.value = a[0];
-}""", str(path.parent) + "/")
-        time.sleep(1)
-        self.chord("enter")
-        # The folder panel slides away before the Save panel takes keys again.
+        # The panel opens on the folder that holds the workspace, with a name
+        # selected. The application takes Cmd+A for itself.
         main = self.windows()[0][0]
-        until(lambda: sum(item["role"] == "AXSheet" for item in self.tree(main)) == 1, "the folder panel closing")
-        time.sleep(1.5)
-        self.chord("cmd+a")
         self.text(path.name)
+        time.sleep(0.5)
+        field = next((item for item in self.tree(main) if item["role"] == "AXTextField" and item["focused"]), None)
+        if not field or not path.name.startswith(field["value"] or "-"):
+            raise AssertionError(f"typing a name into the Save panel gave {field and field['value']!r}")
         self.chord("enter")
 
     def close(self, window):
@@ -543,7 +564,7 @@ class Check:
 
     def file_dialog(self):
         before = {window for window, _, _ in self.desktop.windows()}
-        target = self.workspace / "copy.txt"
+        target = self.copy = (self.workspace.parent if SYSTEM == "darwin" else self.workspace) / "copy.txt"
         self.desktop.chord(MODIFIER + "+shift+s")
         dialog = until(lambda: next((w for w in self.desktop.windows() if w[0] not in before), None), "the system's Save dialog", 30)
         time.sleep(1.5)
@@ -570,7 +591,7 @@ class Check:
         if self.process.poll() is not None:
             raise AssertionError("Cancel closed the application")
         self.desktop.chord(MODIFIER + "+s")
-        until(lambda: "unsaved" in (self.workspace / "copy.txt").read_text(encoding="utf-8"), "saving after Cancel")
+        until(lambda: "unsaved" in (self.copy).read_text(encoding="utf-8"), "saving after Cancel")
 
     def click(self, x, y):
         self.desktop.pointer(x, y)
@@ -581,21 +602,17 @@ class Check:
         time.sleep(0.3)
 
     def second_window(self):
-        tab = until(lambda: self.find(self.main, lambda item: "tab" in item["role"].lower() and "copy.txt" in item["name"] and item["box"][2] > 0),
+        tab = until(lambda: self.find(self.main, lambda item: ("tab" in item["role"].lower() or item["role"] == "AXRadioButton") and "copy.txt" in item["name"] and item["box"][2] > 0),
                     "the document's tab")
         x, y, width, height = tab["box"]
         area = next(shape for window, _, shape in self.desktop.windows() if window == self.main)
         start = (x + width / 3, y + height / 2)
         end = (start[0] + 40, area[1] + area[3] + 40)
         before = {window for window, _, _ in self.desktop.windows()}
-        self.desktop.pointer(*start)
-        time.sleep(0.3)
-        self.desktop.pointer(*start, "down")
-        for step in range(1, 25):
-            self.desktop.pointer(start[0] + (end[0] - start[0]) * step / 24, start[1] + (end[1] - start[1]) * step / 24)
-            time.sleep(0.03)
-        time.sleep(0.3)
-        self.desktop.pointer(*end, "up")
+        self.desktop.drag(start, end)
+        moved = next(shape for window, _, shape in self.desktop.windows() if window == self.main)[:2] != area[:2]
+        if moved:
+            raise AssertionError("dragging the tab moved the whole window")
         second = until(lambda: next((w for w in self.desktop.windows() if w[0] not in before), None), "a second window", 30)[0]
         time.sleep(1.5)
         editor = until(lambda: self.find(second, lambda item: "unsaved" in item["value"]), "the document in the second window's accessibility tree", 30)
@@ -605,7 +622,7 @@ class Check:
         self.click(x + width / 2, y + min(height / 2, 12))
         self.desktop.chord("end")
         self.type(", then in a second window")
-        self.save(self.workspace / "copy.txt", "typed in the package unsaved, then in a second window")
+        self.save(self.copy, "typed in the package unsaved, then in a second window")
         self.desktop.close(second)
         until(lambda: len(self.desktop.windows()) == 1, "the second window closing")
         if self.process.poll() is not None:

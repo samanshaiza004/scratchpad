@@ -13,23 +13,31 @@ package.
 
 Packages of `99980592` (Alicorn) and `197cd964` (Caliber), version 0.3.0.
 
-| Check | Windows Server (hosted) | Ubuntu 22.04 container | Ubuntu 26.04 container | macOS arm64 (hosted) |
+| Check | Windows Server (hosted) | Ubuntu 22.04 container | Ubuntu 26.04 container | macOS 15 arm64 (hosted) |
 | --- | --- | --- | --- | --- |
-| Unpacks; every library matches the manifest; notices present | pass | pass | pass | not run yet |
-| Starts and draws with WebGPU | pass | pass | pass | in the build job only |
-| Accessibility tree, read through the system's interface | UI Automation | AT-SPI | AT-SPI | not run yet |
-| Every bundled library, and no other copy, is loaded from the package | 5 | 4 | 4 | not run yet |
-| Quick Open, typing, saving | pass | pass | pass | not run yet |
-| The system's Save dialog | pass | pass (zenity) | pass (zenity) | not run yet |
-| The question about unsaved text, and Cancel | pass | pass | pass | not run yet |
-| A tab dragged out into a second window, edited and saved there | pass | pass | pass | not run yet |
-| Clean exit | pass | pass | pass | not run yet |
+| Unpacks; every library matches the manifest; notices present | pass | pass | pass | pass |
+| Starts and draws with WebGPU | pass | pass | pass | pass |
+| Accessibility tree, read through the system's interface | UI Automation | AT-SPI | AT-SPI | AX |
+| Every bundled library, and no other copy, is loaded from the package | 5 | 4 | 4 | 4 |
+| Quick Open, typing, saving | pass | pass | pass | pass |
+| The system's Save dialog | pass | pass (zenity) | pass (zenity) | pass |
+| The question about unsaved text, and Cancel | pass | pass | pass | pass |
+| A tab dragged out into a second window, edited and saved there | pass | pass | pass | **fail** |
+| Clean exit | pass | pass | pass | pass |
 
 The Linux containers have no Go, Rust or Odin; they add only a window manager, the
 Vulkan loader with Mesa's software driver, the accessibility bus, zenity and X11's
 client libraries. The hosted Windows and macOS machines have Go and Rust installed;
 the application cannot reach them through `PATH`, and the list of loaded libraries
 shows that it did not use them.
+
+On macOS the drag moved the whole window by exactly the distance the pointer
+travelled, and no second window opened. The macOS run used the same packages; hosted
+Macs were scarce, so it was completed once on macOS 15, and on macOS 26 only as far
+as saving.
+
+On Windows the same archive format also passed every check on a desktop PC with an
+NVIDIA graphics card.
 
 ## What stopped a package from working elsewhere
 
@@ -60,6 +68,12 @@ notice is not written.
 
 ## Found on the way, not fixed here
 
+- On macOS, dragging a tab that sits in the title bar moves the window. The input was
+  synthetic; a hand on a real Mac should confirm it. Until it is fixed there is no way
+  to open a second window there.
+- On macOS, the Save panel suggests the workspace folder's name, one level up, because
+  Save As passes the folder as the starting location. Cmd+A in the panel selects the
+  document's text and not the name.
 - After Save As, a tab named "Missing document" stays for the old file and the editor
   loses the keyboard focus, so what is typed next goes nowhere.
 - Select All (Ctrl+A) does nothing in a second window.
