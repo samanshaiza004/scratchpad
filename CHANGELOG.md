@@ -83,6 +83,8 @@ as separate entries.
 - Select All, Cut, Copy, Paste, Undo, Redo and Save in a second window act on the
   document in that window. Its caption has an Edit menu.
 - A document that returns from its own window takes typing at once, without a click.
+- End, Ctrl+End, Down and Page Down drop the selection when the caret is already at the
+  end. After Select All they left it, and typing replaced the whole document.
 - On macOS a tab in the title bar can be dragged, and with it a second window opened.
 - A screen reader hears each window's title, and on an X11 desktop finds elements where
   they are on the screen.

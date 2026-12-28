@@ -398,7 +398,9 @@ editor_text_key :: proc(
 	   event.key == .Document_Start || event.key == .Document_End {
 		view.preferred_x_set = false
 	}
-	if next_caret == old_caret && next_affinity == old_affinity { return true }
+	// A caret that is already there still drops the selection, or the next typed
+	// character would replace it.
+	if next_caret == old_caret && next_affinity == old_affinity && (shift || !selection_exists) { return true }
 	selection_scope: alicorn.Application_Mutation_Scope
 	when alicorn.APP_MUTATION_DIAGNOSTICS_ENABLED {
 		selection_scope = alicorn.application_mutation_begin(

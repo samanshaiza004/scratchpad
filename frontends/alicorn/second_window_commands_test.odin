@@ -65,10 +65,19 @@ test_editing_shortcuts_work_in_the_second_window :: proc(t: ^testing.T) {
 test_a_returned_document_takes_typing_at_once :: proc(t: ^testing.T) {
 	sync.mutex_lock(&backend_integration_test_mutex)
 	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	// With a neighbour the main window shows that document meanwhile; without one
+	// the returning document was the active one all along.
+	returned_document_takes_typing(t, neighbour=true)
+	returned_document_takes_typing(t, neighbour=false)
+}
+
+@(private="file")
+returned_document_takes_typing :: proc(t: ^testing.T, neighbour: bool) {
 	h: App_Harness
 	defer app_harness_close(&h)
 	if !app_harness_open(&h, t, {{"plan.txt", "one"}, {"notes.txt", "other"}}) { return }
-	if !app_harness_open_file(&h, "notes.txt") || !app_harness_open_file(&h, "plan.txt") { return }
+	if neighbour && !app_harness_open_file(&h, "notes.txt") { return }
+	if !app_harness_open_file(&h, "plan.txt") { return }
 	expected := "one"
 	for way in ([]string{"close", "command", "main window"}) {
 		if !testing.expect(t, floating_window_open(h.app, h.ui.runtime, h.app.backend.state.active)) { return }
@@ -90,5 +99,29 @@ test_a_returned_document_takes_typing_at_once :: proc(t: ^testing.T) {
 		written, _ := os.read_entire_file(fmt.tprintf("%s/plan.txt", h.workspace), context.temp_allocator)
 		testing.expectf(t, len(written) == len(expected)+1, "%s: typing should reach the document, which holds %q", way, string(written))
 		expected = strings.clone(string(written), context.temp_allocator)
+	}
+}
+
+// The caret is at the end after Select All, so these keys do not move it. They still
+// drop the selection: what is typed next must not replace the document.
+@(test)
+test_a_key_that_cannot_move_the_caret_drops_the_selection :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !app_harness_open(&h, t, {{"plan.txt", "one"}}) || !app_harness_open_file(&h, "plan.txt") { return }
+	editor, found := alicorn.node_info(h.ui.runtime, h.app.editor_scroll_owner)
+	if !testing.expect(t, found, "the editor should be on screen") { return }
+	if !app_harness_expect_ok(&h, "click", testui.click_at(&h.ui, editor.bounds.x+editor.bounds.w/2, editor.bounds.y+10)) { return }
+	expected := "one"
+	for key in ([]testui.Key{.End, .Document_End, .Down, .Page_Down}) {
+		if !app_harness_expect_ok(&h, "select all", testui.press_key(&h.ui, .A, primary=true)) || !app_harness_settle(&h, "select all") { return }
+		if !app_harness_expect_ok(&h, "move", testui.press_key(&h.ui, key)) || !app_harness_settle(&h, "move") { return }
+		if !app_harness_expect_ok(&h, "type", testui.type_text(&h.ui, "+")) || !app_harness_settle(&h, "type") { return }
+		if !app_harness_expect_ok(&h, "save", testui.press_key(&h.ui, .S, primary=true)) || !app_harness_settle(&h, "save") { return }
+		expected = fmt.tprintf("%s+", expected)
+		written, _ := os.read_entire_file(fmt.tprintf("%s/plan.txt", h.workspace), context.temp_allocator)
+		testing.expectf(t, string(written) == expected, "%v: the file should hold %q, not %q", key, expected, string(written))
 	}
 }
