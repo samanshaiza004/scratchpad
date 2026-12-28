@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:os"
+import "core:strings"
 import "core:sync"
 import "core:testing"
 import alicorn "alicorn:runtime"
@@ -56,4 +57,38 @@ test_editing_shortcuts_work_in_the_second_window :: proc(t: ^testing.T) {
 	second_window_saved_text(&h, floating, "deleting the line", "")
 	other, _ := os.read_entire_file(fmt.tprintf("%s/notes.txt", h.workspace), context.temp_allocator)
 	testing.expect_value(t, string(other), "other")
+}
+
+// A document that returns to the tabs keeps the keyboard, whether its window was
+// closed or either "Return to tabs" was used.
+@(test)
+test_a_returned_document_takes_typing_at_once :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !app_harness_open(&h, t, {{"plan.txt", "one"}, {"notes.txt", "other"}}) { return }
+	if !app_harness_open_file(&h, "notes.txt") || !app_harness_open_file(&h, "plan.txt") { return }
+	expected := "one"
+	for way in ([]string{"close", "command", "main window"}) {
+		if !testing.expect(t, floating_window_open(h.app, h.ui.runtime, h.app.backend.state.active)) { return }
+		if !app_harness_describe(&h) || !app_harness_settle(&h, "float the document") { return }
+		floating := testui.secondary_window(&h.ui)
+		if !testing.expect(t, floating != nil, "the document should have a window") { return }
+		switch way {
+		case "close":       if !second_window_ok(&h, floating, way, testui.request_close(floating)) { return }
+		case "command":     if !second_window_ok(&h, floating, way, testui.choose_menu(floating, action_id_for("floating.return"))) { return }
+		case "main window":
+			// The button is in the document's tab; the neighbour was shown instead.
+			select_document(h.app, h.ui.runtime, h.app.floating_window.document_id)
+			if !app_harness_describe(&h) || !app_harness_settle(&h, "choose the tab") { return }
+			if !app_harness_expect_ok(&h, way, testui.click(&h.ui, "Return to tabs")) || !app_harness_settle(&h, way) { return }
+		}
+		if !testing.expectf(t, h.app.floating_window == nil, "%s should return the document", way) { return }
+		if !app_harness_expect_ok(&h, "type", testui.type_text(&h.ui, "+")) || !app_harness_settle(&h, "typing") { return }
+		if !app_harness_expect_ok(&h, "save", testui.press_key(&h.ui, .S, primary=true)) || !app_harness_settle(&h, "save") { return }
+		written, _ := os.read_entire_file(fmt.tprintf("%s/plan.txt", h.workspace), context.temp_allocator)
+		testing.expectf(t, len(written) == len(expected)+1, "%s: typing should reach the document, which holds %q", way, string(written))
+		expected = strings.clone(string(written), context.temp_allocator)
+	}
 }

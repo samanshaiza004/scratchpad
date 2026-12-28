@@ -491,7 +491,11 @@ floating_window_stop :: proc(window: ^Floating_Window_State) {
 	if window.accessibility_source_lane.thread != nil { _ = accessibility_source_lane_stop(&window.accessibility_source_lane) }
 	if window.visible_window_lane.thread != nil { _ = bridge.visible_window_lane_stop(&window.visible_window_lane) }
 	if app != nil && window.return_to_tabs && app.backend.started && document_is_open(&app.backend.state, window.document_id) {
-		if app.primary_runtime != nil { select_document(app, app.primary_runtime, window.document_id) }
+		if app.primary_runtime != nil {
+			select_document(app, app.primary_runtime, window.document_id)
+			// Typing goes on in the tab.
+			app.editor_focus_pending = true
+		}
 	}
 	if app != nil && app.floating_window == window {
 		app.floating_window = nil

@@ -651,8 +651,12 @@ class Check:
         if self.process.poll() is not None:
             raise AssertionError("closing the second window ended the application")
         until(lambda: len(self.desktop.tree(self.main)) > 10, "the first window's accessibility tree afterwards")
-        # The first window has the keyboard again, so it takes the very next press.
+        # The document is back in its tab with the keyboard, without a click, and the
+        # first window takes the very next press.
         time.sleep(1)
+        self.desktop.chord("end")
+        self.type(" and back")
+        self.save(self.copy, text + " and back")
         self.desktop.close(self.detach_tab())
         until(lambda: len(self.desktop.windows()) == 1, "the second window closing again")
         return identity
