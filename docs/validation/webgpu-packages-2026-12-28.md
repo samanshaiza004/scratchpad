@@ -4,9 +4,8 @@
 [2026-12-27](webgpu-packages-2026-12-27.md) were fixed. The method and the machines
 are the same. All 11 checks pass on every machine.
 
-The Windows and Linux archives are `fb59c36` (Alicorn `4cc0fcd`). The macOS archive
-came from a temporary build with the same application and the same macOS fix, on
-Alicorn `8c42fd5`: no hosted Mac was free to build `fb59c36` itself.
+The archives are the application of `984f4e0` on Alicorn `4cc0fcd`, built by a
+temporary workflow with the steps of "Consumer package candidates".
 
 | Machine | Result |
 | --- | --- |
@@ -24,6 +23,9 @@ New in the checks:
   document only.
 - After the second window closes, the first press in the main window counts: the tab
   can be dragged out again at once. On macOS that press used to be lost every time.
+- After the second window closes, typing goes on in the document's tab without a click.
+- End after Select All drops the selection. This check found that it did not, so the
+  next typed character replaced the whole document, in any window.
 - A screen reader is told the application's name and each window's title.
 - On Linux under X11, reported positions match the screen.
 
@@ -41,4 +43,3 @@ is not known and it did not happen again.
 - The accessibility trees were read by a program. No screen reader was run.
 - The second window has no tabs to drag back; its "Return to tabs" button was used in
   the repeats only.
-- After a document returns to the tabs, its editor needs a click before it takes typing.
