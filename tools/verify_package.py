@@ -613,7 +613,7 @@ class Check:
         self.desktop.pointer(x, y, "up")
         time.sleep(0.3)
 
-    def second_window(self):
+    def detach_tab(self):
         tab = until(lambda: self.find(self.main, lambda item: ("tab" in item["role"].lower() or item["role"] == "AXRadioButton") and "copy.txt" in item["name"] and item["box"][2] > 0),
                     "the document's tab")
         x, y, width, height = tab["box"]
@@ -625,7 +625,10 @@ class Check:
         moved = next(shape for window, _, shape in self.desktop.windows() if window == self.main)[:2] != area[:2]
         if moved:
             raise AssertionError("dragging the tab moved the whole window")
-        second = until(lambda: next((w for w in self.desktop.windows() if w[0] not in before), None), "a second window", 30)[0]
+        return until(lambda: next((w for w in self.desktop.windows() if w[0] not in before), None), "a second window", 30)[0]
+
+    def second_window(self):
+        second = self.detach_tab()
         time.sleep(1.5)
         editor = until(lambda: self.find(second, lambda item: "unsaved" in item["value"]), "the document in the second window's accessibility tree", 30)
         self.picture("two-windows")
@@ -648,6 +651,10 @@ class Check:
         if self.process.poll() is not None:
             raise AssertionError("closing the second window ended the application")
         until(lambda: len(self.desktop.tree(self.main)) > 10, "the first window's accessibility tree afterwards")
+        # The first window has the keyboard again, so it takes the very next press.
+        time.sleep(1)
+        self.desktop.close(self.detach_tab())
+        until(lambda: len(self.desktop.windows()) == 1, "the second window closing again")
         return identity
 
     def quit(self):
