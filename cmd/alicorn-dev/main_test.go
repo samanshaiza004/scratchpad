@@ -6,70 +6,6 @@ import (
 	"testing"
 )
 
-func TestAccessKitLinkerFlagsForWindows(t *testing.T) {
-	root := filepath.Join("workspace", "alicorn")
-	flags, library, err := accessKitLinkerFlagsFor(root, "windows", "amd64")
-	if err != nil {
-		t.Fatal(err)
-	}
-	libraryDirectory := filepath.Join(root, ".deps", "accesskit", "accesskit-c-0.23.1", "lib", "windows", "x86_64", "msvc", "static")
-	if !strings.Contains(flags, "/LIBPATH:"+quoteLinkerPath(libraryDirectory)) {
-		t.Fatalf("linker flags %q do not point at selected Alicorn dependency directory %q", flags, libraryDirectory)
-	}
-	for _, libraryName := range []string{"bcrypt.lib", "ntdll.lib", "propsys.lib", "runtimeobject.lib", "uiautomationcore.lib", "userenv.lib", "ws2_32.lib"} {
-		if !strings.Contains(flags, libraryName) {
-			t.Errorf("linker flags %q omit %s", flags, libraryName)
-		}
-	}
-	if want := filepath.Join(libraryDirectory, "accesskit.lib"); library != want {
-		t.Fatalf("AccessKit library = %q, want %q", library, want)
-	}
-}
-
-func TestAccessKitLinkerFlagsForMacOS(t *testing.T) {
-	for _, test := range []struct {
-		goarch string
-		arch   string
-	}{
-		{goarch: "arm64", arch: "arm64"},
-		{goarch: "amd64", arch: "x86_64"},
-	} {
-		flags, library, err := accessKitLinkerFlagsFor("/workspace/alicorn", "darwin", test.goarch)
-		if err != nil {
-			t.Fatal(err)
-		}
-		libraryDirectory := filepath.Join("/workspace/alicorn", ".deps", "accesskit", "accesskit-c-0.23.1", "lib", "macos", test.arch, "static")
-		if !strings.Contains(flags, "-L"+quoteLinkerPath(libraryDirectory)) {
-			t.Errorf("linker flags %q do not point at %q", flags, libraryDirectory)
-		}
-		if want := filepath.Join(libraryDirectory, "libaccesskit.a"); library != want {
-			t.Errorf("AccessKit library = %q, want %q", library, want)
-		}
-		for _, linkerToken := range []string{"-framework AppKit", "-framework Foundation", "-framework CoreFoundation", "-lobjc", "-lc++"} {
-			if !strings.Contains(flags, linkerToken) {
-				t.Errorf("linker flags %q omit %s", flags, linkerToken)
-			}
-		}
-	}
-}
-
-func TestAccessKitLinkerFlagsForLinux(t *testing.T) {
-	flags, library, err := accessKitLinkerFlagsFor("/workspace/alicorn", "linux", "amd64")
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory := filepath.Join("/workspace/alicorn", ".deps", "accesskit", "accesskit-c-0.23.1", "lib", "linux", "x86_64", "static")
-	if want := "-L" + quoteLinkerPath(directory) + " -ldl -lpthread -lm"; flags != want {
-		t.Errorf("linker flags = %q, want %q", flags, want)
-	}
-	if want := filepath.Join(directory, "libaccesskit.a"); library != want {
-		t.Errorf("AccessKit library = %q, want %q", library, want)
-	}
-	if _, _, err := accessKitLinkerFlagsFor("/workspace/alicorn", "linux", "arm64"); err == nil {
-		t.Error("AccessKit has no pinned Linux library for arm64")
-	}
-}
-
 func TestAppendLinkerFlags(t *testing.T) {
 	args := []string{"build", "frontends/alicorn"}
 	if got := appendLinkerFlags(args, ""); len(got) != len(args) {
@@ -143,22 +79,6 @@ func TestNativeFrontendLinkerFlagsLeaveOtherPlatformsUnchanged(t *testing.T) {
 	flags := nativeFrontendLinkerFlagsFor("windows", []string{"SDL3_PREFIX=C:/SDL"}, "/LIBPATH:accesskit")
 	if flags != "/LIBPATH:accesskit" {
 		t.Fatalf("non-macOS linker flags = %q, want original flags", flags)
-	}
-}
-
-func TestSharedWebGPULibraryCoversEachSupportedPlatform(t *testing.T) {
-	for platform, want := range map[[2]string]string{
-		{"windows", "amd64"}: "wgpu_native.dll",
-		{"darwin", "arm64"}:  "libwgpu_native.dylib",
-		{"linux", "amd64"}:   "libwgpu_native.so",
-	} {
-		library, err := sharedWebGPULibrary(platform[0], platform[1])
-		if err != nil || filepath.Base(library) != want {
-			t.Errorf("%v: library %q, error %v; want %s", platform, library, err, want)
-		}
-	}
-	if _, err := sharedWebGPULibrary("linux", "riscv64"); err == nil {
-		t.Error("an unsupported platform must be reported")
 	}
 }
 

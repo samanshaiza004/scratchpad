@@ -123,7 +123,7 @@ func TestMacFrontendLinksSelectedSDL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exe, err := buildFrontend(root, out, odin, "-collection:alicorn="+root, "", false, false, env)
+	exe, err := buildFrontendWithOptions(root, out, odin, alicornConfig{}, "", nil, true, false, false, env)
 	if err != nil {
 		t.Fatal(err)
 	}

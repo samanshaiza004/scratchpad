@@ -116,26 +116,6 @@ func TestLinuxPackageArchiveKeepsTheExecutableBit(t *testing.T) {
 	}
 }
 
-func TestNewestVCRuntimeComparesVersionsAsNumbers(t *testing.T) {
-	root := t.TempDir()
-	want := filepath.Join(root, "14.44.35112", "x64", "Microsoft.VC143.CRT", windowsVCRuntimeName)
-	for _, path := range []string{filepath.Join(root, "14.5.1", "x64", "Microsoft.VC143.CRT", windowsVCRuntimeName), want} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte("dll"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := newestVCRuntime([]string{filepath.Join(root, "*")})
-	if err != nil || got != want {
-		t.Fatalf("newestVCRuntime = %q, %v; want %q", got, err, want)
-	}
-	if _, err := newestVCRuntime([]string{filepath.Join(root, "none")}); err == nil {
-		t.Fatal("a missing runtime was not reported")
-	}
-}
-
 func TestLinkedRustCratesLeaveOutBuildDependencies(t *testing.T) {
 	build := "build"
 	var metadata rustMetadata

@@ -195,22 +195,18 @@ func run(args []string) error {
 	if err := generateScratchpadThemes(root, alicornRoot, out, odinExe, collectionArg); err != nil {
 		return err
 	}
-	accessKitFlags, err := accessKitLinkerFlags(alicornRoot)
+	frontendEnv, err := prepareNativeFrontendEnv(root, env)
 	if err != nil {
 		return err
 	}
-	accessKitCompilerArgs, err := accessKitCompilerArguments(alicornRoot)
+	config, err := loadAlicornConfig(alicornRoot, odinExe, frontendEnv)
 	if err != nil {
 		return err
 	}
 	switch command {
 	case "build":
-		frontendEnv, err := prepareNativeFrontendEnv(root, env)
-		if err != nil {
-			return err
-		}
-		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), accessKitCompilerArgs...)
-		exe, err := buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags,
+		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), config.Odin.CheckArguments...)
+		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
 			compilerArgs, true, *release, false, frontendEnv)
 		if err != nil {
 			return err
@@ -221,15 +217,10 @@ func run(args []string) error {
 		if err := runGoTests(root, goExe, env); err != nil {
 			return err
 		}
-		checkArgs := []string{"check", filepath.Join(root, "frontends", "alicorn"), collectionArg, alikitCollectionArg}
-		checkArgs = append(checkArgs, accessKitCompilerArgs...)
-		checkArgs = append(checkArgs, frontendWebGPUCompilerArguments()...)
+		checkArgs := []string{"check", filepath.Join(root, "frontends", "alicorn"), alikitCollectionArg}
+		checkArgs = append(checkArgs, config.Odin.CheckArguments...)
 		if err := runCommand(root, nil, "odin", odinExe, checkArgs...); err != nil {
 			return fmt.Errorf("Alicorn frontend type check: %w", err)
-		}
-		frontendEnv, err := prepareNativeFrontendEnv(root, env)
-		if err != nil {
-			return err
 		}
 		testEnv := setEnv(frontendEnv, "SCRATCHPAD_BACKEND_LIBRARY", backendPath)
 		testEnv = setRuntimePath(testEnv, out)
@@ -245,29 +236,22 @@ func run(args []string) error {
 		if err := runCommand(root, testEnv, "odin", odinExe, "test", filepath.Join(root, "frontends", "alicorn", "bridge"), "-define:ODIN_TEST_THREADS=1", "-out:"+testExe); err != nil {
 			return fmt.Errorf("Alicorn Caliber bridge/lifecycle tests: %w", err)
 		}
-		if runtime.GOOS == "windows" {
-			sdl := filepath.Join(filepath.Dir(odinExe), "vendor", "sdl3", "SDL3.dll")
-			if err := copyFile(sdl, filepath.Join(out, "SDL3.dll")); err != nil {
-				return fmt.Errorf("stage SDL3 for Alicorn frontend tests: %w", err)
-			}
-		}
-		if err := stageWebGPURuntime(odinExe, out); err != nil {
+		if err := config.stageRuntimeFiles(out, runtime.GOOS == "windows"); err != nil {
 			return err
 		}
 		frontendTestExe := filepath.Join(out, "scratchpad-alicorn-frontend-tests"+exeSuffix())
 		probeExe := filepath.Join(out, "scratchpad-crash-probe"+exeSuffix())
-		probeArgs := []string{"build", filepath.Join(root, "tests", "fixtures", "crash_diagnostics"), "-debug", "-out:" + probeExe, collectionArg, alikitCollectionArg}
-		probeArgs = append(probeArgs, accessKitCompilerArgs...)
-		probeArgs = appendLinkerFlags(probeArgs, nativeFrontendLinkerFlagsFor(runtime.GOOS, frontendEnv, accessKitFlags))
+		probeArgs := []string{"build", filepath.Join(root, "tests", "fixtures", "crash_diagnostics"), "-debug", "-out:" + probeExe, alikitCollectionArg}
+		probeArgs = append(probeArgs, config.Odin.CheckArguments...)
+		probeArgs = appendLinkerFlags(probeArgs, nativeFrontendLinkerFlagsFor(runtime.GOOS, frontendEnv, config.Odin.LinkerFlags))
 		if err := runCommand(root, testEnv, "odin", odinExe, probeArgs...); err != nil {
 			return fmt.Errorf("build diagnostic crash probe: %w", err)
 		}
 		testEnv = setEnv(testEnv, "SCRATCHPAD_DIAGNOSTIC_PROBE_EXE", probeExe)
-		testArgs := []string{"test", filepath.Join(root, "frontends", "alicorn"), "-define:ODIN_TEST_THREADS=1", "-out:" + frontendTestExe, collectionArg, alikitCollectionArg}
-		testArgs = append(testArgs, accessKitCompilerArgs...)
-		testArgs = append(testArgs, frontendWebGPUCompilerArguments()...)
+		testArgs := []string{"test", filepath.Join(root, "frontends", "alicorn"), "-define:ODIN_TEST_THREADS=1", "-out:" + frontendTestExe, alikitCollectionArg}
+		testArgs = append(testArgs, config.Odin.CheckArguments...)
 		testArgs = append(testArgs, appMutationDiagnosticCompilerArgs(*mutationDiagnostics)...)
-		testArgs = appendLinkerFlags(testArgs, nativeFrontendLinkerFlagsFor(runtime.GOOS, frontendEnv, accessKitFlags))
+		testArgs = appendLinkerFlags(testArgs, nativeFrontendLinkerFlagsFor(runtime.GOOS, frontendEnv, config.Odin.LinkerFlags))
 		if err := runCommand(root, testEnv, "odin", odinExe, testArgs...); err != nil {
 			return fmt.Errorf("Alicorn workbench integration tests: %w", err)
 		}
@@ -280,12 +264,8 @@ func run(args []string) error {
 		}
 		return nil
 	case "run", "smoke":
-		frontendEnv, err := prepareNativeFrontendEnv(root, env)
-		if err != nil {
-			return err
-		}
-		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), accessKitCompilerArgs...)
-		exe, err := buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags,
+		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), config.Odin.CheckArguments...)
+		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
 			compilerArgs, true, *release, false, frontendEnv)
 		if err != nil {
 			return err
@@ -562,6 +542,7 @@ func prepareNativeFrontendEnvWithPrefix(env []string, prefix string) ([]string, 
 	}
 	env = prependPathEnv(env, "LIBRARY_PATH", libDir)
 	env = prependPathEnv(env, "DYLD_LIBRARY_PATH", libDir)
+	env = prependPathEnv(env, "PKG_CONFIG_PATH", filepath.Join(libDir, "pkgconfig"))
 	env = setEnv(env, "SDL3_PREFIX", prefix)
 	return env, nil
 }
@@ -668,11 +649,7 @@ func generateScratchpadThemeDefaults(root string) error {
 	return nil
 }
 
-func buildFrontend(root, out, odinExe, collectionArg, accessKitFlags string, release, consumerBuild bool, env []string, extraCompilerArguments ...string) (string, error) {
-	return buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags, extraCompilerArguments, true, release, consumerBuild, env)
-}
-
-func buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags string, compilerArguments []string, stageSharedSDL, release, consumerBuild bool, env []string) (string, error) {
+func buildFrontendWithOptions(root, out, odinExe string, config alicornConfig, accessKitFlags string, compilerArguments []string, stageSharedSDL, release, consumerBuild bool, env []string) (string, error) {
 	if runtime.GOOS == "darwin" {
 		var cleanup func()
 		var err error
@@ -682,19 +659,9 @@ func buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags 
 		}
 		defer cleanup()
 	}
-	if runtime.GOOS == "windows" && stageSharedSDL {
-		sdl := filepath.Join(filepath.Dir(odinExe), "vendor", "sdl3", "SDL3.dll")
-		if info, err := os.Stat(sdl); err != nil || info.Size() < 100_000 {
-			return "", fmt.Errorf("a real Odin distribution with vendor/sdl3/SDL3.dll is required (missing or invalid: %s)", sdl)
-		}
-		if err := copyFile(sdl, filepath.Join(out, "SDL3.dll")); err != nil {
-			return "", err
-		}
-	}
 	alikitCollectionArg := "-collection:alikit=" + filepath.ToSlash(filepath.Join(root, "third_party", "alicorn-kit"))
 	exe := filepath.Join(out, "scratchpad-alicorn"+exeSuffix())
-	args := []string{"build", filepath.Join(root, "frontends", "alicorn"), "-out:" + exe, collectionArg, alikitCollectionArg}
-	args = append(args, frontendWebGPUCompilerArguments()...)
+	args := []string{"build", filepath.Join(root, "frontends", "alicorn"), "-out:" + exe, alikitCollectionArg}
 	if runtime.GOOS == "windows" {
 		// Odin compiles this resource script and links the ICO into the PE
 		// executable. runCommand uses root as the working directory, which is
@@ -735,7 +702,7 @@ func buildFrontendWithOptions(root, out, odinExe, collectionArg, accessKitFlags 
 	if err != nil {
 		return "", fmt.Errorf("build Scratchpad Alicorn frontend: %w", err)
 	}
-	if err := stageWebGPURuntime(odinExe, out); err != nil {
+	if err := config.stageRuntimeFiles(out, runtime.GOOS == "windows" && stageSharedSDL); err != nil {
 		return "", err
 	}
 	return exe, nil
@@ -755,66 +722,18 @@ func normalizeWebGPUBackend(value string) (string, error) {
 	return "", fmt.Errorf("unknown WebGPU backend %q; expected d3d12, vulkan, or auto", value)
 }
 
-func frontendWebGPUCompilerArguments() []string {
-	// AccessKit's Rust static library and Odin's static wgpu-native both define
-	// rust_eh_personality. Link Odin's bundled shared WGPU library instead,
-	// exactly as Alicorn's examples/16_native_webgpu_ui does.
-	return []string{"-define:WGPU_SHARED=true"}
+func quoteLinkerPath(path string) string {
+	if strings.ContainsAny(path, " \t\"") {
+		return `"` + strings.ReplaceAll(path, `"`, `\"`) + `"`
+	}
+	return path
 }
 
-// stageWebGPURuntime copies the shared wgpu-native library next to the
-// executable, which loads it at process start.
-func stageWebGPURuntime(odinExe, out string) error {
-	library, err := sharedWebGPULibrary(runtime.GOOS, runtime.GOARCH)
-	if err != nil {
-		return err
+func appendLinkerFlags(args []string, flags string) []string {
+	if flags == "" {
+		return args
 	}
-	odinRoot, err := odinInstallRoot(odinExe)
-	if err != nil {
-		return err
-	}
-	source := filepath.Join(odinRoot, "vendor", "wgpu", "lib", library)
-	if info, err := os.Stat(source); err != nil || info.Size() < 100_000 {
-		return fmt.Errorf("shared wgpu-native library is missing or invalid: %s (Alicorn's tools/setup_linux_wgpu_native.sh and tools/setup_macos_wgpu_native.sh install it)", source)
-	}
-	if err := copyFile(source, filepath.Join(out, filepath.Base(source))); err != nil {
-		return fmt.Errorf("stage wgpu_native for the renderer: %w", err)
-	}
-	return nil
-}
-
-// sharedWebGPULibrary is where Odin's vendor:wgpu looks for the shared library,
-// below vendor/wgpu/lib.
-func sharedWebGPULibrary(goos, goarch string) (string, error) {
-	switch goos + "/" + goarch {
-	case "windows/amd64":
-		return filepath.Join("wgpu-windows-x86_64-msvc-release", "lib", "wgpu_native.dll"), nil
-	case "darwin/arm64":
-		return filepath.Join("wgpu-macos-aarch64-release", "lib", "libwgpu_native.dylib"), nil
-	case "linux/amd64":
-		return filepath.Join("wgpu-linux-x86_64-release", "lib", "libwgpu_native.so"), nil
-	}
-	return "", fmt.Errorf("the renderer has no shared wgpu-native library for %s/%s", goos, goarch)
-}
-
-func webGPULibraryName() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "wgpu_native.dll"
-	case "darwin":
-		return "libwgpu_native.dylib"
-	}
-	return "libwgpu_native.so"
-}
-
-// odinInstallRoot asks the compiler, because odin on PATH can be a link into
-// another directory.
-func odinInstallRoot(odinExe string) (string, error) {
-	output, err := exec.Command(odinExe, "root").Output()
-	if err != nil {
-		return "", fmt.Errorf("ask %s for its root: %w", odinExe, err)
-	}
-	return filepath.Clean(strings.TrimSpace(string(output))), nil
+	return append(args, "-extra-linker-flags:"+flags)
 }
 
 func appendDarwinMinimumOSVersion(args []string, goos string) []string {
@@ -1086,4 +1005,14 @@ func setRuntimePath(env []string, directory string) []string {
 		value += string(os.PathListSeparator) + existing
 	}
 	return setEnv(env, key, value)
+}
+
+func webGPULibraryName() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "wgpu_native.dll"
+	case "darwin":
+		return "libwgpu_native.dylib"
+	}
+	return "libwgpu_native.so"
 }

@@ -130,9 +130,6 @@ type moduleRecord struct {
 }
 
 func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, version string, staticSDL bool) error {
-	if _, err := sharedWebGPULibrary(runtime.GOOS, runtime.GOARCH); err != nil {
-		return fmt.Errorf("consumer packages need the WebGPU renderer: %w", err)
-	}
 	if runtime.GOOS == "windows" && runtime.GOARCH != "amd64" {
 		return fmt.Errorf("Scratchpad Windows packages require amd64, got %s", runtime.GOARCH)
 	}
@@ -198,18 +195,6 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 	if err := generateScratchpadThemes(root, alicornRoot, buildDir, odinExe, collectionArg); err != nil {
 		return err
 	}
-	accessKitFlags := ""
-	var accessKitCompilerArgs []string
-	if staticRecipe == nil {
-		accessKitFlags, err = accessKitLinkerFlags(alicornRoot)
-		if err != nil {
-			return err
-		}
-		accessKitCompilerArgs, err = accessKitCompilerArguments(alicornRoot)
-		if err != nil {
-			return err
-		}
-	}
 	frontendEnv := buildEnv
 	if runtime.GOOS == "darwin" {
 		frontendEnv = setEnv(frontendEnv, "MACOSX_DEPLOYMENT_TARGET", "13.0")
@@ -223,22 +208,27 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 		if runtime.GOOS == "linux" {
 			// Link the SDL that is being packaged, not one the system has.
 			frontendEnv = prependPathEnv(frontendEnv, "LIBRARY_PATH", filepath.Dir(sdlRuntime))
+			frontendEnv = prependPathEnv(frontendEnv, "PKG_CONFIG_PATH", filepath.Join(filepath.Dir(sdlRuntime), "pkgconfig"))
 		}
 	}
 	if err != nil {
 		return err
 	}
+	config, err := loadAlicornConfig(alicornRoot, odinExe, frontendEnv)
+	if err != nil {
+		return err
+	}
 	var executable string
 	if staticRecipe != nil {
-		executable, err = buildFrontendWithOptions(root, buildDir, staticRecipe.Odin.Executable, collectionArg, "", staticRecipe.Odin.CompilerArguments, false, true, true, frontendEnv)
+		executable, err = buildFrontendWithOptions(root, buildDir, staticRecipe.Odin.Executable, config, "", append(staticRecipe.Odin.CompilerArguments, collectionArg, "-define:WGPU_SHARED=true"), false, true, true, frontendEnv)
 	} else {
-		executable, err = buildFrontend(root, buildDir, odinExe, collectionArg, accessKitFlags, true, true, frontendEnv, accessKitCompilerArgs...)
+		executable, err = buildFrontendWithOptions(root, buildDir, odinExe, config, config.Odin.LinkerFlags, config.Odin.CheckArguments, true, true, true, frontendEnv)
 	}
 	if err != nil {
 		return err
 	}
 
-	goModules, licenseNames, err := stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, buildDir, builtSDLLicense, staticRecipe)
+	goModules, licenseNames, err := stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, buildDir, builtSDLLicense, config, staticRecipe)
 	if err != nil {
 		return err
 	}
@@ -246,14 +236,7 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 	if runtime.GOOS == "windows" {
 		// wgpu_native.dll is passed to Alicorn's packager as a private library
 		// here; on macOS --wgpu-runtime adds it.
-		vcRuntime, err := findWindowsVCRuntime()
-		if err != nil {
-			return err
-		}
-		if err := copyPackageFile(vcRuntime, filepath.Join(buildDir, windowsVCRuntimeName)); err != nil {
-			return err
-		}
-		privateLibraries = append(privateLibraries, "wgpu_native.dll", windowsVCRuntimeName)
+		privateLibraries = append(privateLibraries, "wgpu_native.dll", "vcruntime140.dll")
 	}
 	iconName := nativePackageIconName(runtime.GOOS)
 	if iconName != "" {
@@ -302,7 +285,7 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 			alicornRoot: alicornRoot, caliberLibrary: caliberLibrary, version: version, licenses: licenseNames,
 		}, source.Alicorn)
 	} else {
-		appExecutable, err = assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath, manifest, version, sdlRuntime, sdlLinkage, sdlVersion)
+		appExecutable, err = assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath, manifest, version, sdlRuntime, sdlLinkage, sdlVersion, config.runtimeFile("wgpu-native"))
 	}
 	if err != nil {
 		return err
@@ -533,53 +516,31 @@ func packageSource(root, alicornRoot, caliberRoot string) (releaseSource, error)
 	return releaseSource{Scratchpad: revisions[0], Alicorn: revisions[1], Caliber: revisions[2]}, nil
 }
 
-func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, buildDir, builtSDLLicense string, staticRecipe *windowsStaticLinkRecipe) ([]goModuleLicense, []string, error) {
-	accessKitApache := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-0.23.1", "LICENSE-APACHE")
-	accessKitMIT := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-0.23.1", "LICENSE-MIT")
-	sdlLicense := filepath.Join(root, "packaging", "SDL-LICENSE.txt")
-	odinLicense, err := odinToolchainLicensePath(odinExe)
-	if err != nil {
-		return nil, nil, fmt.Errorf("locate Odin toolchain license: %w", err)
-	}
-	if staticRecipe != nil {
-		accessKitApache = staticRecipe.Artifacts.AccessKit.Licenses[0]
-		accessKitMIT = staticRecipe.Artifacts.AccessKit.Licenses[1]
-		sdlLicense = staticRecipe.Artifacts.SDL.License
-	}
+func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, buildDir, builtSDLLicense string, config alicornConfig, staticRecipe *windowsStaticLinkRecipe) ([]goModuleLicense, []string, error) {
 	licenseSources := []licenseSource{
 		{name: "Scratchpad-LICENSE.txt", path: filepath.Join(root, "LICENSE")},
-		{name: "Alicorn-LICENSE.txt", path: filepath.Join(alicornRoot, "LICENSE")},
-		{name: "Atkinson-Hyperlegible-Next-OFL.txt", path: filepath.Join(alicornRoot, "assets", "fonts", "OFL-Atkinson-Hyperlegible-Next.txt")},
-		{name: "Atkinson-Hyperlegible-Mono-OFL.txt", path: filepath.Join(alicornRoot, "assets", "fonts", "OFL-Atkinson-Hyperlegible-Mono.txt")},
-		{name: "Runa-LICENSE.txt", path: filepath.Join(alicornRoot, "third_party", "Runa", "LICENSE")},
 		{name: "Caliber-LICENSE-APACHE.txt", path: filepath.Join(caliberRoot, "LICENSE-APACHE")},
 		{name: "Caliber-LICENSE-MIT.txt", path: filepath.Join(caliberRoot, "LICENSE-MIT")},
-		{name: "AccessKit-LICENSE-APACHE.txt", path: accessKitApache},
-		{name: "AccessKit-LICENSE-MIT.txt", path: accessKitMIT},
-		{name: "Odin-LICENSE.txt", path: odinLicense},
 		{name: "AliKit-LICENSE.txt", path: filepath.Join(root, "third_party", "alicorn-kit", "LICENSE")},
 		{name: "Scratchpad-THIRD-PARTY-NOTICES.md", path: filepath.Join(root, "THIRD_PARTY_NOTICES.md")},
 		{name: "Twemoji-LICENSE-GRAPHICS.txt", path: filepath.Join(alicornRoot, "assets", "fonts", "emoji", "LICENSE-GRAPHICS")},
 		{name: "Twemoji-COLR-LICENSE.txt", path: filepath.Join(alicornRoot, "assets", "fonts", "emoji", "LICENSE-BUILD")},
 	}
-	if runtime.GOOS == "linux" {
-		// Alicorn's Windows and macOS packagers add these themselves.
-		accessKit := filepath.Join(alicornRoot, ".deps", "accesskit", "accesskit-c-"+accessKitVersion)
-		wgpuApache, wgpuMIT := wgpuNativeLicenses(alicornRoot)
-		licenseSources = append(licenseSources,
-			licenseSource{name: "wgpu-native-LICENSE-APACHE.txt", path: wgpuApache},
-			licenseSource{name: "wgpu-native-LICENSE-MIT.txt", path: wgpuMIT},
-			licenseSource{name: "AccessKit-LICENSE.chromium.txt", path: filepath.Join(accessKit, "LICENSE.chromium")},
-			licenseSource{name: "AccessKit-AUTHORS.txt", path: filepath.Join(accessKit, "AUTHORS")},
-			licenseSource{name: "odin-accesskit-LICENSE.txt", path: filepath.Join(alicornRoot, ".deps", "odin-accesskit", "LICENSE")},
-			licenseSource{name: "Reicon-LICENSE.txt", path: filepath.Join(alicornRoot, "assets", "icons", "reicon", "LICENSE")},
-		)
+	for _, notice := range config.Licenses {
+		source := licenseSource{name: notice.Name, path: notice.Source}
+		if notice.Name == "SDL-LICENSE.txt" {
+			// The package brings its own SDL.
+			source.path = builtSDLLicense
+			if runtime.GOOS == "windows" {
+				source.path = filepath.Join(root, "packaging", "SDL-LICENSE.txt")
+				if staticRecipe != nil {
+					source.path = staticRecipe.Artifacts.SDL.License
+				}
+			}
+		}
+		licenseSources = append(licenseSources, source)
 	}
 	if runtime.GOOS == "windows" {
-		licenseSources = append(licenseSources, licenseSource{
-			name: "Windows-Caption-LICENSE.txt",
-			path: filepath.Join(alicornRoot, "third_party", "windows_caption", "LICENSE"),
-		})
 		cc, err := commandOutput(root, goExe, "env", "CC")
 		if err != nil {
 			return nil, nil, err
@@ -593,11 +554,6 @@ func stageConsumerLicenses(root, alicornRoot, caliberRoot, goExe, odinExe, build
 			return nil, nil, err
 		}
 		licenseSources = append(licenseSources, sources...)
-	}
-	if runtime.GOOS != "windows" {
-		licenseSources = append(licenseSources, licenseSource{name: "SDL-LICENSE.txt", path: builtSDLLicense})
-	} else {
-		licenseSources = append(licenseSources, licenseSource{name: "SDL-LICENSE.txt", path: sdlLicense})
 	}
 	goroot, err := commandOutput(root, goExe, "env", "GOROOT")
 	if err != nil {
@@ -686,33 +642,6 @@ func goToolchainLicensePath(goroot string) (string, error) {
 	return "", fmt.Errorf("LICENSE not found in %s or its parent", goroot)
 }
 
-func odinToolchainLicensePath(odinExe string) (string, error) {
-	resolvedExe, err := filepath.EvalSymlinks(odinExe)
-	if err != nil {
-		return "", fmt.Errorf("resolve Odin executable %s: %w", odinExe, err)
-	}
-
-	resolvedDir := filepath.Dir(resolvedExe)
-	candidates := []string{filepath.Join(resolvedDir, "LICENSE")}
-	if filepath.Base(resolvedDir) == "bin" {
-		candidates = append(candidates, filepath.Join(filepath.Dir(resolvedDir), "LICENSE"))
-	}
-	if originalDir := filepath.Dir(odinExe); originalDir != resolvedDir {
-		candidates = append(candidates, filepath.Join(originalDir, "LICENSE"))
-	}
-
-	for _, path := range candidates {
-		info, err := os.Stat(path)
-		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-			return path, nil
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("inspect Odin license %s: %w", path, err)
-		}
-	}
-	return "", fmt.Errorf("LICENSE not found for Odin executable %s (checked %s)", odinExe, strings.Join(candidates, ", "))
-}
-
 func goRuntimeModules(root, goExe string) ([]moduleRecord, error) {
 	format := `{{if .Module}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}`
 	// Ask about the library that ships, with the tags it is built with.
@@ -750,9 +679,15 @@ func nativePackageResources(goos string, resources []string) []string {
 		return resources
 	}
 	packagerOwned := map[string]bool{
-		"licenses/SDL-LICENSE.txt":              true,
-		"licenses/AccessKit-LICENSE-APACHE.txt": true,
-		"licenses/AccessKit-LICENSE-MIT.txt":    true,
+		"licenses/SDL-LICENSE.txt":                true,
+		"licenses/AccessKit-LICENSE-APACHE.txt":   true,
+		"licenses/AccessKit-LICENSE-MIT.txt":      true,
+		"licenses/AccessKit-LICENSE.chromium.txt": true,
+		"licenses/AccessKit-AUTHORS.txt":          true,
+		"licenses/odin-accesskit-LICENSE.txt":     true,
+		"licenses/Reicon-LICENSE.txt":             true,
+		"licenses/wgpu-native-LICENSE-APACHE.txt": true,
+		"licenses/wgpu-native-LICENSE-MIT.txt":    true,
 	}
 	filtered := make([]string, 0, len(resources))
 	for _, resource := range resources {
@@ -909,7 +844,7 @@ func safeFilePart(value string) string {
 	return strings.Trim(builder.String(), "-_")
 }
 
-func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath string, manifest scratchpadBuildManifest, version, sdlRuntime, sdlLinkage, sdlVersion string) (string, error) {
+func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, appDir, metadataPath string, manifest scratchpadBuildManifest, version, sdlRuntime, sdlLinkage, sdlVersion, wgpuRuntime string) (string, error) {
 	sdlLicense := filepath.Join(buildDir, "licenses", "SDL-LICENSE.txt")
 	accessKitApache := filepath.Join(buildDir, "licenses", "AccessKit-LICENSE-APACHE.txt")
 	accessKitMIT := filepath.Join(buildDir, "licenses", "AccessKit-LICENSE-MIT.txt")
@@ -948,7 +883,8 @@ func assembleConsumerPackage(root, alicornRoot, odinExe, executable, buildDir, a
 		"--executable", executable, "--metadata", metadataPath, "--linkage", "shared",
 		"--sdl-version", pinnedSDLVersion, "--sdl-runtime", sdlRuntime, "--sdl-license", sdlLicense,
 		"--accesskit-license-apache", accessKitApache, "--accesskit-license-mit", accessKitMIT,
-		"--wgpu-runtime", filepath.Join(buildDir, webGPULibraryName()),
+		// Where the build linked it: the packager removes the search path to it.
+		"--wgpu-runtime", wgpuRuntime,
 		"--wgpu-license-apache", wgpuApache, "--wgpu-license-mit", wgpuMIT,
 		"--output", appDir,
 	}
