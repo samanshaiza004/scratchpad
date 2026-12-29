@@ -32,7 +32,9 @@ focus_moves_find :: proc(h: ^testui.Test_Handle(App), t: ^testing.T, name: strin
 }
 
 @(private="file")
-focus_moves_tree_row :: proc(h: ^App_Harness, path: string) -> bool {
+focus_moves_tree_row :: proc(h: ^App_Harness, slash_path: string) -> bool {
+	// The tree spells paths with the platform's separator.
+	path := tree_normalize_separators(slash_path, tree_preferred_separator(h.app))
 	rows := make([dynamic]Tree_Row, 0, allocator=context.temp_allocator)
 	tree_flatten_directory(h.app, "", 0, &rows)
 	for row, index in rows {
@@ -65,7 +67,8 @@ test_deleting_the_focused_workspace_row_moves_focus_to_its_folder :: proc(t: ^te
 	focus_moves_expect(&h.ui, t, "Cancel", "the confirmation opens")
 
 	if !testing.expect(t, os.remove(fmt.tprintf("%s/one.md", folder)) == nil) { return }
-	testing.expect(t, workspace_mutation_refresh_tree(app, rt, .Trash, "notes/one.md", "", false))
+	removed := tree_normalize_separators("notes/one.md", tree_preferred_separator(app))
+	testing.expect(t, workspace_mutation_refresh_tree(app, rt, .Trash, removed, "", false))
 	app.workspace_mutation_restore_pending = true
 	app.workspace_mutation_restore_node = app.tree_scroll_owner
 	app.workspace_mutation_restore_semantic = alicorn.semantic_focus_state(rt)
