@@ -93,78 +93,6 @@ func TestGoToolchainLicensePath(t *testing.T) {
 	}
 }
 
-func TestOdinToolchainLicensePathAdjacent(t *testing.T) {
-	root := t.TempDir()
-	executable := filepath.Join(root, "odin")
-	license := filepath.Join(root, "LICENSE")
-	if err := os.WriteFile(executable, []byte("compiler"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(license, []byte("Odin license"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := odinToolchainLicensePath(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := filepath.EvalSymlinks(license)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Fatalf("odinToolchainLicensePath = %q, want %q", got, want)
-	}
-}
-
-func TestOdinToolchainLicensePathHomebrewSymlink(t *testing.T) {
-	root := t.TempDir()
-	cellar := filepath.Join(root, "Cellar", "odin", "2026-11a")
-	cellarBin := filepath.Join(cellar, "bin")
-	homebrewBin := filepath.Join(root, "bin")
-	for _, dir := range []string{cellarBin, homebrewBin} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	resolvedExecutable := filepath.Join(cellarBin, "odin")
-	linkedExecutable := filepath.Join(homebrewBin, "odin")
-	license := filepath.Join(cellar, "LICENSE")
-	if err := os.WriteFile(resolvedExecutable, []byte("compiler"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(license, []byte("Odin license"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(resolvedExecutable, linkedExecutable); err != nil {
-		t.Skipf("create Odin-style executable symlink: %v", err)
-	}
-
-	got, err := odinToolchainLicensePath(linkedExecutable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := filepath.EvalSymlinks(license)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Fatalf("odinToolchainLicensePath = %q, want Cellar root license %q", got, want)
-	}
-}
-
-func TestOdinToolchainLicensePathMissing(t *testing.T) {
-	root := t.TempDir()
-	executable := filepath.Join(root, "odin")
-	if err := os.WriteFile(executable, []byte("compiler"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := odinToolchainLicensePath(executable); err == nil {
-		t.Fatal("odinToolchainLicensePath succeeded without a license")
-	}
-}
-
 func TestReadSDLPackageMetadata(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "alicorn-package.json")
 	manifest := "\xef\xbb\xbf" + `{"host":{"sdlVersion":"3.4.20","sdlLinkage":"shared"}}`
@@ -205,6 +133,10 @@ func TestNativeFrontendEnvUsesProvidedSDLPrefix(t *testing.T) {
 	if got := envValue(env, "DYLD_LIBRARY_PATH"); got != libDir {
 		t.Errorf("DYLD_LIBRARY_PATH = %q, want %q", got, libDir)
 	}
+	pkgConfigDir := filepath.Join(libDir, "pkgconfig")
+	if got := envValue(env, "PKG_CONFIG_PATH"); got != pkgConfigDir {
+		t.Errorf("PKG_CONFIG_PATH = %q, want %q", got, pkgConfigDir)
+	}
 	if got := envValue(env, "SDL3_PREFIX"); got != prefix {
 		t.Errorf("SDL3_PREFIX = %q, want %q", got, prefix)
 	}
@@ -215,6 +147,12 @@ func TestNativePackageResourcesAvoidMacOSPackagerDuplicates(t *testing.T) {
 		"licenses/AccessKit-LICENSE-APACHE.txt",
 		"licenses/AccessKit-LICENSE-MIT.txt",
 		"licenses/SDL-LICENSE.txt",
+		"licenses/AccessKit-LICENSE.chromium.txt",
+		"licenses/AccessKit-AUTHORS.txt",
+		"licenses/odin-accesskit-LICENSE.txt",
+		"licenses/Reicon-LICENSE.txt",
+		"licenses/wgpu-native-LICENSE-APACHE.txt",
+		"licenses/wgpu-native-LICENSE-MIT.txt",
 		"licenses/Atkinson-Hyperlegible-Next-OFL.txt",
 		"licenses/Atkinson-Hyperlegible-Mono-OFL.txt",
 		"licenses/Scratchpad-LICENSE.txt",

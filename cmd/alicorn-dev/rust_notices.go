@@ -17,6 +17,7 @@ import (
 // crates, and most of their licences ask for the notice to travel with the
 // binary. The revisions are those of the prebuilt libraries Alicorn pins.
 const (
+	accessKitVersion       = "0.23.1"
 	wgpuNativeVersion      = "29.0.1.1"
 	wgpuNativeRepository   = "https://github.com/gfx-rs/wgpu-native"
 	wgpuNativeRevision     = "6aed50955d934ac36049ba8d002034841633ae02"
