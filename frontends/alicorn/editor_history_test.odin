@@ -52,13 +52,29 @@ test_editor_edit_selection_snapshot_captures_only_transaction_state :: proc(t: ^
 }
 
 Editor_Edit_Test_Signal :: struct {
-	sema: sync.Sema,
+	sema:       sync.Sema,
+	wake_count: u64,
 }
 
 editor_edit_test_wake :: proc(data: rawptr) {
 	if data == nil { return }
 	signal := cast(^Editor_Edit_Test_Signal)data
+	sync.atomic_add(&signal.wake_count, 1)
 	sync.sema_post(&signal.sema)
+}
+
+// Application wakes are notifications, not acknowledgement counts. Keep test
+// workers on distinct channels and wait for the lane-specific generation.
+editor_edit_test_wait_wake :: proc(
+	signal: ^Editor_Edit_Test_Signal,
+	expected_count: u64,
+	timeout := time.Duration(5_000_000_000),
+) -> bool {
+	if signal == nil { return false }
+	for sync.atomic_load(&signal.wake_count) < expected_count {
+		if !sync.sema_wait_with_timeout(&signal.sema, timeout) { return false }
+	}
+	return true
 }
 
 @(test)
@@ -377,15 +393,17 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	loaded, load_message := bridge.backend_load(&app.backend, backend_library)
 	testing.expect(t, loaded, fmt.tprintf("shared backend should load for optimistic editor test: %s", load_message))
 	if !loaded { return }
-	signal: Editor_Edit_Test_Signal
-	started, start_message := bridge.backend_start(&app.backend, workspace, editor_edit_test_wake, rawptr(&signal), context.allocator)
+	edit_signal, visible_signal: Editor_Edit_Test_Signal
+	// Backend state publications are coalesced independently from edit-lane
+	// completions. Do not let either unrelated lane consume an edit-ack wait.
+	started, start_message := bridge.backend_start(&app.backend, workspace, nil, nil, context.allocator)
 	testing.expect(t, started, fmt.tprintf("shared backend should start for optimistic editor test: %s", start_message))
 	if !started { return }
 	window_lane_started := bridge.visible_window_lane_start(
 		&app.visible_window_lane,
 		&app.backend,
 		editor_edit_test_wake,
-		rawptr(&signal),
+		rawptr(&visible_signal),
 		context.allocator,
 	)
 	testing.expect(t, window_lane_started, "the authoritative recovery test should start the bounded visible-window lane")
@@ -395,7 +413,7 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		&app.editor_edit_lane,
 		&app.backend,
 		editor_edit_test_wake,
-		rawptr(&signal),
+		rawptr(&edit_signal),
 		context.allocator,
 		&gate,
 	)
@@ -647,12 +665,25 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 	testing.expect(t, canonical_before_ack.ok && string(canonical_before_ack.visible_window.source) == "hello world\r\nsecond\r\nthird\r\n  fourth",
 		"the authoritative document should remain unchanged while only the first local edit is queued")
 	bridge.backend_command_result_destroy(&canonical_before_ack, context.temp_allocator)
-	for _ in 0..<15 { sync.sema_post(&gate) }
-	for _ in 0..<120 {
-		if len(app.editor_edits) == 0 { break }
-		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
+	for acknowledged in 0..<15 {
+		// Release one backend request, then consume its lane-specific wake before
+		// the acknowledgement dispatches the next request. Unrelated host wakes
+		// cannot spend a shared polling budget or stand in for edit progress.
+		sync.sema_post(&gate)
+		expected_wake_count := u64(acknowledged)+1
+		wake_received := editor_edit_test_wait_wake(&edit_signal, expected_wake_count)
+		testing.expect(t, wake_received,
+			fmt.tprintf("the serial edit lane should wake for acknowledgement %d (observed=%d)",
+				acknowledged+1, sync.atomic_load(&edit_signal.wake_count)))
+		if !wake_received { break }
+		queued_before_wake := len(app.editor_edits)
 		test_host_wake(&app, &rt)
+		testing.expect(t, len(app.editor_edits) == queued_before_wake-1,
+			fmt.tprintf("edit-lane wake %d should consume exactly its matching ordered acknowledgement (queued before=%d after=%d)",
+				acknowledged+1, queued_before_wake, len(app.editor_edits)))
 	}
+	testing.expect(t, sync.atomic_load(&edit_signal.wake_count) == 15,
+		"the held first chain should produce exactly one isolated editor-lane wake per acknowledgement")
 	testing.expect(t, len(app.editor_edits) == 0 && len(app.deferred_actions) == 0 && view.optimistic_pending_edits == 0,
 		"all delayed edits should be acknowledged serially and then drain the deferred tab selection")
 	testing.expect(t, app.backend.state.active == other_document_id_copy,
@@ -705,11 +736,11 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		string(view.optimistic_window.source) == fmt.tprintf("%sabcd", expected_optimistic),
 		"four rapid local edits should be visible while only the first request is in flight")
 	sync.sema_post(&gate)
-	for _ in 0..<120 {
-		if len(app.editor_edits) == 3 && view.authoritative_revision == stale_base_revision+1 { break }
-		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		test_host_wake(&app, &rt)
-	}
+	first_stale_ack_woke := editor_edit_test_wait_wake(&edit_signal, 16)
+	if first_stale_ack_woke { test_host_wake(&app, &rt) }
+	testing.expect(t, first_stale_ack_woke,
+		fmt.tprintf("the first stale-chain edit should publish its own lane wake (observed=%d)",
+			sync.atomic_load(&edit_signal.wake_count)))
 	testing.expect(t, len(app.editor_edits) == 3 && view.authoritative_revision == stale_base_revision+1,
 		"the first edit should be accepted and the dependent second edit should be the sole in-flight request")
 	canonical_after_first := bridge.backend_command(
@@ -751,11 +782,11 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		}
 	}
 	sync.sema_post(&gate)
-	for _ in 0..<120 {
-		if len(app.editor_edits) == 0 { break }
-		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		test_host_wake(&app, &rt)
-	}
+	stale_ack_woke := editor_edit_test_wait_wake(&edit_signal, 17)
+	if stale_ack_woke { test_host_wake(&app, &rt) }
+	testing.expect(t, stale_ack_woke,
+		fmt.tprintf("the stale dependent edit should publish its own lane wake (observed=%d)",
+			sync.atomic_load(&edit_signal.wake_count)))
 	testing.expect(t, len(app.editor_edits) == 0 && view.optimistic_pending_edits == 0 &&
 		!view.optimistic_window_ready && view.position_reconcile_pending,
 		"a stale request must discard itself and every dependent optimistic edit, then invalidate the old bounded window")
@@ -768,13 +799,15 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		"stale rejection should discard the optimistic projection but retain every committed text event for recovery")
 
 	// Rebuild asks the existing visible-window lane for the canonical revision.
+	visible_wakes_seen := sync.atomic_load(&visible_signal.wake_count)
 	_ = build_app(rawptr(&app), &rt, 1000, 700, 1)
 	for _ in 0..<120 {
 		current_document, current_found := find_document(&app.backend.state, typing_document_id)
 		if current_found && app.editor_window_ready &&
 		   app.editor_window.document_id == typing_document_id &&
 		   app.editor_window.editor_revision == current_document.editor_revision { break }
-		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
+		if !editor_edit_test_wait_wake(&visible_signal, visible_wakes_seen+1, time.Duration(100_000_000)) { break }
+		visible_wakes_seen += 1
 		test_host_wake(&app, &rt)
 	}
 	recovered_document, recovered_found := find_document(&app.backend.state, typing_document_id)
@@ -812,11 +845,11 @@ test_optimistic_replacements_converge_and_stale_chain_recovers :: proc(t: ^testi
 		string(view.optimistic_window.source) == fmt.tprintf("%sz", recovered_expected),
 		"typing should resume immediately on the recovered authoritative projection")
 	sync.sema_post(&gate)
-	for _ in 0..<120 {
-		if len(app.editor_edits) == 0 { break }
-		_ = sync.sema_wait_with_timeout(&signal.sema, time.Duration(100_000_000))
-		test_host_wake(&app, &rt)
-	}
+	post_recovery_ack_woke := editor_edit_test_wait_wake(&edit_signal, 18)
+	if post_recovery_ack_woke { test_host_wake(&app, &rt) }
+	testing.expect(t, post_recovery_ack_woke,
+		fmt.tprintf("post-recovery typing should publish its own lane wake (observed=%d)",
+			sync.atomic_load(&edit_signal.wake_count)))
 	final_document, final_found := find_document(&app.backend.state, typing_document_id)
 	canonical_final := bridge.backend_command(
 		&app.backend,
