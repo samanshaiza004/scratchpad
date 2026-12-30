@@ -20,6 +20,9 @@ jobs:
           cache: true
       - name: Test
         run: go test -tags treesitter_release ./...
+      - name: Test isolated PTY lifecycle probe
+        run: go test -count=1 ./...
+        working-directory: experiments/terminal-pty
       - name: Vet
         run: go vet ./...
       - name: Build Go tools
