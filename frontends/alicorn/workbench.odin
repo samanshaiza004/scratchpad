@@ -67,6 +67,14 @@ Workbench_Pane_Node :: struct {
 	preferred_position: f32,
 }
 
+Workbench_View_Reorder :: struct {
+	group_id: Pane_Group_ID,
+	view_id: View_ID,
+	from_order: u64,
+	to_order: u64,
+	topology_stamp: u64,
+}
+
 Workbench_State :: struct {
 	window_id: Window_ID,
 	allocator: mem.Allocator,
@@ -78,6 +86,8 @@ Workbench_State :: struct {
 	views: [dynamic]Workbench_View,
 	groups: [dynamic]Workbench_Pane_Group,
 	nodes: [dynamic]Workbench_Pane_Node,
+	reorder_history: [dynamic]Workbench_View_Reorder,
+	reorder_history_cursor: int,
 }
 
 // Workbench_Model is application-scoped. Window-local split trees remain
@@ -104,6 +114,7 @@ workbench_state_init :: proc(state: ^Workbench_State, window_id: Window_ID, allo
 		views=make([dynamic]Workbench_View, 0, allocator=allocator),
 		groups=make([dynamic]Workbench_Pane_Group, 0, allocator=allocator),
 		nodes=make([dynamic]Workbench_Pane_Node, 0, allocator=allocator),
+		reorder_history=make([dynamic]Workbench_View_Reorder, 0, allocator=allocator),
 	}
 	group_id := workbench_group_id_next(state)
 	node_id := workbench_node_id_next(state)
@@ -122,6 +133,7 @@ workbench_state_destroy :: proc(state: ^Workbench_State) {
 	delete(state.views)
 	delete(state.groups)
 	delete(state.nodes)
+	delete(state.reorder_history)
 	state^ = {}
 }
 
@@ -447,6 +459,7 @@ workbench_view_drop_relative :: proc(
 	target_index := workbench_view_find(state, target_view_id)
 	if source_index < 0 || target_index < 0 { return false }
 	target_group_id := state.views[target_index].group_id
+	same_group := state.views[source_index].group_id == target_group_id
 	if state.views[source_index].group_id != target_group_id &&
 	   !workbench_view_move(state, source_view_id, target_group_id) {
 		return false
@@ -479,6 +492,7 @@ workbench_view_drop_relative :: proc(
 		if id == target_view_id { destination = index }
 	}
 	if source_position < 0 || destination < 0 { return false }
+	from_order := u64(source_position+1)
 	ordered_remove(&ordered, source_position)
 	if source_position < destination { destination -= 1 }
 	if after { destination += 1 }
@@ -488,12 +502,126 @@ workbench_view_drop_relative :: proc(
 		ordered[index] = ordered[index-1]
 	}
 	ordered[destination] = source_view_id
+	to_order := u64(destination+1)
+	changed := from_order != to_order
 	for id, order in ordered {
 		index := workbench_view_find(state, id)
 		if index >= 0 { state.views[index].tab_order = u64(order+1) }
 	}
 	state.groups[group_index].next_tab_order = u64(len(ordered)+1)
+	if !workbench_state_valid(state) { return false }
+	if same_group && changed {
+		if len(state.reorder_history) > 0 &&
+		   state.reorder_history[len(state.reorder_history)-1].topology_stamp != workbench_reorder_topology_stamp(state) {
+			workbench_reorder_history_clear(state)
+		}
+		for len(state.reorder_history) > state.reorder_history_cursor {
+			ordered_remove(&state.reorder_history, len(state.reorder_history)-1)
+		}
+		append(&state.reorder_history, Workbench_View_Reorder{
+			group_id=target_group_id,
+			view_id=source_view_id,
+			from_order=from_order,
+			to_order=to_order,
+			topology_stamp=workbench_reorder_topology_stamp(state),
+		})
+		state.reorder_history_cursor = len(state.reorder_history)
+	}
+	return true
+}
+
+workbench_reorder_history_clear :: proc(state: ^Workbench_State) {
+	if state == nil { return }
+	for len(state.reorder_history) > 0 {
+		ordered_remove(&state.reorder_history, len(state.reorder_history)-1)
+	}
+	state.reorder_history_cursor = 0
+}
+
+workbench_reorder_hash_mix :: proc(hash, value: u64) -> u64 {
+	return (hash ~ value) * 1099511628211
+}
+
+workbench_reorder_topology_stamp :: proc(state: ^Workbench_State) -> u64 {
+	if state == nil { return 0 }
+	stamp := u64(1469598103934665603)
+	stamp = workbench_reorder_hash_mix(stamp, u64(state.root_node_id))
+	stamp = workbench_reorder_hash_mix(stamp, u64(len(state.groups)))
+	stamp = workbench_reorder_hash_mix(stamp, u64(len(state.nodes)))
+	stamp = workbench_reorder_hash_mix(stamp, u64(len(state.views)))
+	for group in state.groups {
+		stamp = workbench_reorder_hash_mix(stamp, u64(group.id))
+		stamp = workbench_reorder_hash_mix(stamp, u64(group.node_id))
+	}
+	for node in state.nodes {
+		stamp = workbench_reorder_hash_mix(stamp, u64(node.id))
+		stamp = workbench_reorder_hash_mix(stamp, u64(node.parent_id))
+		stamp = workbench_reorder_hash_mix(stamp, u64(node.first_child_id))
+		stamp = workbench_reorder_hash_mix(stamp, u64(node.second_child_id))
+		stamp = workbench_reorder_hash_mix(stamp, u64(node.group_id))
+	}
+	for view in state.views {
+		stamp = workbench_reorder_hash_mix(stamp, u64(view.id))
+		stamp = workbench_reorder_hash_mix(stamp, u64(view.group_id))
+	}
+	return stamp
+}
+
+workbench_view_reorder_history_apply :: proc(state: ^Workbench_State, undo: bool) -> bool {
+	if state == nil || !workbench_state_valid(state) { return false }
+	if undo {
+		if state.reorder_history_cursor <= 0 { return false }
+	} else if state.reorder_history_cursor >= len(state.reorder_history) {
+		return false
+	}
+	history_index := state.reorder_history_cursor
+	if undo { history_index -= 1 }
+	entry := state.reorder_history[history_index]
+	if entry.topology_stamp != workbench_reorder_topology_stamp(state) { return false }
+	view_index := workbench_view_find(state, entry.view_id)
+	group_index := workbench_group_find(state, entry.group_id)
+	if view_index < 0 || group_index < 0 || state.views[view_index].group_id != entry.group_id { return false }
+	ordered := make([dynamic]View_ID, 0, len(state.views), allocator=context.temp_allocator)
+	defer delete(ordered)
+	for view in state.views {
+		if view.group_id == entry.group_id { append(&ordered, view.id) }
+	}
+	for i := 1; i < len(ordered); i += 1 {
+		j := i
+		for j > 0 {
+			left := workbench_view_find(state, ordered[j-1])
+			right := workbench_view_find(state, ordered[j])
+			if state.views[left].tab_order <= state.views[right].tab_order { break }
+			ordered[j-1], ordered[j] = ordered[j], ordered[j-1]
+			j -= 1
+		}
+	}
+	current_order := entry.to_order if undo else entry.from_order
+	target_order := entry.from_order if undo else entry.to_order
+	if current_order == 0 || current_order > u64(len(ordered)) || target_order == 0 || target_order > u64(len(ordered)) { return false }
+	current_index := int(current_order-1)
+	if ordered[current_index] != entry.view_id { return false }
+	ordered_remove(&ordered, current_index)
+	target_index := int(target_order-1)
+	if target_index > len(ordered) { target_index = len(ordered) }
+	append(&ordered, entry.view_id)
+	for index := len(ordered)-1; index > target_index; index -= 1 { ordered[index] = ordered[index-1] }
+	ordered[target_index] = entry.view_id
+	for id, order in ordered {
+		index := workbench_view_find(state, id)
+		state.views[index].tab_order = u64(order+1)
+	}
+	state.groups[group_index].next_tab_order = u64(len(ordered)+1)
+	if undo { state.reorder_history_cursor -= 1 } else { state.reorder_history_cursor += 1 }
 	return workbench_state_valid(state)
+}
+
+workbench_view_reorder_undo :: proc(state: ^Workbench_State) -> bool {
+	return workbench_view_reorder_history_apply(state, true)
+}
+
+workbench_view_reorder_redo :: proc(state: ^Workbench_State) -> bool {
+	return workbench_view_reorder_history_apply(state, false)
 }
 
 workbench_view_close :: proc(state: ^Workbench_State, view_id: View_ID) -> bool {
