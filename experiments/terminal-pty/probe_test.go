@@ -31,26 +31,25 @@ func TestPTYRoundTripResizeExitAndTeardown(t *testing.T) {
 	if _, err := p.Write([]byte("probe-input\n")); err != nil {
 		t.Fatalf("write PTY input: %v", err)
 	}
-	got := collect(t, output)
-	if err := cmd.Wait(); err != nil {
+	got, err := finishChild(t, p, cmd, output)
+	if err != nil {
 		t.Fatalf("wait roundtrip child: %v", err)
 	}
 	if !strings.Contains(got, "child:probe-input") {
 		t.Fatalf("round-trip output %q lacks child response", got)
 	}
 
-	_, cmd2, output2 := startChild(t, "size", 101, 37)
-	got = collect(t, output2)
-	if err := cmd2.Wait(); err != nil {
+	p2, cmd2, output2 := startChild(t, "size", 101, 37)
+	got, err = finishChild(t, p2, cmd2, output2)
+	if err != nil {
 		t.Fatalf("wait resize child: %v", err)
 	}
 	if !strings.Contains(got, "size:101x37") {
 		t.Fatalf("resized dimensions absent from %q", got)
 	}
 
-	_, cmd3, output3 := startChild(t, "exit", 80, 24)
-	got = collect(t, output3)
-	err := cmd3.Wait()
+	p3, cmd3, output3 := startChild(t, "exit", 80, 24)
+	got, err = finishChild(t, p3, cmd3, output3)
 	if err == nil || !strings.Contains(err.Error(), "exit status 23") {
 		t.Fatalf("exit code: got %v, output %q", err, got)
 	}
@@ -121,6 +120,17 @@ func collect(t *testing.T, ch <-chan string) string {
 		t.Fatal("PTY output timed out")
 		return ""
 	}
+}
+
+func finishChild(t *testing.T, p pty.Pty, cmd *pty.Cmd, output <-chan string) (string, error) {
+	t.Helper()
+	// The PTY keeps its slave/output handles alive in the parent. Wait for the
+	// child before closing them, then collect the drained output. Waiting for
+	// EOF before closing the PTY hangs on Linux because the parent still owns a
+	// slave handle even after the child exits.
+	err := cmd.Wait()
+	_ = p.Close()
+	return collect(t, output), err
 }
 
 func drainBounded(r io.Reader) <-chan string {

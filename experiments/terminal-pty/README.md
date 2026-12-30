@@ -4,8 +4,10 @@ This isolated test module probes the process and PTY boundary only. It creates
 a child from the current Go test executable with fixed argv and environment
 values; it does not invoke a shell or interpolate user input into a command.
 The output collector retains at most 4 KiB and continues draining, and child
-launches have a five-second deadline. The cancellation case uses a 250 ms
-deadline and closes the PTY after `Wait`.
+launches have a five-second deadline. Completed-child cases wait for process
+exit, close the PTY to release the parent's handles, then collect drained
+output. The cancellation case uses a 250 ms deadline and closes the PTY after
+`Wait`.
 
 ## Run
 
