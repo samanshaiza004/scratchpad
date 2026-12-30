@@ -597,6 +597,7 @@ Backend_Command_Request :: struct {
 	git_revision: string `json:"git_revision,omitempty"`,
 	git_original_path: string `json:"git_original_path,omitempty"`,
 	git_message: string `json:"git_message,omitempty"`,
+	git_generation: u64 `json:"git_generation,omitempty"`,
 	git_diff_generation: u64 `json:"git_diff_generation,omitempty"`,
 	git_untracked: bool `json:"git_untracked,omitempty"`,
 }
@@ -1495,6 +1496,7 @@ backend_command :: proc(
 	git_revision := "",
 	git_original_path := "",
 	git_message := "",
+	git_generation: u64 = 0,
 	git_diff_generation: u64 = 0,
 	git_untracked := false,
 	pin_id: u64 = 0,
@@ -1574,6 +1576,7 @@ backend_command :: proc(
 		git_revision=git_revision,
 		git_original_path=git_original_path,
 		git_message=git_message,
+		git_generation=git_generation,
 		git_diff_generation=git_diff_generation,
 		git_untracked=git_untracked,
 		pin_id=pin_id, pin_epoch=pin_epoch, pin_revision=pin_revision, source_instance=source_instance, pin_delta=pin_delta,
