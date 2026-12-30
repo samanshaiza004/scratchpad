@@ -3,7 +3,7 @@
   "alicorn": {
     "repository": "https://github.com/Carnival-Science/Alicorn.git",
     "ref": "master",
-    "revision": "890d5774a38fa1b498c39c81facf4fbcda668a7c"
+    "revision": "7e9e07c59d468763690f49bbd60b2f33cfb43f3e"
   },
   "caliber": {
     "repository": "https://github.com/samanshaiza004/caliber.git",
