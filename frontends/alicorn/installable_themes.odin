@@ -1058,6 +1058,9 @@ scratchpad_theme_color_override_source :: proc(
 		json.destroy_value(updated_token, allocator)
 		return nil, .Allocation_Failed
 	}
+	// The nested JSON object is a value header. Publish its updated header after
+	// insertion so root cleanup owns any storage moved by map growth.
+	root["tokens"] = tokens
 
 	roles, roles_ok := scratchpad_theme_json_object_ensure(&root, "roles", allocator)
 	if !roles_ok { return nil, .Invalid_Roles }
@@ -1070,18 +1073,27 @@ scratchpad_theme_color_override_source :: proc(
 	if alias_error != nil { return nil, .Allocation_Failed }
 	defer delete(alias, allocator)
 	role_name: string
+	role_name_owned := false
 	role_value_source: string
 	role_value_error: odin_runtime.Allocator_Error
 	if role == .Accent || role == .Surface {
 		role_name = "accent" if role == .Accent else "surface"
 		role_value_source = fmt.aprintf("\"%s\"", alias, allocator=allocator)
 	} else {
-		role_name = "app.scratchpad.editor.paper_surface" if role == .Paper else fmt.aprintf("app.scratchpad.syntax.%s", role_keys[int(role)], allocator=allocator)
+		if role == .Paper {
+			role_name = "app.scratchpad.editor.paper_surface"
+		} else {
+			role_name = fmt.aprintf("app.scratchpad.syntax.%s", role_keys[int(role)], allocator=allocator)
+			if role_name == "" { return nil, .Allocation_Failed }
+			role_name_owned = true
+		}
 		if role_name == "" { return nil, .Allocation_Failed }
-		defer delete(role_name, allocator)
 		role_value_parts := [3]string{`{"$type":"color","$value":"`, alias, `"}`}
 		role_value_source, role_value_error = strings.concatenate(role_value_parts[:], allocator)
 		if role_value_error != nil { return nil, .Allocation_Failed }
+	}
+	defer {
+		if role_name_owned { delete(role_name, allocator) }
 	}
 	defer delete(role_value_source, allocator)
 	role_value, role_parse_error := json.parse_string(role_value_source, .JSON, parse_integers=true, allocator=allocator)

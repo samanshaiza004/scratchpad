@@ -2,6 +2,7 @@ package main
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:mem"
 import "core:os"
 import "core:testing"
 import alicorn "alicorn:runtime"
@@ -129,6 +130,46 @@ test_theme_customize_preserves_and_compiles_bundled_and_sparse_sources :: proc(t
 		json.destroy_value(original_value, context.temp_allocator)
 		delete(original_source, context.temp_allocator)
 	}
+}
+
+@(test)
+test_theme_customize_role_names_keep_correct_ownership_through_json_insertion :: proc(t: ^testing.T) {
+	backing_allocator := context.allocator
+	tracking: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracking, backing_allocator)
+	tracking.bad_free_callback = mem.tracking_allocator_bad_free_callback_add_to_array
+	allocator := mem.tracking_allocator(&tracking)
+	defer mem.tracking_allocator_destroy(&tracking)
+	defer context.allocator = backing_allocator
+
+	source := [?]u8{'{', '"', 't', 'o', 'k', 'e', 'n', 's', '"', ':', '{', '}', '}', '\n'}
+	roles := [?]Scratchpad_Theme_Customize_Role{.Paper, .Syntax_Comment}
+	role_names := [?]string{"app.scratchpad.editor.paper_surface", "app.scratchpad.syntax.comment"}
+	for i in 0..<len(roles) {
+		updated, result := scratchpad_theme_color_override_source(source[:], roles[i], "#D08772", allocator)
+		testing.expect(t, result == .None, "Paper and syntax role customization should succeed with a tracking heap allocator")
+		if result == .None {
+			updated_value, parse_error := json.parse_bytes(updated, .JSON, parse_integers=true, allocator=allocator)
+			testing.expect(t, parse_error == .None, "the returned customized JSON should remain readable after role-name cleanup")
+			if parse_error == .None {
+				updated_root, root_ok := scratchpad_theme_json_object(updated_value)
+				roles_value, roles_found := updated_root["roles"]
+				role_map, roles_ok := scratchpad_theme_json_object(roles_value)
+				extensions_value, extensions_found := role_map["extensions"]
+				extensions, extensions_ok := scratchpad_theme_json_object(extensions_value)
+				_, role_found := extensions[role_names[i]]
+				testing.expect(t, root_ok && roles_found && roles_ok && extensions_found && extensions_ok && role_found,
+					"the role key should survive through insertion and serialization")
+				json.destroy_value(updated_value, allocator)
+			}
+			delete(updated, allocator)
+		}
+	}
+	testing.expectf(t, len(tracking.bad_free_array) == 0,
+		"customization should never free a static role literal (bad frees=%d)", len(tracking.bad_free_array))
+	testing.expectf(t, len(tracking.allocation_map) == 0 && tracking.current_memory_allocated == 0,
+		"customization should release its temporary allocations (live allocations=%d, live bytes=%d)",
+		len(tracking.allocation_map), tracking.current_memory_allocated)
 }
 
 @(test)
