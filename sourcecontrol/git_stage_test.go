@@ -3,6 +3,7 @@ package sourcecontrol
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,6 +116,91 @@ func TestStageExpectationRefusesPartiallyStagedPath(t *testing.T) {
 	var refusal *StageRefusalError
 	if !errors.As(err, &refusal) || refusal.Code != "partial_staging" {
 		t.Fatalf("expectation error = %v, want partial_staging refusal", err)
+	}
+}
+
+func TestStageRejectsFilePathspecThatAlsoCoversDeletedDescendant(t *testing.T) {
+	root := stageTestRepository(t)
+	child := filepath.Join(root, "item", "child")
+	if err := os.MkdirAll(filepath.Dir(child), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(child, []byte("tracked child\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stageGit(t, root, "add", "--", "item/child")
+	stageGit(t, root, "commit", "-m", "track directory child")
+
+	if err := os.RemoveAll(filepath.Join(root, "item")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "item"), []byte("replacement file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	review := stageTestSnapshot(t, root)
+	if _, err := review.StageReview.Expectation("item", ""); err == nil {
+		t.Fatal("stage expectation accepted a pathspec that also covers item/child")
+	} else {
+		var refusal *StageRefusalError
+		if !errors.As(err, &refusal) || refusal.Code != "pathspec_covers_multiple_paths" {
+			t.Fatalf("expectation error = %v, want pathspec_covers_multiple_paths refusal", err)
+		}
+	}
+
+	var replacement StageFileReview
+	for _, file := range review.StageReview.Files {
+		if file.Path == "item" {
+			replacement = file
+			break
+		}
+	}
+	if replacement.Path == "" {
+		t.Fatalf("replacement file missing from status review: %+v", review.Files)
+	}
+	crafted := StageExpectation{
+		RepositoryRoot: review.StageReview.RepositoryRoot, RepositoryIdentity: review.StageReview.RepositoryIdentity,
+		Head: review.StageReview.Head, IndexFingerprint: review.StageReview.IndexFingerprint,
+		Path: replacement.Path, OriginalPath: replacement.OriginalPath, Status: replacement.Status,
+		Staged: replacement.Staged, Unstaged: replacement.Unstaged, Untracked: replacement.Untracked,
+		Conflict: replacement.Conflict, PathFingerprint: replacement.PathFingerprint,
+		OriginalFingerprint: replacement.OriginalPathFingerprint,
+	}
+	err := Stage(context.Background(), crafted)
+	var refusal *StageRefusalError
+	if !errors.As(err, &refusal) || refusal.Code != "pathspec_covers_multiple_paths" {
+		t.Fatalf("stage error = %v, want pathspec_covers_multiple_paths refusal", err)
+	}
+	if staged := stageGit(t, root, "diff", "--cached", "--name-only"); strings.TrimSpace(staged) != "" {
+		t.Fatalf("pathspec collision refusal changed the index: %q", staged)
+	}
+}
+
+func TestLiteralPathspecCoverageDoesNotIncludeSiblingNames(t *testing.T) {
+	if !anyPathspecCoversPath([]string{"item"}, "item/child") {
+		t.Fatal("pathspec should cover descendant")
+	}
+	if anyPathspecCoversPath([]string{"item"}, "itemized") {
+		t.Fatal("pathspec must not cover a sibling with a shared string prefix")
+	}
+}
+
+func TestStageReviewRefusesTruncatedStatus(t *testing.T) {
+	review := StageReview{Ready: true, FilesTruncated: true}
+	_, err := review.Expectation("note.md", "")
+	var refusal *StageRefusalError
+	if !errors.As(err, &refusal) || refusal.Code != "status_truncated" {
+		t.Fatalf("expectation error = %v, want status_truncated refusal", err)
+	}
+
+	var snapshot Snapshot
+	var status strings.Builder
+	for i := 0; i <= MaxFiles; i++ {
+		fmt.Fprintf(&status, "? changed-%03d\x00", i)
+	}
+	parseStatus(&snapshot, []byte(status.String()))
+	if !snapshot.FilesTruncated || len(snapshot.Files) != MaxFiles {
+		t.Fatalf("parsed status: truncated=%t files=%d, want true and %d", snapshot.FilesTruncated, len(snapshot.Files), MaxFiles)
 	}
 }
 

@@ -46,9 +46,11 @@ acknowledgement or an IME composition is active or recoverable. Save or resolve
 the document, finish or cancel composition, refresh Git status, and review the
 path again.
 The backend also binds each stage request to the reviewed worktree identity,
-HEAD, index, status entry, and bounded whole-file fingerprint. It rechecks
-those values immediately before `git add`; stale state is refused and Git
-status is refreshed so the user can review the new state.
+HEAD, index, status entry, and bounded whole-file fingerprint. It refuses a
+pathspec when Git reports additional changed paths beneath it (for example, a
+file replacing a directory that still has tracked descendants). It rechecks
+those values and path coverage immediately before `git add`; stale state is
+refused and Git status is refreshed so the user can review the new state.
 
 This is a preflight safety check, not an atomic staging transaction. Another
 process can still change a file after Scratchpad's final fingerprint check and
@@ -66,7 +68,9 @@ terminal or another application.
 ## Current bounds and limits
 
 - The status snapshot is capped at 256 changed files, the ref snapshot at 1,000
-  refs, and the recent history snapshot at 100 commits.
+  refs, and the recent history snapshot at 100 commits. Staging is refused
+  while the status snapshot is truncated because pathspec coverage cannot be
+  established safely from an incomplete list.
 - Safe stage review fingerprints at most 16 MiB per changed path and 64 MiB of
   changed-path data per capture pass; an index larger than 64 MiB is refused by
   this path. Larger or special files can still be staged with Git directly.

@@ -65,6 +65,7 @@ type StageFileReview struct {
 type StageReview struct {
 	Ready              bool
 	Error              string
+	FilesTruncated     bool
 	RepositoryRoot     string
 	RepositoryIdentity string
 	Head               string
@@ -147,19 +148,20 @@ type CommitDetail struct {
 }
 
 type Snapshot struct {
-	Available   bool        `json:"available"`
-	Root        string      `json:"root,omitempty"`
-	Branch      string      `json:"branch,omitempty"`
-	Head        string      `json:"head,omitempty"`
-	Upstream    string      `json:"upstream,omitempty"`
-	Ahead       int         `json:"ahead,omitempty"`
-	Behind      int         `json:"behind,omitempty"`
-	Loading     bool        `json:"loading,omitempty"`
-	Error       string      `json:"error,omitempty"`
-	Files       []File      `json:"files,omitempty"`
-	Commits     []Commit    `json:"commits,omitempty"`
-	Refs        []Ref       `json:"refs,omitempty"`
-	StageReview StageReview `json:"-"`
+	Available      bool        `json:"available"`
+	Root           string      `json:"root,omitempty"`
+	Branch         string      `json:"branch,omitempty"`
+	Head           string      `json:"head,omitempty"`
+	Upstream       string      `json:"upstream,omitempty"`
+	Ahead          int         `json:"ahead,omitempty"`
+	Behind         int         `json:"behind,omitempty"`
+	Loading        bool        `json:"loading,omitempty"`
+	Error          string      `json:"error,omitempty"`
+	Files          []File      `json:"files,omitempty"`
+	Commits        []Commit    `json:"commits,omitempty"`
+	Refs           []Ref       `json:"refs,omitempty"`
+	FilesTruncated bool        `json:"-"`
+	StageReview    StageReview `json:"-"`
 }
 
 type Diff struct {
@@ -209,7 +211,7 @@ func Load(ctx context.Context, workspace string) (Snapshot, error) {
 			return Snapshot{}, err
 		}
 	}
-	snapshot.StageReview = captureStageReview(ctx, root, snapshot.Files, statusBytes, guardBefore, guardBeforeErr)
+	snapshot.StageReview = captureStageReview(ctx, root, snapshot.Files, statusBytes, snapshot.FilesTruncated, guardBefore, guardBeforeErr)
 	return snapshot, nil
 }
 
@@ -227,12 +229,18 @@ func (review StageReview) Expectation(path, originalPath string) (StageExpectati
 	if err := validateRelativePath(path); err != nil {
 		return StageExpectation{}, stageRefusal("invalid_path", err.Error())
 	}
+	if review.FilesTruncated {
+		return StageExpectation{}, stageRefusal("status_truncated", "Git status contains more changed paths than Scratchpad can safely review. Refresh or stage the paths directly with Git.")
+	}
 	for _, file := range review.Files {
 		if file.Path != path {
 			continue
 		}
 		if file.OriginalPath != originalPath {
 			return StageExpectation{}, stageRefusal("stale_path", "The changed path no longer matches the Git status you reviewed. Refresh and review it again.")
+		}
+		if stagePathspecCoversOtherReviewFiles(review.Files, file, pathspecsForReviewFile(file)) {
+			return StageExpectation{}, stageRefusal("pathspec_covers_multiple_paths", "This Git pathspec also covers other changed paths. Resolve the file/directory path collision or stage the intended changes directly with Git.")
 		}
 		if file.Conflict {
 			return StageExpectation{}, stageRefusal("conflicted_path", "This path has unresolved Git conflicts and cannot be staged from Scratchpad.")
@@ -439,8 +447,8 @@ func ReadDiff(ctx context.Context, root, kind, revision, path string, untracked 
 
 var gitMutationMu sync.Mutex
 
-func captureStageReview(ctx context.Context, root string, files []File, reviewedStatus []byte, before repositoryGuard, beforeErr error) StageReview {
-	review := StageReview{RepositoryRoot: root, Files: make([]StageFileReview, len(files))}
+func captureStageReview(ctx context.Context, root string, files []File, reviewedStatus []byte, filesTruncated bool, before repositoryGuard, beforeErr error) StageReview {
+	review := StageReview{RepositoryRoot: root, Files: make([]StageFileReview, len(files)), FilesTruncated: filesTruncated}
 	if beforeErr != nil {
 		review.Error = "Git repository identity could not be captured; refresh and retry staging."
 		return review
@@ -724,6 +732,9 @@ func Stage(ctx context.Context, expectation StageExpectation) error {
 	}
 	var current Snapshot
 	parseStatus(&current, currentStatus)
+	if current.FilesTruncated || stageStatusHasAdditionalPaths(current.Files, expectation, paths) {
+		return stageRefusal("pathspec_covers_multiple_paths", "This Git pathspec now covers other changed paths. Refresh the status and resolve the file/directory path collision before staging.")
+	}
 	var reviewed *File
 	for i := range current.Files {
 		if current.Files[i].Path == expectation.Path {
@@ -751,6 +762,9 @@ func Stage(ctx context.Context, expectation StageExpectation) error {
 	}
 	var finalSnapshot Snapshot
 	parseStatus(&finalSnapshot, finalStatus)
+	if finalSnapshot.FilesTruncated || stageStatusHasAdditionalPaths(finalSnapshot.Files, expectation, paths) {
+		return stageRefusal("pathspec_covers_multiple_paths", "This Git pathspec now covers other changed paths. Refresh the status and resolve the file/directory path collision before staging.")
+	}
 	var finalFile *File
 	for i := range finalSnapshot.Files {
 		if finalSnapshot.Files[i].Path == expectation.Path {
@@ -770,6 +784,60 @@ func Stage(ctx context.Context, expectation StageExpectation) error {
 		return fmt.Errorf("git add: %w", err)
 	}
 	return nil
+}
+
+func pathspecsForReviewFile(file StageFileReview) []string {
+	paths := []string{file.Path}
+	if file.OriginalPath != "" && file.OriginalPath != file.Path {
+		paths = append(paths, file.OriginalPath)
+	}
+	return paths
+}
+
+func stagePathspecCoversOtherReviewFiles(files []StageFileReview, selected StageFileReview, paths []string) bool {
+	selectedSeen := false
+	for _, file := range files {
+		if file.Path == selected.Path && file.OriginalPath == selected.OriginalPath {
+			if selectedSeen {
+				return true
+			}
+			selectedSeen = true
+			continue
+		}
+		if anyPathspecCoversPath(paths, file.Path) || anyPathspecCoversPath(paths, file.OriginalPath) {
+			return true
+		}
+	}
+	return !selectedSeen
+}
+
+func stageStatusHasAdditionalPaths(files []File, expectation StageExpectation, paths []string) bool {
+	selectedSeen := false
+	for _, file := range files {
+		if file.Path == expectation.Path && file.OriginalPath == expectation.OriginalPath {
+			if selectedSeen {
+				return true
+			}
+			selectedSeen = true
+			continue
+		}
+		if anyPathspecCoversPath(paths, file.Path) || anyPathspecCoversPath(paths, file.OriginalPath) {
+			return true
+		}
+	}
+	return false
+}
+
+func anyPathspecCoversPath(pathspecs []string, candidate string) bool {
+	if candidate == "" {
+		return false
+	}
+	for _, pathspec := range pathspecs {
+		if candidate == pathspec || strings.HasPrefix(candidate, pathspec+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func stageFileMatchesExpectation(file *File, expectation StageExpectation) bool {
@@ -896,6 +964,7 @@ func parseStatus(snapshot *Snapshot, data []byte) {
 			continue
 		}
 		if len(snapshot.Files) >= MaxFiles {
+			snapshot.FilesTruncated = true
 			continue
 		}
 		recordKind := record[0]
