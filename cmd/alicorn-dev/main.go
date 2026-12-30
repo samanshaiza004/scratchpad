@@ -49,6 +49,10 @@ func run(args []string) error {
 		return errors.New("usage: go run ./cmd/alicorn-dev <build|test|smoke|run|package> [options]")
 	}
 	command := args[0]
+	verifySkippedFramesDefault, err := alicornSkippedFrameVerificationFromEnv()
+	if err != nil {
+		return err
+	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	goPath := flags.String("go", os.Getenv("SCRATCHPAD_GO"), "64-bit Go executable (Windows cgo requires amd64)")
@@ -58,6 +62,10 @@ func run(args []string) error {
 	caliberRootArg := flags.String("caliber-root", os.Getenv("CALIBER_CANDIDATE_ROOT"), "Caliber checkout override for dependency validation")
 	allowCaliberRevision := flags.Bool("allow-caliber-revision", false, "allow a Caliber candidate different from the lock")
 	release := flags.Bool("release", false, "build optimized native artifacts")
+	verifySkippedFrames := flags.Bool("verify-skipped-frames", verifySkippedFramesDefault,
+		"compile Alicorn with ALICORN_VERIFY_SKIPPED_FRAMES (development builds only; also settable by environment)")
+	verifyPresentation := flags.Bool("verify-presentation", false,
+		"on smoke, run focused skipped-frame correctness checks and both titlebar layouts")
 	mutationDiagnostics := flags.Bool("app-mutation-diagnostics", false, "enable Alicorn's debug-only application mutation diagnostics")
 	version := flags.String("version", "", "consumer package version (required for package)")
 	outArg := flags.String("out", "", "artifact directory (package defaults under out/packages)")
@@ -79,6 +87,22 @@ func run(args []string) error {
 	}
 	if err := validateMutationDiagnosticsOption(command, *mutationDiagnostics, *release); err != nil {
 		return err
+	}
+	if err := validateSkippedFrameVerificationOption(command, *verifySkippedFrames, *release); err != nil {
+		return err
+	}
+	if err := validatePresentationVerificationOption(command, *verifyPresentation, *release); err != nil {
+		return err
+	}
+	verifySkippedFramesEnabled := *verifySkippedFrames || *verifyPresentation
+	if verifySkippedFramesEnabled {
+		userProfile := "caller-defined"
+		titlebar := "not-applicable"
+		if *verifyPresentation {
+			userProfile = "isolated-temporary"
+			titlebar = "both"
+		}
+		printSkippedFrameVerificationFlags(true, "debug", userProfile, titlebar)
 	}
 	if *staticSDL && command != "package" {
 		return errors.New("--static-sdl is supported only by the package command")
@@ -205,7 +229,8 @@ func run(args []string) error {
 	}
 	switch command {
 	case "build":
-		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), config.Odin.CheckArguments...)
+		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
+		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
 			compilerArgs, true, *release, false, frontendEnv)
 		if err != nil {
@@ -218,6 +243,7 @@ func run(args []string) error {
 			return err
 		}
 		checkArgs := []string{"check", filepath.Join(root, "frontends", "alicorn"), alikitCollectionArg}
+		checkArgs = append(checkArgs, skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
 		checkArgs = append(checkArgs, config.Odin.CheckArguments...)
 		if err := runCommand(root, nil, "odin", odinExe, checkArgs...); err != nil {
 			return fmt.Errorf("Alicorn frontend type check: %w", err)
@@ -250,6 +276,7 @@ func run(args []string) error {
 		testEnv = setEnv(testEnv, "SCRATCHPAD_DIAGNOSTIC_PROBE_EXE", probeExe)
 		testArgs := []string{"test", filepath.Join(root, "frontends", "alicorn"), "-define:ODIN_TEST_THREADS=1", "-out:" + frontendTestExe, alikitCollectionArg}
 		testArgs = append(testArgs, config.Odin.CheckArguments...)
+		testArgs = append(testArgs, skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
 		testArgs = append(testArgs, appMutationDiagnosticCompilerArgs(*mutationDiagnostics)...)
 		testArgs = appendLinkerFlags(testArgs, nativeFrontendLinkerFlagsFor(runtime.GOOS, frontendEnv, config.Odin.LinkerFlags))
 		if err := runCommand(root, testEnv, "odin", odinExe, testArgs...); err != nil {
@@ -264,7 +291,12 @@ func run(args []string) error {
 		}
 		return nil
 	case "run", "smoke":
-		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), config.Odin.CheckArguments...)
+		if command == "smoke" && *verifyPresentation {
+			return verifySkippedFramePresentation(root, out, alicornRoot, odinExe, config, frontendEnv,
+				caliberLibrary, backendPath, *mutationDiagnostics, backendArgument)
+		}
+		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
+		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
 			compilerArgs, true, *release, false, frontendEnv)
 		if err != nil {

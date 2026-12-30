@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
+	"scratchpad/application"
 	"scratchpad/sourcecontrol"
 )
 
@@ -18,6 +22,8 @@ type gitJob struct {
 	path              string
 	originalPath      string
 	message           string
+	requestID         uint64
+	stageExpectation  *sourcecontrol.StageExpectation
 	kind              string
 	revision          string
 	untracked         bool
@@ -108,12 +114,31 @@ func (r *Runtime) runGitWorker(ctx context.Context, jobs <-chan gitJob, stop <-c
 			var detail sourcecontrol.CommitDetail
 			var history []sourcecontrol.Commit
 			var err error
-			if job.command == "stage" || job.command == "unstage" || job.command == "commit" {
+			stageApplied, stageReconciled := false, false
+			if job.command == "stage" {
+				if job.stageExpectation == nil {
+					err = errors.New("Git stage request is missing its reviewed-state guard")
+				} else {
+					err = sourcecontrol.Stage(runCtx, *job.stageExpectation)
+					stageApplied = err == nil
+				}
+			} else if job.command == "unstage" || job.command == "commit" {
 				err = sourcecontrol.Mutate(runCtx, job.repositoryRoot, job.command, job.path, job.originalPath, job.message)
 			}
-			if err == nil {
+			if job.command == "stage" {
+				var refreshErr error
+				snapshot, refreshErr = sourcecontrol.Load(runCtx, job.workspaceRoot)
+				stageReconciled = refreshErr == nil
+				if refreshErr != nil {
+					if err == nil {
+						err = fmt.Errorf("Git stage completed, but status refresh failed: %w", refreshErr)
+					} else {
+						err = fmt.Errorf("%w; status refresh also failed: %v", err, refreshErr)
+					}
+				}
+			} else if err == nil {
 				switch job.command {
-				case "refresh", "stage", "unstage", "commit":
+				case "refresh", "unstage", "commit":
 					snapshot, err = sourcecontrol.Load(runCtx, job.workspaceRoot)
 				case "history":
 					history, err = sourcecontrol.LoadHistory(runCtx, job.repositoryRoot, job.revision)
@@ -126,7 +151,7 @@ func (r *Runtime) runGitWorker(ctx context.Context, jobs <-chan gitJob, stop <-c
 				}
 			}
 			cancel()
-			r.finishGitJob(job, snapshot, diff, detail, history, err)
+			r.finishGitJob(job, snapshot, diff, detail, history, err, stageApplied, stageReconciled)
 		}
 	}
 }
@@ -150,7 +175,7 @@ func (r *Runtime) gitJobCurrent(job gitJob) bool {
 	return true
 }
 
-func (r *Runtime) finishGitJob(job gitJob, snapshot sourcecontrol.Snapshot, diff sourcecontrol.Diff, detail sourcecontrol.CommitDetail, history []sourcecontrol.Commit, err error) {
+func (r *Runtime) finishGitJob(job gitJob, snapshot sourcecontrol.Snapshot, diff sourcecontrol.Diff, detail sourcecontrol.CommitDetail, history []sourcecontrol.Commit, err error, stageApplied, stageReconciled bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.lifecycle != lifecycleRunning || r.generation != job.runtimeGeneration ||
@@ -203,6 +228,50 @@ func (r *Runtime) finishGitJob(job gitJob, snapshot sourcecontrol.Snapshot, diff
 			r.gitState.DetailReady = true
 			r.gitState.DetailError = ""
 		}
+	} else if job.command == "stage" {
+		previous := r.gitState
+		pendingRefresh := r.gitRefreshPending
+		r.gitRefreshPending = false
+		if stageReconciled {
+			r.gitState = gitStateFromSnapshot(snapshot)
+			r.gitState.Generation = previous.Generation + 1
+			if r.gitState.Generation == 0 {
+				r.gitState.Generation = 1
+			}
+			preserveGitAuxiliaryState(&r.gitState, previous)
+		} else {
+			r.gitState = previous
+		}
+		r.gitState.Loading = false
+		result := &GitStageResult{RequestID: job.requestID, Path: job.path, OK: stageApplied, Reconciled: stageReconciled}
+		if stageApplied {
+			result.Code = "staged"
+			if stageReconciled {
+				result.Message = "The reviewed file was staged and Git status was refreshed."
+			} else {
+				result.Code = "staged_refresh_failed"
+				result.Message = "The file was staged, but Git status could not be refreshed. Refresh status before the next Git operation."
+			}
+			r.gitState.Error = ""
+			if !stageReconciled {
+				r.gitState.Error = result.Message
+			}
+		} else {
+			result.Code, result.Message = stageResultCode(err)
+			if result.Message == "" {
+				result.Message = "The file was not staged. Review Git status and retry."
+			}
+			if stageReconciled {
+				result.Message += " Git status was refreshed; review the updated state before retrying."
+			}
+			r.gitState.Error = result.Message
+		}
+		r.gitState.LastStage = result
+		if pendingRefresh {
+			if refreshErr := r.requestGitRefreshLocked(); refreshErr != nil {
+				r.gitState.Error = refreshErr.Error()
+			}
+		}
 	} else {
 		previous := r.gitState
 		pendingRefresh := r.gitRefreshPending
@@ -222,26 +291,7 @@ func (r *Runtime) finishGitJob(job gitJob, snapshot sourcecontrol.Snapshot, diff
 				r.gitState.Generation = 1
 			}
 		}
-		if r.gitState.Available && r.gitState.Root == previous.Root {
-			// A status refresh must not invalidate a history request already queued
-			// against this repository. The worker uses HistoryGeneration to reject
-			// stale completions, so keep that lane's state across refreshes.
-			r.gitState.HistoryGeneration = previous.HistoryGeneration
-			r.gitState.HistoryLoading = previous.HistoryLoading
-			r.gitState.HistoryError = previous.HistoryError
-			r.gitState.DiffGeneration = previous.DiffGeneration
-			r.gitState.DiffLoading = previous.DiffLoading
-			r.gitState.DiffReady = previous.DiffReady
-			r.gitState.DiffKind = previous.DiffKind
-			r.gitState.DiffPath = previous.DiffPath
-			r.gitState.DiffRevision = previous.DiffRevision
-			r.gitState.DiffError = previous.DiffError
-			r.gitState.DetailGeneration = previous.DetailGeneration
-			r.gitState.DetailLoading = previous.DetailLoading
-			r.gitState.DetailReady = previous.DetailReady
-			r.gitState.DetailError = previous.DetailError
-			r.gitState.Detail = previous.Detail
-		}
+		preserveGitAuxiliaryState(&r.gitState, previous)
 		if pendingRefresh {
 			if refreshErr := r.requestGitRefreshLocked(); refreshErr != nil {
 				r.gitState.Error = refreshErr.Error()
@@ -271,7 +321,7 @@ func gitStateFromSnapshot(snapshot sourcecontrol.Snapshot) GitState {
 		Head: snapshot.Head, Upstream: snapshot.Upstream, Ahead: snapshot.Ahead,
 		Behind: snapshot.Behind, Files: make([]GitFile, len(snapshot.Files)),
 		Commits: make([]GitCommit, len(snapshot.Commits)),
-		Refs:    make([]GitRef, len(snapshot.Refs)),
+		Refs:    make([]GitRef, len(snapshot.Refs)), stageReview: snapshot.StageReview,
 	}
 	for i, file := range snapshot.Files {
 		state.Files[i] = GitFile{Path: file.Path, OriginalPath: file.OriginalPath, Status: file.Status, Staged: file.Staged,
@@ -296,9 +346,120 @@ func gitStateClone(state GitState) GitState {
 		clone.Commits[i].Parents = append([]string(nil), commit.Parents...)
 	}
 	clone.Refs = append([]GitRef(nil), state.Refs...)
+	clone.stageReview.Files = append([]sourcecontrol.StageFileReview(nil), state.stageReview.Files...)
+	if state.LastStage != nil {
+		last := *state.LastStage
+		clone.LastStage = &last
+	}
 	clone.Detail.Parents = append([]string(nil), state.Detail.Parents...)
 	clone.Detail.Files = append([]GitChangedFile(nil), state.Detail.Files...)
 	return clone
+}
+
+func preserveGitAuxiliaryState(next *GitState, previous GitState) {
+	if next == nil || !next.Available || next.Root != previous.Root {
+		return
+	}
+	// A status refresh must not invalidate requests already queued against this
+	// repository. Keep their generations and presentation results across refresh.
+	next.HistoryGeneration = previous.HistoryGeneration
+	next.HistoryLoading = previous.HistoryLoading
+	next.HistoryError = previous.HistoryError
+	next.DiffGeneration = previous.DiffGeneration
+	next.DiffLoading = previous.DiffLoading
+	next.DiffReady = previous.DiffReady
+	next.DiffKind = previous.DiffKind
+	next.DiffPath = previous.DiffPath
+	next.DiffRevision = previous.DiffRevision
+	next.DiffError = previous.DiffError
+	next.DetailGeneration = previous.DetailGeneration
+	next.DetailLoading = previous.DetailLoading
+	next.DetailReady = previous.DetailReady
+	next.DetailError = previous.DetailError
+	next.Detail = previous.Detail
+	next.LastStage = previous.LastStage
+}
+
+func stageResultCode(err error) (string, string) {
+	var refusal *sourcecontrol.StageRefusalError
+	if errors.As(err, &refusal) {
+		return refusal.Code, refusal.Error()
+	}
+	if err == nil {
+		return "git_stage_failed", "The file was not staged. Review Git status and retry."
+	}
+	return "git_stage_failed", err.Error()
+}
+
+func openDocumentStageRefusal(app *application.Application, root string, request CommandRequest) error {
+	if app == nil {
+		return errors.New("application is unavailable")
+	}
+	requestedID := application.DocumentID(request.DocumentID)
+	matches := 0
+	paths := []string{request.Path}
+	if request.GitOriginalPath != "" && request.GitOriginalPath != request.Path {
+		paths = append(paths, request.GitOriginalPath)
+	}
+	for id, doc := range app.Documents {
+		if doc == nil {
+			continue
+		}
+		matched := false
+		for _, path := range paths {
+			if gitPathMatchesDocument(root, path, doc.Path) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			continue
+		}
+		matches++
+		if _, conflicted := app.Conflicts[id]; conflicted {
+			return &sourcecontrol.StageRefusalError{Code: "open_document_conflict", Message: "Resolve or reload the open document's external-change conflict before staging."}
+		}
+		if doc.Dirty() {
+			return &sourcecontrol.StageRefusalError{Code: "open_document_dirty", Message: "Save the open document before staging it. Scratchpad will not stage bytes that differ from its unsaved editor buffer."}
+		}
+		if requestedID != "" && id == requestedID && doc.Revision() != request.EditorRevision {
+			return &sourcecontrol.StageRefusalError{Code: "stale_editor_revision", Message: "The open document changed after the stage request was prepared. Refresh the document and Git status before retrying."}
+		}
+		if requestedID != "" && id != requestedID {
+			return &sourcecontrol.StageRefusalError{Code: "stale_document", Message: "The stage request refers to a different open document. Refresh and retry."}
+		}
+	}
+	if requestedID != "" && matches == 0 {
+		return &sourcecontrol.StageRefusalError{Code: "stale_document", Message: "The stage request's document is no longer open for this path. Refresh Git status and retry."}
+	}
+	return nil
+}
+
+func gitPathMatchesDocument(root, relative, documentPath string) bool {
+	requested := filepath.Clean(filepath.Join(root, filepath.FromSlash(relative)))
+	documentAbsolute, err := filepath.Abs(documentPath)
+	if err != nil {
+		return false
+	}
+	documentAbsolute = filepath.Clean(documentAbsolute)
+	if samePath(requested, documentAbsolute) {
+		return true
+	}
+	requestedInfo, requestedStatErr := os.Stat(requested)
+	documentInfo, documentStatErr := os.Stat(documentAbsolute)
+	if requestedStatErr == nil && documentStatErr == nil && os.SameFile(requestedInfo, documentInfo) {
+		return true
+	}
+	requestedResolved, requestedErr := filepath.EvalSymlinks(requested)
+	documentResolved, documentErr := filepath.EvalSymlinks(documentAbsolute)
+	return requestedErr == nil && documentErr == nil && samePath(requestedResolved, documentResolved)
+}
+
+func samePath(left, right string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
 }
 
 func validateGitJob(request CommandRequest) error {
@@ -429,13 +590,39 @@ func (r *Runtime) applyGitCommand(request CommandRequest) Response {
 		if r.gitState.Loading {
 			return commandError(request, "git_busy", errors.New("wait for the current Git operation to finish"))
 		}
+		var stageExpectation *sourcecontrol.StageExpectation
+		if request.Command == "git_stage" {
+			if request.GitGeneration == 0 || request.GitGeneration != r.gitState.Generation {
+				return commandError(request, "stale_git_state", errors.New("Git status changed after this stage request was prepared. Refresh and review the path again."))
+			}
+			expectation, err := r.gitState.stageReview.Expectation(request.Path, request.GitOriginalPath)
+			if err != nil {
+				var refusal *sourcecontrol.StageRefusalError
+				if errors.As(err, &refusal) {
+					return commandError(request, refusal.Code, refusal)
+				}
+				return commandError(request, "stage_review_unavailable", err)
+			}
+			if err := openDocumentStageRefusal(r.app, r.gitState.Root, request); err != nil {
+				var refusal *sourcecontrol.StageRefusalError
+				if errors.As(err, &refusal) {
+					return commandError(request, refusal.Code, refusal)
+				}
+				return commandError(request, "stage_refused", err)
+			}
+			stageExpectation = &expectation
+		}
 		job := gitJob{command: strings.TrimPrefix(request.Command, "git_"), path: request.Path,
-			originalPath: request.GitOriginalPath, message: request.GitMessage}
+			originalPath: request.GitOriginalPath, message: request.GitMessage,
+			requestID: request.RequestID, stageExpectation: stageExpectation}
 		if err := r.enqueueGitJobLocked(job); err != nil {
 			return commandError(request, "git_unavailable", err)
 		}
 		r.gitState.Loading = true
 		r.gitState.Error = ""
+		if request.Command == "git_stage" {
+			r.gitState.LastStage = nil
+		}
 	}
 	return okResponse(request.RequestID, r.lifecycle, r.revision)
 }

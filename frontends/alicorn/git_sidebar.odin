@@ -181,17 +181,33 @@ git_commit_sync :: proc(app: ^App) {
 }
 
 git_defer_path_mutation :: proc(app: ^App, command, path, original_path: string) {
+	git_generation := u64(0)
+	if command == "git_stage" { git_generation = app.backend.state.git.generation }
 	if !frame_deferred_action_schedule(app, .Git_Path_Mutation, path=path,
-		git_command=command, git_original_path=original_path) {
+		git_command=command, git_original_path=original_path, git_generation=git_generation) {
 		set_error(app, "Could not queue the Git path update until the current view finishes rendering.")
 	}
 }
 
-git_path_mutation :: proc(app: ^App, command, path, original_path: string) {
+git_path_mutation :: proc(app: ^App, command, path, original_path: string, git_generation: u64 = 0) {
 	if app == nil { return }
-	response := bridge.backend_command(&app.backend, command, path=path, git_original_path=original_path)
+	if command == "git_stage" && git_stage_waits_for_editor(app) {
+		set_error(app, "Finish or cancel pending editor changes or text composition before staging, then review Git status again.")
+		return
+	}
+	response := bridge.backend_command(&app.backend, command, path=path,
+		git_original_path=original_path, git_generation=git_generation)
 	if !response.ok { set_error(app, response.message) }
 	bridge.backend_command_result_destroy(&response, context.allocator)
+}
+
+git_stage_waits_for_editor :: proc(app: ^App) -> bool {
+	if app == nil { return false }
+	if len(app.editor_edits) > 0 { return true }
+	for view in app.editor_views {
+		if view.preedit_active || view.preedit_recoverable { return true }
+	}
+	return false
 }
 
 git_commit :: proc(app: ^App, message: string) {

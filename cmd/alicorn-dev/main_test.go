@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,113 @@ func TestValidateApplicationMutationDiagnosticsOption(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateMutationDiagnosticsOption(test.command, test.enabled, test.release)
+			if test.wantErr == "" && err != nil {
+				t.Fatalf("unexpected option error: %v", err)
+			}
+			if test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Fatalf("option error = %v, want text containing %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestSkippedFrameVerificationCompilerArgument(t *testing.T) {
+	if got := skippedFrameVerificationCompilerArgs(false); len(got) != 0 {
+		t.Fatalf("disabled verification compiler args = %v, want none", got)
+	}
+	got := skippedFrameVerificationCompilerArgs(true)
+	if len(got) != 1 || got[0] != "-define:ALICORN_VERIFY_SKIPPED_FRAMES=true" {
+		t.Fatalf("verification compiler args = %v, want Alicorn's compile-time define", got)
+	}
+}
+
+func TestCompilerArgsWithoutCollection(t *testing.T) {
+	args := []string{
+		"-define:WGPU_SHARED=true",
+		"-collection:alicorn=/consumer/vendor/alicorn",
+		"-collection:accesskit=/consumer/vendor/alicorn/.deps/odin-accesskit",
+		"-collection:alicorn=/another/alicorn",
+	}
+	got := compilerArgsWithoutCollection(args, "alicorn")
+	want := []string{
+		"-define:WGPU_SHARED=true",
+		"-collection:accesskit=/consumer/vendor/alicorn/.deps/odin-accesskit",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("filtered arguments = %v, want %v", got, want)
+	}
+}
+
+func TestSkippedFrameVerificationEnvironment(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "true", want: true},
+		{value: "1", want: true},
+		{value: "YES", want: true},
+		{value: "false", want: false},
+		{value: "0", want: false},
+		{value: "off", want: false},
+	} {
+		t.Run(test.value, func(t *testing.T) {
+			t.Setenv("ALICORN_VERIFY_SKIPPED_FRAMES", test.value)
+			got, err := alicornSkippedFrameVerificationFromEnv()
+			if err != nil || got != test.want {
+				t.Fatalf("environment parsed as %t, %v; want %t", got, err, test.want)
+			}
+		})
+	}
+	t.Run("invalid", func(t *testing.T) {
+		t.Setenv("ALICORN_VERIFY_SKIPPED_FRAMES", "sometimes")
+		if _, err := alicornSkippedFrameVerificationFromEnv(); err == nil {
+			t.Fatal("invalid environment value should be rejected")
+		}
+	})
+}
+
+func TestValidateSkippedFrameVerificationOption(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		enabled bool
+		release bool
+		wantErr string
+	}{
+		{name: "ordinary debug build", command: "build"},
+		{name: "verified debug build", command: "build", enabled: true},
+		{name: "reject verified release", command: "build", enabled: true, release: true, wantErr: "requires a debug build"},
+		{name: "reject package", command: "package", enabled: true, wantErr: "cannot be used with package"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateSkippedFrameVerificationOption(test.command, test.enabled, test.release)
+			if test.wantErr == "" && err != nil {
+				t.Fatalf("unexpected option error: %v", err)
+			}
+			if test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Fatalf("option error = %v, want text containing %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidatePresentationVerificationOption(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		enabled bool
+		release bool
+		wantErr string
+	}{
+		{name: "disabled option", command: "run"},
+		{name: "native smoke", command: "smoke", enabled: true},
+		{name: "reject other command", command: "test", enabled: true, wantErr: "supported only by the smoke command"},
+		{name: "reject release", command: "smoke", enabled: true, release: true, wantErr: "requires a debug build"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := validatePresentationVerificationOption(test.command, test.enabled, test.release)
 			if test.wantErr == "" && err != nil {
 				t.Fatalf("unexpected option error: %v", err)
 			}

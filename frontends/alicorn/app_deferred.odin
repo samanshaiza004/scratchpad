@@ -63,6 +63,7 @@ Deferred_Action :: struct {
 	git_kind: string,
 	git_command: string,
 	git_original_path: string,
+	git_generation: u64,
 	workbench_content_kind: Workbench_Content_Kind,
 	workspace_mutation_kind: Workspace_Mutation_Kind,
 	source_is_dir: bool,
@@ -176,6 +177,7 @@ frame_deferred_action_schedule :: proc(
 	git_kind: string = "",
 	git_command: string = "",
 	git_original_path: string = "",
+	git_generation: u64 = 0,
 	workbench_content_kind: Workbench_Content_Kind = .Document,
 	git_untracked := false,
 	git_beside := false,
@@ -197,6 +199,7 @@ frame_deferred_action_schedule :: proc(
 		git_kind=git_kind,
 		git_command=git_command,
 		git_original_path=git_original_path,
+		git_generation=git_generation,
 		workbench_content_kind=workbench_content_kind,
 		git_untracked=git_untracked,
 		git_beside=git_beside,
@@ -235,6 +238,7 @@ frame_deferred_action_append :: proc(
 	git_kind: string = "",
 	git_command: string = "",
 	git_original_path: string = "",
+	git_generation: u64 = 0,
 	workbench_content_kind: Workbench_Content_Kind = .Document,
 	git_untracked := false,
 	git_beside := false,
@@ -275,6 +279,7 @@ frame_deferred_action_append :: proc(
 		if err != nil { deferred_action_destroy(&action); return false }
 		action.git_original_path = copy
 	}
+	action.git_generation = git_generation
 	action.editor_revision = editor_revision
 	action.source_instance_id = source_instance_id
 	action.source_start = source_start
@@ -310,6 +315,7 @@ deferred_action_equal :: proc(a, b: Deferred_Action) -> bool {
 		a.path == b.path && a.workspace_root == b.workspace_root &&
 		a.git_kind == b.git_kind && a.git_command == b.git_command &&
 		a.git_original_path == b.git_original_path &&
+		a.git_generation == b.git_generation &&
 		a.workbench_content_kind == b.workbench_content_kind &&
 		a.workspace_mutation_kind == b.workspace_mutation_kind &&
 		a.source_is_dir == b.source_is_dir && a.discard == b.discard &&
@@ -405,7 +411,7 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 	case .Workbench_Open_Beside:
 		git_workbench_open_beside(app, rt, action.workbench_content_kind)
 	case .Git_Path_Mutation:
-		git_path_mutation(app, action.git_command, action.path, action.git_original_path)
+		git_path_mutation(app, action.git_command, action.path, action.git_original_path, action.git_generation)
 	case .Git_Commit:
 		git_commit(app, action.value)
 	case .Close_After_Save:
@@ -568,7 +574,7 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		case .Workbench_Open_Beside:
 			git_workbench_open_beside(app, rt, action.workbench_content_kind)
 		case .Git_Path_Mutation:
-			git_path_mutation(app, action.git_command, action.path, action.git_original_path)
+			git_path_mutation(app, action.git_command, action.path, action.git_original_path, action.git_generation)
 		case .Git_Commit:
 			git_commit(app, action.value)
 		case .Workspace_Mutation:

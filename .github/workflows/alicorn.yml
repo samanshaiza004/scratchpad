@@ -74,15 +74,24 @@ jobs:
         env:
           SDL3_PREFIX: ${{ steps.sdl_macos.outputs.prefix }}
         run: ./tools/alicorn.sh smoke
+      - name: Verify skipped presentation frames with both titlebar layouts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\tools\alicorn.ps1 smoke --verify-presentation
+      - name: Verify skipped presentation frames with both titlebar layouts
+        if: runner.os == 'macOS'
+        env:
+          SDL3_PREFIX: ${{ steps.sdl_macos.outputs.prefix }}
+        run: ./tools/alicorn.sh smoke --verify-presentation
       - name: Headless Go, ABI, Odin, and lifecycle checks
         if: ${{ always() && !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
-        run: .\tools\alicorn.ps1 test
+        run: .\tools\alicorn.ps1 test --verify-skipped-frames
       - name: Headless Go, ABI, Odin, and lifecycle checks
         if: ${{ always() && !cancelled() && runner.os == 'macOS' }}
         env:
           SDL3_PREFIX: ${{ steps.sdl_macos.outputs.prefix }}
-        run: ./tools/alicorn.sh test
+        run: ./tools/alicorn.sh test --verify-skipped-frames
       - name: Build native release artifact
         if: runner.os == 'Windows'
         shell: pwsh

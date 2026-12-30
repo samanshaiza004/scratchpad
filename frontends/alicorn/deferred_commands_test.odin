@@ -118,6 +118,36 @@ test_only_listed_repeats_are_coalesced :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_git_stage_action_keeps_the_reviewed_status_generation :: proc(t: ^testing.T) {
+	app: App
+	defer frame_deferred_actions_clear(&app)
+	queued := frame_deferred_action_schedule(&app, .Git_Path_Mutation,
+		path="note.md", git_command="git_stage", git_generation=37)
+	testing.expect(t, queued, "the stage action should be deferred until the description is closed")
+	testing.expect(t, len(app.frame_deferred) == 1 && app.frame_deferred[0].git_generation == 37,
+		"the deferred stage must retain the generation that produced its visible Git status")
+}
+
+@(test)
+test_git_stage_waits_for_pending_editor_work_or_composition :: proc(t: ^testing.T) {
+	app: App
+	app.editor_edits = make([dynamic]Editor_Edit_Intent, 0, allocator=context.allocator)
+	app.editor_views = make([dynamic]Editor_View_State, 0, allocator=context.allocator)
+	defer delete(app.editor_edits)
+	defer delete(app.editor_views)
+
+	testing.expect(t, !git_stage_waits_for_editor(&app), "an idle editor should not block staging")
+	append(&app.editor_edits, Editor_Edit_Intent{})
+	testing.expect(t, git_stage_waits_for_editor(&app), "an unacknowledged optimistic edit should block staging")
+	clear(&app.editor_edits)
+	append(&app.editor_views, Editor_View_State{preedit_active=true})
+	testing.expect(t, git_stage_waits_for_editor(&app), "an active IME composition should block staging")
+	app.editor_views[0].preedit_active = false
+	app.editor_views[0].preedit_recoverable = true
+	testing.expect(t, git_stage_waits_for_editor(&app), "a recoverable IME composition should block staging")
+}
+
+@(test)
 test_a_full_queue_reports_the_lost_command :: proc(t: ^testing.T) {
 	app: App
 	defer {

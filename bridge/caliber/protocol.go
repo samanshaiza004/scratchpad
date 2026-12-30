@@ -11,6 +11,7 @@ import (
 
 	"scratchpad/application"
 	"scratchpad/commands"
+	"scratchpad/sourcecontrol"
 	"scratchpad/workspace"
 )
 
@@ -112,6 +113,7 @@ type CommandRequest struct {
 	SemanticZoomGeneration uint64   `json:"semantic_zoom_generation,omitempty"`
 	GitKind                string   `json:"git_kind,omitempty"`
 	GitRevision            string   `json:"git_revision,omitempty"`
+	GitGeneration          uint64   `json:"git_generation,omitempty"`
 	GitOriginalPath        string   `json:"git_original_path,omitempty"`
 	GitMessage             string   `json:"git_message,omitempty"`
 	GitDiffGeneration      uint64   `json:"git_diff_generation,omitempty"`
@@ -434,6 +436,20 @@ type GitState struct {
 	DetailReady       bool            `json:"detail_ready,omitempty"`
 	DetailError       string          `json:"detail_error,omitempty"`
 	Detail            GitCommitDetail `json:"detail,omitempty"`
+	LastStage         *GitStageResult `json:"last_stage,omitempty"`
+	stageReview       sourcecontrol.StageReview
+}
+
+// GitStageResult is the asynchronous result of a reviewed whole-file stage.
+// Reconciled tells consumers that status was refreshed after completion or
+// refusal, so a retry can be based on the new state.
+type GitStageResult struct {
+	RequestID  uint64 `json:"request_id"`
+	Path       string `json:"path"`
+	OK         bool   `json:"ok"`
+	Code       string `json:"code"`
+	Message    string `json:"message,omitempty"`
+	Reconciled bool   `json:"reconciled"`
 }
 
 type GitFile struct {

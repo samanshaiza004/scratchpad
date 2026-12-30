@@ -5,13 +5,17 @@ package sourcecontrol
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +26,11 @@ const (
 	MaxPathBytes    = 4096
 	MaxMessageBytes = 16 * 1024
 	MaxDiffBytes    = 96 * 1024
+	// Staging review fingerprints are deliberately bounded. Larger files can
+	// still be staged with Git directly, but this UI safety path refuses them.
+	MaxStagePathBytes   = 16 << 20
+	MaxStageReviewBytes = 64 << 20
+	MaxStageIndexBytes  = 64 << 20
 )
 
 type File struct {
@@ -32,6 +41,73 @@ type File struct {
 	Unstaged     bool   `json:"unstaged"`
 	Untracked    bool   `json:"untracked"`
 	Conflict     bool   `json:"conflict"`
+}
+
+// StageFileReview is the immutable state of one changed path captured with a
+// Git status snapshot. It is kept inside the Go backend and is not sent to the
+// frontend; a stage request refers to this review rather than trusting fresh
+// request data as proof of what the user saw.
+type StageFileReview struct {
+	Path                    string
+	OriginalPath            string
+	Status                  string
+	Staged                  bool
+	Unstaged                bool
+	Untracked               bool
+	Conflict                bool
+	PathFingerprint         string
+	OriginalPathFingerprint string
+	Error                   string
+}
+
+// StageReview binds a status snapshot to the worktree identity, HEAD, and
+// complete index file observed while it was captured.
+type StageReview struct {
+	Ready              bool
+	Error              string
+	FilesTruncated     bool
+	RepositoryRoot     string
+	RepositoryIdentity string
+	Head               string
+	IndexFingerprint   string
+	Files              []StageFileReview
+}
+
+// StageExpectation is a single whole-file staging authorization derived from
+// a StageReview. Rename pairs are represented by Path and OriginalPath.
+type StageExpectation struct {
+	RepositoryRoot      string
+	RepositoryIdentity  string
+	Head                string
+	IndexFingerprint    string
+	Path                string
+	OriginalPath        string
+	Status              string
+	Staged              bool
+	Unstaged            bool
+	Untracked           bool
+	Conflict            bool
+	PathFingerprint     string
+	OriginalFingerprint string
+}
+
+// StageRefusalError is a stable, user-facing rejection of a stage operation.
+// Codes are intended for protocol consumers; the message is suitable for
+// showing directly to the user.
+type StageRefusalError struct {
+	Code    string
+	Message string
+}
+
+func (e *StageRefusalError) Error() string {
+	if e == nil {
+		return "Git staging was refused"
+	}
+	return e.Message
+}
+
+func stageRefusal(code, message string) error {
+	return &StageRefusalError{Code: code, Message: message}
 }
 
 type Commit struct {
@@ -72,18 +148,20 @@ type CommitDetail struct {
 }
 
 type Snapshot struct {
-	Available bool     `json:"available"`
-	Root      string   `json:"root,omitempty"`
-	Branch    string   `json:"branch,omitempty"`
-	Head      string   `json:"head,omitempty"`
-	Upstream  string   `json:"upstream,omitempty"`
-	Ahead     int      `json:"ahead,omitempty"`
-	Behind    int      `json:"behind,omitempty"`
-	Loading   bool     `json:"loading,omitempty"`
-	Error     string   `json:"error,omitempty"`
-	Files     []File   `json:"files,omitempty"`
-	Commits   []Commit `json:"commits,omitempty"`
-	Refs      []Ref    `json:"refs,omitempty"`
+	Available      bool        `json:"available"`
+	Root           string      `json:"root,omitempty"`
+	Branch         string      `json:"branch,omitempty"`
+	Head           string      `json:"head,omitempty"`
+	Upstream       string      `json:"upstream,omitempty"`
+	Ahead          int         `json:"ahead,omitempty"`
+	Behind         int         `json:"behind,omitempty"`
+	Loading        bool        `json:"loading,omitempty"`
+	Error          string      `json:"error,omitempty"`
+	Files          []File      `json:"files,omitempty"`
+	Commits        []Commit    `json:"commits,omitempty"`
+	Refs           []Ref       `json:"refs,omitempty"`
+	FilesTruncated bool        `json:"-"`
+	StageReview    StageReview `json:"-"`
 }
 
 type Diff struct {
@@ -111,6 +189,7 @@ func Load(ctx context.Context, workspace string) (Snapshot, error) {
 	if root == "." || root == "" {
 		return Snapshot{}, errors.New("Git returned an empty repository root")
 	}
+	guardBefore, guardBeforeErr := captureRepositoryGuard(ctx, root)
 	statusBytes, err := run(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all")
 	if err != nil {
 		return Snapshot{}, err
@@ -132,7 +211,63 @@ func Load(ctx context.Context, workspace string) (Snapshot, error) {
 			return Snapshot{}, err
 		}
 	}
+	snapshot.StageReview = captureStageReview(ctx, root, snapshot.Files, statusBytes, snapshot.FilesTruncated, guardBefore, guardBeforeErr)
 	return snapshot, nil
+}
+
+// Expectation validates that path belongs to this exact reviewed snapshot and
+// returns the guard values the stage worker must compare again immediately
+// before invoking git add.
+func (review StageReview) Expectation(path, originalPath string) (StageExpectation, error) {
+	if !review.Ready {
+		message := review.Error
+		if message == "" {
+			message = "Git status could not be captured consistently; refresh and retry staging."
+		}
+		return StageExpectation{}, stageRefusal("stage_review_unavailable", message)
+	}
+	if err := validateRelativePath(path); err != nil {
+		return StageExpectation{}, stageRefusal("invalid_path", err.Error())
+	}
+	if review.FilesTruncated {
+		return StageExpectation{}, stageRefusal("status_truncated", "Git status contains more changed paths than Scratchpad can safely review. Refresh or stage the paths directly with Git.")
+	}
+	for _, file := range review.Files {
+		if file.Path != path {
+			continue
+		}
+		if file.OriginalPath != originalPath {
+			return StageExpectation{}, stageRefusal("stale_path", "The changed path no longer matches the Git status you reviewed. Refresh and review it again.")
+		}
+		if stagePathspecCoversOtherReviewFiles(review.Files, file, pathspecsForReviewFile(file)) {
+			return StageExpectation{}, stageRefusal("pathspec_covers_multiple_paths", "This Git pathspec also covers other changed paths. Resolve the file/directory path collision or stage the intended changes directly with Git.")
+		}
+		if file.Conflict {
+			return StageExpectation{}, stageRefusal("conflicted_path", "This path has unresolved Git conflicts and cannot be staged from Scratchpad.")
+		}
+		if file.Staged && file.Unstaged {
+			return StageExpectation{}, stageRefusal("partial_staging", "This path already has staged and unstaged changes. Whole-file staging is refused to preserve the reviewed index; unstage or review it in Git first.")
+		}
+		if !file.Unstaged && !file.Untracked {
+			return StageExpectation{}, stageRefusal("no_unstaged_changes", "This path has no unstaged changes to stage. Refresh Git status and retry.")
+		}
+		if file.Error != "" || file.PathFingerprint == "" || (file.OriginalPath != "" && file.OriginalPathFingerprint == "") {
+			message := file.Error
+			if message == "" {
+				message = "Scratchpad could not safely fingerprint this path. Stage it with Git directly, then refresh."
+			}
+			return StageExpectation{}, stageRefusal("path_not_safely_reviewed", message)
+		}
+		return StageExpectation{
+			RepositoryRoot: review.RepositoryRoot, RepositoryIdentity: review.RepositoryIdentity,
+			Head: review.Head, IndexFingerprint: review.IndexFingerprint,
+			Path: file.Path, OriginalPath: file.OriginalPath, Status: file.Status,
+			Staged: file.Staged, Unstaged: file.Unstaged, Untracked: file.Untracked,
+			Conflict:        file.Conflict,
+			PathFingerprint: file.PathFingerprint, OriginalFingerprint: file.OriginalPathFingerprint,
+		}, nil
+	}
+	return StageExpectation{}, stageRefusal("path_not_reviewed", "This path was not present in the Git status snapshot. Refresh status and retry.")
 }
 
 // LoadHistory returns a bounded ancestry window rooted at a validated commit
@@ -310,14 +445,419 @@ func ReadDiff(ctx context.Context, root, kind, revision, path string, untracked 
 	return Diff{Text: text, Truncated: limited.truncated}, nil
 }
 
-// Mutate performs one local index/commit operation. It does not fetch, push, or
-// otherwise access a remote. The caller serializes these operations per runtime.
+var gitMutationMu sync.Mutex
+
+func captureStageReview(ctx context.Context, root string, files []File, reviewedStatus []byte, filesTruncated bool, before repositoryGuard, beforeErr error) StageReview {
+	review := StageReview{RepositoryRoot: root, Files: make([]StageFileReview, len(files)), FilesTruncated: filesTruncated}
+	if beforeErr != nil {
+		review.Error = "Git repository identity could not be captured; refresh and retry staging."
+		return review
+	}
+	review.RepositoryIdentity, review.Head, review.IndexFingerprint = before.Identity, before.Head, before.IndexFingerprint
+	remaining := int64(MaxStageReviewBytes)
+	fingerprints := make(map[string]string, len(files)*2)
+	fingerprintErrors := make(map[string]string)
+	for i, file := range files {
+		item := StageFileReview{
+			Path: file.Path, OriginalPath: file.OriginalPath, Status: file.Status,
+			Staged: file.Staged, Unstaged: file.Unstaged, Untracked: file.Untracked, Conflict: file.Conflict,
+		}
+		for _, path := range []string{file.Path, file.OriginalPath} {
+			if path == "" {
+				continue
+			}
+			fingerprint, found := fingerprints[path]
+			if !found {
+				var err error
+				fingerprint, err = fingerprintWorktreePath(root, path, &remaining)
+				if err != nil {
+					fingerprintErrors[path] = err.Error()
+				} else {
+					fingerprints[path] = fingerprint
+				}
+			}
+			if path == file.Path {
+				item.PathFingerprint = fingerprint
+			} else {
+				item.OriginalPathFingerprint = fingerprint
+			}
+			if item.Error == "" {
+				item.Error = fingerprintErrors[path]
+			}
+		}
+		review.Files[i] = item
+	}
+	statusAfter, statusErr := run(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all")
+	after, afterErr := captureRepositoryGuard(ctx, root)
+	if statusErr != nil || afterErr != nil || !bytes.Equal(reviewedStatus, statusAfter) || before != after {
+		review.Error = "Git changed while the status snapshot was being captured; refresh and retry staging."
+		return review
+	}
+	remaining = MaxStageReviewBytes
+	for i := range review.Files {
+		file := &review.Files[i]
+		for _, path := range []string{file.Path, file.OriginalPath} {
+			if path == "" || file.Error != "" {
+				continue
+			}
+			fingerprint, fingerprintErr := fingerprintWorktreePath(root, path, &remaining)
+			want := file.PathFingerprint
+			if path != file.Path {
+				want = file.OriginalPathFingerprint
+			}
+			if fingerprintErr != nil || fingerprint != want {
+				review.Error = "A changed path moved while the status snapshot was being captured; refresh and retry staging."
+				return review
+			}
+		}
+	}
+	statusFinal, statusFinalErr := run(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all")
+	finalGuard, finalGuardErr := captureRepositoryGuard(ctx, root)
+	if statusFinalErr != nil || finalGuardErr != nil || !bytes.Equal(statusAfter, statusFinal) || before != finalGuard {
+		review.Error = "Git changed while the status snapshot was being captured; refresh and retry staging."
+		return review
+	}
+	review.Ready = true
+	return review
+}
+
+type repositoryGuard struct {
+	Identity         string
+	Head             string
+	IndexFingerprint string
+}
+
+func captureRepositoryGuard(ctx context.Context, root string) (repositoryGuard, error) {
+	rootOutput, err := run(ctx, root, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	gitDirOutput, err := run(ctx, root, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	commonDirOutput, err := run(ctx, root, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	canonical := func(path string) (string, error) {
+		path = strings.TrimSpace(path)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		absolute, absErr := filepath.Abs(path)
+		if absErr != nil {
+			return "", absErr
+		}
+		resolved, resolveErr := filepath.EvalSymlinks(absolute)
+		if resolveErr != nil {
+			return "", resolveErr
+		}
+		return filepath.Clean(resolved), nil
+	}
+	canonicalRoot, err := canonical(string(rootOutput))
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	canonicalGitDir, err := canonical(string(gitDirOutput))
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	canonicalCommonDir, err := canonical(string(commonDirOutput))
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	headOutput, headErr := run(ctx, root, "rev-parse", "--verify", "HEAD")
+	head := strings.TrimSpace(string(headOutput))
+	if headErr != nil {
+		// An unborn branch is a valid worktree state for staging a new file.
+		if _, symbolicErr := run(ctx, root, "symbolic-ref", "--quiet", "HEAD"); symbolicErr != nil {
+			return repositoryGuard{}, headErr
+		}
+		head = ""
+	}
+	indexOutput, err := run(ctx, root, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	indexPath := strings.TrimSpace(string(indexOutput))
+	if !filepath.IsAbs(indexPath) {
+		indexPath = filepath.Join(root, indexPath)
+	}
+	indexFingerprint, err := fingerprintIndex(indexPath)
+	if err != nil {
+		return repositoryGuard{}, err
+	}
+	return repositoryGuard{
+		Identity: canonicalRoot + "\x00" + canonicalGitDir + "\x00" + canonicalCommonDir,
+		Head:     head, IndexFingerprint: indexFingerprint,
+	}, nil
+}
+
+func fingerprintIndex(path string) (string, error) {
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "missing", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read Git index: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > MaxStageIndexBytes {
+		return "", fmt.Errorf("Git index exceeds the %d MiB safe staging limit", MaxStageIndexBytes>>20)
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, io.LimitReader(file, MaxStageIndexBytes+1)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func fingerprintWorktreePath(root, relative string, remaining *int64) (string, error) {
+	if err := validateRelativePath(relative); err != nil {
+		return "", err
+	}
+	fullPath := filepath.Join(root, filepath.FromSlash(relative))
+	info, err := os.Lstat(fullPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return "missing", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("inspect %q: %w", relative, err)
+	}
+	rootResolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve Git worktree: %w", err)
+	}
+	parentResolved, err := filepath.EvalSymlinks(filepath.Dir(fullPath))
+	if err != nil {
+		return "", fmt.Errorf("resolve parent of %q: %w", relative, err)
+	}
+	relativeParent, err := filepath.Rel(rootResolved, parentResolved)
+	if err != nil || relativeParent == ".." || strings.HasPrefix(relativeParent, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("path %q resolves outside the Git worktree", relative)
+	}
+	hash := sha256.New()
+	_, _ = io.WriteString(hash, info.Mode().Type().String()+"\x00"+strconv.FormatUint(uint64(info.Mode().Perm()), 8)+"\x00")
+	switch {
+	case info.Mode()&os.ModeSymlink != 0:
+		target, readErr := os.Readlink(fullPath)
+		if readErr != nil {
+			return "", fmt.Errorf("read symlink %q: %w", relative, readErr)
+		}
+		if int64(len(target)) > MaxStagePathBytes || int64(len(target)) > *remaining {
+			return "", fmt.Errorf("path %q exceeds the bounded safe staging review budget", relative)
+		}
+		*remaining -= int64(len(target))
+		_, _ = io.WriteString(hash, target)
+	case info.Mode().IsRegular():
+		if info.Size() > MaxStagePathBytes || info.Size() > *remaining {
+			return "", fmt.Errorf("path %q exceeds the bounded safe staging review budget", relative)
+		}
+		file, openErr := os.Open(fullPath)
+		if openErr != nil {
+			return "", fmt.Errorf("read %q: %w", relative, openErr)
+		}
+		read, copyErr := io.Copy(hash, io.LimitReader(file, MaxStagePathBytes+1))
+		endInfo, statErr := file.Stat()
+		closeErr := file.Close()
+		if copyErr != nil {
+			return "", fmt.Errorf("fingerprint %q: %w", relative, copyErr)
+		}
+		if statErr != nil || closeErr != nil || !os.SameFile(info, endInfo) || info.Size() != endInfo.Size() || !info.ModTime().Equal(endInfo.ModTime()) || read > MaxStagePathBytes {
+			return "", fmt.Errorf("path %q changed while its safe staging review was captured", relative)
+		}
+		*remaining -= read
+	default:
+		return "", fmt.Errorf("path %q is not a regular file or symlink; safe whole-file staging does not support it", relative)
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// Stage applies a reviewed whole-file stage after checking that the repository,
+// HEAD, index and selected worktree path still match the user's review. The
+// process-local lock serializes all Scratchpad Git mutations. An external
+// process can still write after the final check and before Git reads the file.
+func Stage(ctx context.Context, expectation StageExpectation) error {
+	gitMutationMu.Lock()
+	defer gitMutationMu.Unlock()
+	stageCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ctx = stageCtx
+	if expectation.RepositoryRoot == "" || expectation.RepositoryIdentity == "" || expectation.IndexFingerprint == "" || expectation.PathFingerprint == "" {
+		return stageRefusal("stage_review_unavailable", "The reviewed Git state is incomplete. Refresh status and retry staging.")
+	}
+	paths := []string{expectation.Path}
+	if err := validateRelativePath(expectation.Path); err != nil {
+		return stageRefusal("invalid_path", err.Error())
+	}
+	if expectation.OriginalPath != "" {
+		if err := validateRelativePath(expectation.OriginalPath); err != nil {
+			return stageRefusal("invalid_path", err.Error())
+		}
+		if expectation.OriginalPath != expectation.Path {
+			paths = append(paths, expectation.OriginalPath)
+		}
+	}
+	if expectation.Conflict {
+		return stageRefusal("conflicted_path", "This path has unresolved Git conflicts and cannot be staged from Scratchpad.")
+	}
+	if expectation.Staged && expectation.Unstaged {
+		return stageRefusal("partial_staging", "This path already has staged and unstaged changes. Whole-file staging is refused to preserve the reviewed index; unstage or review it in Git first.")
+	}
+	if !expectation.Unstaged && !expectation.Untracked {
+		return stageRefusal("no_unstaged_changes", "This path has no unstaged changes to stage. Refresh Git status and retry.")
+	}
+	guard, err := captureRepositoryGuard(ctx, expectation.RepositoryRoot)
+	if err != nil {
+		return stageRefusal("stage_preflight_failed", "Scratchpad could not verify the current repository state. Refresh Git status and retry.")
+	}
+	if guard.Identity != expectation.RepositoryIdentity {
+		return stageRefusal("stale_repository", "The Git worktree identity changed after review. Refresh status and review the path again.")
+	}
+	if guard.Head != expectation.Head {
+		return stageRefusal("stale_head", "HEAD changed after review. Git status was refreshed; review the path again before staging.")
+	}
+	if guard.IndexFingerprint != expectation.IndexFingerprint {
+		return stageRefusal("stale_index", "The Git index changed after review. Git status was refreshed; review the path again before staging.")
+	}
+	statusArgs := append([]string{"--literal-pathspecs", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--"}, paths...)
+	currentStatus, err := run(ctx, expectation.RepositoryRoot, statusArgs...)
+	if err != nil {
+		return stageRefusal("stage_preflight_failed", "Scratchpad could not verify the selected path. Refresh Git status and retry.")
+	}
+	var current Snapshot
+	parseStatus(&current, currentStatus)
+	if current.FilesTruncated || stageStatusHasAdditionalPaths(current.Files, expectation, paths) {
+		return stageRefusal("pathspec_covers_multiple_paths", "This Git pathspec now covers other changed paths. Refresh the status and resolve the file/directory path collision before staging.")
+	}
+	var reviewed *File
+	for i := range current.Files {
+		if current.Files[i].Path == expectation.Path {
+			reviewed = &current.Files[i]
+			break
+		}
+	}
+	if !stageFileMatchesExpectation(reviewed, expectation) {
+		return stageRefusal("stale_path", "The selected path changed after review. Git status was refreshed; review it again before staging.")
+	}
+	remaining := int64(MaxStageReviewBytes)
+	pathFingerprint, err := fingerprintWorktreePath(expectation.RepositoryRoot, expectation.Path, &remaining)
+	if err != nil || pathFingerprint != expectation.PathFingerprint {
+		return stageRefusal("stale_path", "The selected file changed after review. Git status was refreshed; review it again before staging.")
+	}
+	if expectation.OriginalPath != "" {
+		originalFingerprint, fingerprintErr := fingerprintWorktreePath(expectation.RepositoryRoot, expectation.OriginalPath, &remaining)
+		if fingerprintErr != nil || originalFingerprint != expectation.OriginalFingerprint {
+			return stageRefusal("stale_path", "The renamed path changed after review. Git status was refreshed; review it again before staging.")
+		}
+	}
+	finalStatus, statusErr := run(ctx, expectation.RepositoryRoot, statusArgs...)
+	if statusErr != nil {
+		return stageRefusal("stage_preflight_failed", "Scratchpad could not finish verifying the selected path. Refresh Git status and retry.")
+	}
+	var finalSnapshot Snapshot
+	parseStatus(&finalSnapshot, finalStatus)
+	if finalSnapshot.FilesTruncated || stageStatusHasAdditionalPaths(finalSnapshot.Files, expectation, paths) {
+		return stageRefusal("pathspec_covers_multiple_paths", "This Git pathspec now covers other changed paths. Refresh the status and resolve the file/directory path collision before staging.")
+	}
+	var finalFile *File
+	for i := range finalSnapshot.Files {
+		if finalSnapshot.Files[i].Path == expectation.Path {
+			finalFile = &finalSnapshot.Files[i]
+			break
+		}
+	}
+	if !stageFileMatchesExpectation(finalFile, expectation) {
+		return stageRefusal("stale_path", "The selected path changed during staging preflight. Git status was refreshed; review it again before staging.")
+	}
+	guard, err = captureRepositoryGuard(ctx, expectation.RepositoryRoot)
+	if err != nil || guard.Identity != expectation.RepositoryIdentity || guard.Head != expectation.Head || guard.IndexFingerprint != expectation.IndexFingerprint {
+		return stageRefusal("stale_git_state", "The Git repository changed during staging preflight. Status was refreshed; review it again before staging.")
+	}
+	args := append([]string{"--literal-pathspecs", "add", "-A", "--"}, paths...)
+	if _, err := run(ctx, expectation.RepositoryRoot, args...); err != nil {
+		return fmt.Errorf("git add: %w", err)
+	}
+	return nil
+}
+
+func pathspecsForReviewFile(file StageFileReview) []string {
+	paths := []string{file.Path}
+	if file.OriginalPath != "" && file.OriginalPath != file.Path {
+		paths = append(paths, file.OriginalPath)
+	}
+	return paths
+}
+
+func stagePathspecCoversOtherReviewFiles(files []StageFileReview, selected StageFileReview, paths []string) bool {
+	selectedSeen := false
+	for _, file := range files {
+		if file.Path == selected.Path && file.OriginalPath == selected.OriginalPath {
+			if selectedSeen {
+				return true
+			}
+			selectedSeen = true
+			continue
+		}
+		if anyPathspecCoversPath(paths, file.Path) || anyPathspecCoversPath(paths, file.OriginalPath) {
+			return true
+		}
+	}
+	return !selectedSeen
+}
+
+func stageStatusHasAdditionalPaths(files []File, expectation StageExpectation, paths []string) bool {
+	selectedSeen := false
+	for _, file := range files {
+		if file.Path == expectation.Path && file.OriginalPath == expectation.OriginalPath {
+			if selectedSeen {
+				return true
+			}
+			selectedSeen = true
+			continue
+		}
+		if anyPathspecCoversPath(paths, file.Path) || anyPathspecCoversPath(paths, file.OriginalPath) {
+			return true
+		}
+	}
+	return false
+}
+
+func anyPathspecCoversPath(pathspecs []string, candidate string) bool {
+	if candidate == "" {
+		return false
+	}
+	for _, pathspec := range pathspecs {
+		if candidate == pathspec || strings.HasPrefix(candidate, pathspec+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func stageFileMatchesExpectation(file *File, expectation StageExpectation) bool {
+	return file != nil && file.Status == expectation.Status && file.OriginalPath == expectation.OriginalPath &&
+		file.Staged == expectation.Staged && file.Unstaged == expectation.Unstaged &&
+		file.Untracked == expectation.Untracked && !file.Conflict
+}
+
+// Mutate performs local unstage/commit operations. Stage must use Stage with a
+// StageExpectation derived from the status the user reviewed.
 func Mutate(ctx context.Context, root, operation, path, originalPath, message string) error {
 	if root == "" {
 		return errors.New("Git repository is unavailable")
 	}
 	switch operation {
-	case "stage", "unstage":
+	case "stage":
+		return stageRefusal("stage_review_required", "Staging requires a reviewed Git status snapshot. Refresh status and retry.")
+	case "unstage":
+		gitMutationMu.Lock()
+		defer gitMutationMu.Unlock()
 		if err := validateRelativePath(path); err != nil {
 			return err
 		}
@@ -330,15 +870,12 @@ func Mutate(ctx context.Context, root, operation, path, originalPath, message st
 		if originalPath != "" && originalPath != path {
 			paths = append(paths, originalPath)
 		}
-		if operation == "stage" {
-			args := append([]string{"--literal-pathspecs", "add", "-A", "--"}, paths...)
-			_, err := run(ctx, root, args...)
-			return err
-		}
 		args := append([]string{"--literal-pathspecs", "restore", "--staged", "--"}, paths...)
 		_, err := run(ctx, root, args...)
 		return err
 	case "commit":
+		gitMutationMu.Lock()
+		defer gitMutationMu.Unlock()
 		if strings.TrimSpace(message) == "" || len(message) > MaxMessageBytes || strings.ContainsRune(message, 0) {
 			return errors.New("commit message must contain 1 to 16384 non-NUL bytes")
 		}
@@ -427,6 +964,7 @@ func parseStatus(snapshot *Snapshot, data []byte) {
 			continue
 		}
 		if len(snapshot.Files) >= MaxFiles {
+			snapshot.FilesTruncated = true
 			continue
 		}
 		recordKind := record[0]
