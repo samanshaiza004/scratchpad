@@ -10,6 +10,10 @@ import (
 	"unsafe"
 )
 
+func roundTripInput() []byte {
+	return []byte("probe-input\n")
+}
+
 func childMain(mode string) {
 	switch mode {
 	case "roundtrip":

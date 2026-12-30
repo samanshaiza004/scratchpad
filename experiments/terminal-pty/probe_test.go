@@ -28,7 +28,7 @@ func TestProbeChild(t *testing.T) {
 
 func TestPTYRoundTripResizeExitAndTeardown(t *testing.T) {
 	p, cmd, output := startChild(t, "roundtrip", 101, 37)
-	if _, err := p.Write([]byte("probe-input\n")); err != nil {
+	if _, err := p.Write(roundTripInput()); err != nil {
 		t.Fatalf("write PTY input: %v", err)
 	}
 	got, err := finishChild(t, p, cmd, output)

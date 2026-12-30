@@ -10,6 +10,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func roundTripInput() []byte {
+	// ConPTY's console input path recognizes carriage return as Enter.
+	return []byte("probe-input\r")
+}
+
 func childMain(mode string) {
 	switch mode {
 	case "roundtrip":
