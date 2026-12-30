@@ -96,6 +96,12 @@ func startChild(t *testing.T, mode string, cols, rows int) (pty.Pty, *pty.Cmd, <
 		t.Fatalf("start child: %v", err)
 	}
 	t.Cleanup(func() {
+		// finishChild already waited for the process and closed the PTY. The
+		// pinned ConPTY implementation does not make Close idempotent, so only
+		// perform teardown here when an assertion returned before completion.
+		if cmd.ProcessState != nil {
+			return
+		}
 		cancel()
 		_ = p.Close()
 		_ = cmd.Wait() // Reap the child even when an assertion fails early.
