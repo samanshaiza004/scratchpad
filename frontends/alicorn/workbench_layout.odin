@@ -491,28 +491,27 @@ workbench_group_sheet_build :: proc(
 								floating_window_return_to_tabs(app, rt)
 							}
 						}
-					} else if !editor_view_is_current(app, view) {
-						if document.view_kind == "image" || document.view_kind == "unsupported" {
-							// One picture is decoded at a time, for the current editor.
-							if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-								centered_text(ui, document_title(document.path), TEXT_TITLE)
-								centered_text(ui, "Select this pane to show the file.", muted=true)
-							}
-						} else if gui.key_scope(ui, gui.key_u64(u64(view.id))) {
-							editor_pane_build(app, ui, view, document)
-						}
 					} else if gui.key_scope(ui, gui.key_u64(u64(view.id))) {
 						// By view and not by document id, which Save As changes:
-						// the editor keeps its focus and its scroll position.
+						// the editor keeps its focus and its scroll position. One
+						// scope for both cases keeps them when the pane is chosen.
+						current := editor_view_is_current(app, view)
 						switch document.view_kind {
-						case "image":
-							editor_accessibility_retire(app, rt)
-							build_image_preview(app, ui, document, dpi_scale)
-						case "unsupported":
-							editor_accessibility_retire(app, rt)
-							build_unsupported_file_view(app, ui, document)
+						case "image", "unsupported":
+							if !current {
+								// One picture is decoded at a time, for the current editor.
+								if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
+									centered_text(ui, document_title(document.path), TEXT_TITLE)
+									centered_text(ui, "Select this pane to show the file.", muted=true)
+								}
+							} else {
+								editor_accessibility_retire(app, rt)
+								if document.view_kind == "image" { build_image_preview(app, ui, document, dpi_scale) }
+								else { build_unsupported_file_view(app, ui, document) }
+							}
 						case:
-							build_document_editor(app, ui, document)
+							if current { build_document_editor(app, ui, document) }
+							else { editor_pane_build(app, ui, view, document) }
 						}
 					}
 				} else {

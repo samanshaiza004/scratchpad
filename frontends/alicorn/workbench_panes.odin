@@ -440,7 +440,7 @@ app_workbench_layout_undo :: proc(app: ^App, rt: ^alicorn.Runtime, redo := false
 	layout := pop(from)
 	defer workbench_layout_destroy(&layout)
 	append(to, current)
-	return app_workbench_layout_apply(app, rt, layout)
+	return app_workbench_layout_apply(app, rt, layout, undo=true)
 }
 
 // workbench_layout_view_available says whether a view that has been closed since
@@ -457,7 +457,7 @@ workbench_layout_view_available :: proc(app: ^App, view: Workbench_View) -> bool
 // app_workbench_layout_apply puts the views back where a layout had them. What
 // has been closed for good is left out and its pane closes; what has been opened
 // since stays, in the pane it is in or in the focused one.
-app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Workbench_Layout) -> bool {
+app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Workbench_Layout, undo := false) -> bool {
 	window := app_workbench_window(app)
 	if window == nil || len(layout.nodes) == 0 || len(layout.groups) == 0 { return false }
 	group_in :: proc(layout: Workbench_Layout, id: Pane_Group_ID) -> bool {
@@ -509,6 +509,12 @@ app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Work
 				continue
 			}
 		}
+		// Showing a terminal is a layout change too. Undoing it hides it again.
+		if undo && view.kind == .Terminal {
+			delete(view.resource.id, window.allocator)
+			ordered_remove(&window.views, index)
+			continue
+		}
 		if !group_in(layout, view.group_id) { view.group_id = spare }
 		group := &window.groups[workbench_group_find(window, view.group_id)]
 		view.tab_order = group.next_tab_order
@@ -524,6 +530,7 @@ app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Work
 		window.focused_group_id = previous_focus if workbench_group_find(window, previous_focus) >= 0 else window.groups[0].id
 	}
 	workbench_reorder_history_clear(window)
+	for state in app.terminals { state.hidden = scratchpad_terminal_view(app, state.session_id) == 0 }
 	assert(workbench_state_valid(window), "a layout that is put back must be a valid one")
 	app_workbench_settle(app, rt)
 	return true
