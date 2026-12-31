@@ -111,6 +111,40 @@ func TestWorkerStartErrorIsFramed(t *testing.T) {
 	}
 }
 
+func TestWorkerPreservesNonzeroChildExitStatus(t *testing.T) {
+	controlReader, controlWriter := io.Pipe()
+	outputReader, outputWriter := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- run([]string{"80", "24", "/bin/sh", "-c", "exit 23"}, controlReader, outputWriter)
+	}()
+	defer controlWriter.Close()
+	defer outputReader.Close()
+
+	for {
+		frame, err := terminalpty.ReadFrame(outputReader)
+		if err != nil {
+			t.Fatalf("read worker frame: %v", err)
+		}
+		switch frame.Type {
+		case terminalpty.FrameOutput:
+			continue
+		case terminalpty.FrameError:
+			t.Fatalf("unexpected worker error frame: %s", frame.Payload)
+		case terminalpty.FrameExit:
+			if len(frame.Payload) != 4 || int32(binary.LittleEndian.Uint32(frame.Payload)) != 23 {
+				t.Fatalf("worker exit status = %v, want 23", frame.Payload)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("worker returned error: %v", err)
+			}
+			return
+		default:
+			t.Fatalf("unexpected worker frame type %d", frame.Type)
+		}
+	}
+}
+
 func TestWorkerControlPipeEOFStopsLongRunningChild(t *testing.T) {
 	controlReader, controlWriter := io.Pipe()
 	outputReader, outputWriter := io.Pipe()
