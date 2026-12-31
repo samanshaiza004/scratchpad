@@ -32,6 +32,107 @@ workbench_test_fail_alloc :: proc(
 	return context.allocator.procedure(context.allocator.data, mode, size, alignment, old_memory, old_size, location)
 }
 
+workbench_test_tab_at :: proc(state: ^Workbench_State, group_id: Pane_Group_ID, order: u64) -> View_ID {
+	for view in state.views {
+		if view.group_id == group_id && view.tab_order == order { return view.id }
+	}
+	return {}
+}
+
+@(test)
+test_workbench_same_group_reorder_undo_redo_preserves_view_state :: proc(t: ^testing.T) {
+	state: Workbench_State
+	if !workbench_state_init(&state, Window_ID(1)) { testing.expect(t, false, "workbench state should initialize"); return }
+	defer workbench_state_destroy(&state)
+	group_id := state.focused_group_id
+	first, first_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="first.md", instance_id=31})
+	second, second_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="second.md", instance_id=32})
+	third, third_ok := workbench_view_add(&state, group_id, .History,
+		Workbench_Resource_Ref{kind=.Repository, id="repo", instance_id=33})
+	if !first_ok || !second_ok || !third_ok { testing.expect(t, false, "three fixture views should initialize"); return }
+	active := second
+	workbench_group_activate_view(&state, group_id, active)
+	dropped := workbench_view_drop_relative(&state, first, third, true)
+	testing.expect(t, dropped && workbench_test_tab_at(&state, group_id, 1) == second &&
+		workbench_test_tab_at(&state, group_id, 2) == third && workbench_test_tab_at(&state, group_id, 3) == first,
+		"a same-group drop should reorder tabs to the requested position")
+	testing.expect(t, state.groups[workbench_group_find(&state, group_id)].active_view_id == active,
+		"reordering should retain the active view")
+	first_index := workbench_view_find(&state, first)
+	resource := state.views[first_index].resource
+	testing.expect(t, workbench_view_reorder_undo(&state) &&
+		workbench_test_tab_at(&state, group_id, 1) == first &&
+		workbench_test_tab_at(&state, group_id, 2) == second &&
+		workbench_test_tab_at(&state, group_id, 3) == third,
+		"undo should restore the original tab order")
+	testing.expect(t, workbench_view_reorder_redo(&state) &&
+		workbench_test_tab_at(&state, group_id, 1) == second &&
+		workbench_test_tab_at(&state, group_id, 2) == third &&
+		workbench_test_tab_at(&state, group_id, 3) == first,
+		"redo should reapply the tab order")
+	first_index = workbench_view_find(&state, first)
+	group_index := workbench_group_find(&state, group_id)
+	testing.expect(t, first_index >= 0 && state.views[first_index].id == first &&
+		state.views[first_index].resource.kind == resource.kind &&
+		state.views[first_index].resource.id == resource.id &&
+		state.views[first_index].resource.instance_id == resource.instance_id &&
+		state.groups[group_index].active_view_id == active,
+		"undo and redo should preserve stable view/resource identity and active selection")
+}
+
+@(test)
+test_workbench_reorder_history_truncates_redo_and_rejects_stale_topology :: proc(t: ^testing.T) {
+	state: Workbench_State
+	if !workbench_state_init(&state, Window_ID(2)) { testing.expect(t, false, "workbench state should initialize"); return }
+	defer workbench_state_destroy(&state)
+	group_id := state.focused_group_id
+	first, first_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="a", instance_id=1})
+	second, second_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="b", instance_id=2})
+	third, third_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="c", instance_id=3})
+	if !first_ok || !second_ok || !third_ok { testing.expect(t, false, "fixture views should initialize"); return }
+	original := workbench_view_drop_relative(&state, first, third, true)
+	undone := workbench_view_reorder_undo(&state)
+	branch := workbench_view_drop_relative(&state, third, first, false)
+	testing.expect(t, original && undone && branch && len(state.reorder_history) == 1 &&
+		!workbench_view_reorder_redo(&state),
+		"a new reorder after undo should truncate the redo branch")
+	no_op := workbench_view_drop_relative(&state, third, first, false)
+	failed := workbench_view_drop_relative(&state, second, View_ID(999), false)
+	testing.expect(t, no_op && !failed && len(state.reorder_history) == 1,
+		"no-op and failed drops should not create history")
+	_, split_group, split := workbench_view_split(&state, first, .Horizontal)
+	testing.expect(t, split && !workbench_view_reorder_undo(&state) &&
+		state.reorder_history_cursor == 1 && workbench_state_valid(&state),
+		"undo should reject stale history atomically after a topology split")
+	_ = split_group
+}
+
+@(test)
+test_workbench_reorder_history_rejects_closed_view_topology :: proc(t: ^testing.T) {
+	state: Workbench_State
+	if !workbench_state_init(&state, Window_ID(3)) { testing.expect(t, false, "workbench state should initialize"); return }
+	defer workbench_state_destroy(&state)
+	group_id := state.focused_group_id
+	first, first_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="left", instance_id=4})
+	second, second_ok := workbench_view_add(&state, group_id, .Editor,
+		Workbench_Resource_Ref{kind=.Document, id="right", instance_id=5})
+	if !first_ok || !second_ok { testing.expect(t, false, "fixture views should initialize"); return }
+	reordered := workbench_view_drop_relative(&state, first, second, true)
+	closed := workbench_view_close(&state, second)
+	order_before := state.views[workbench_view_find(&state, first)].tab_order
+	undo := workbench_view_reorder_undo(&state)
+	testing.expect(t, reordered && closed && !undo &&
+		state.views[workbench_view_find(&state, first)].tab_order == order_before &&
+		workbench_state_valid(&state),
+		"undo should reject stale history after a view closes without changing the remaining layout")
+}
+
 @(test)
 test_two_editor_view_ids_keep_independent_state_for_one_document :: proc(t: ^testing.T) {
 	views := make([dynamic]Editor_View_State, 0, allocator=context.allocator)

@@ -2,7 +2,10 @@ package main
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:mem"
+import "core:os"
 import "core:testing"
+import alicorn "alicorn:runtime"
 
 scratchpad_theme_test_json_string_value :: proc(value: json.Value) -> (result: string, ok: bool) {
 	#partial switch member in value {
@@ -59,6 +62,7 @@ test_theme_customize_preserves_and_compiles_bundled_and_sparse_sources :: proc(t
 		testing.expect(t, original_root_ok && original_tokens_found && original_tokens_ok,
 			"each fixture should expose its original theme tokens")
 
+		role_keys := SCRATCHPAD_THEME_CUSTOMIZE_ROLE_KEYS
 		for role in Scratchpad_Theme_Customize_Role {
 			updated, result := scratchpad_theme_color_override_source(original_source, role, "#D08772", context.temp_allocator)
 			testing.expect(t, result == .None,
@@ -90,7 +94,7 @@ test_theme_customize_preserves_and_compiles_bundled_and_sparse_sources :: proc(t
 				if role == .Accent || role == .Surface { category = "core" }
 				category_value, category_found := roles[category]
 				category_object, category_ok := scratchpad_theme_json_object(category_value)
-				role_name := "app.scratchpad.editor.paper_surface" if role == .Paper else "app.scratchpad.syntax.keyword"
+				role_name := "app.scratchpad.editor.paper_surface" if role == .Paper else fmt.tprintf("app.scratchpad.syntax.%s", role_keys[int(role)])
 				if role == .Accent { role_name = "accent" }
 				if role == .Surface { role_name = "surface" }
 				role_value, role_found := category_object[role_name]
@@ -129,6 +133,46 @@ test_theme_customize_preserves_and_compiles_bundled_and_sparse_sources :: proc(t
 }
 
 @(test)
+test_theme_customize_role_names_keep_correct_ownership_through_json_insertion :: proc(t: ^testing.T) {
+	backing_allocator := context.allocator
+	tracking: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracking, backing_allocator)
+	tracking.bad_free_callback = mem.tracking_allocator_bad_free_callback_add_to_array
+	allocator := mem.tracking_allocator(&tracking)
+	defer mem.tracking_allocator_destroy(&tracking)
+	defer context.allocator = backing_allocator
+
+	source := [?]u8{'{', '"', 't', 'o', 'k', 'e', 'n', 's', '"', ':', '{', '}', '}', '\n'}
+	roles := [?]Scratchpad_Theme_Customize_Role{.Paper, .Syntax_Comment}
+	role_names := [?]string{"app.scratchpad.editor.paper_surface", "app.scratchpad.syntax.comment"}
+	for i in 0..<len(roles) {
+		updated, result := scratchpad_theme_color_override_source(source[:], roles[i], "#D08772", allocator)
+		testing.expect(t, result == .None, "Paper and syntax role customization should succeed with a tracking heap allocator")
+		if result == .None {
+			updated_value, parse_error := json.parse_bytes(updated, .JSON, parse_integers=true, allocator=allocator)
+			testing.expect(t, parse_error == .None, "the returned customized JSON should remain readable after role-name cleanup")
+			if parse_error == .None {
+				updated_root, root_ok := scratchpad_theme_json_object(updated_value)
+				roles_value, roles_found := updated_root["roles"]
+				role_map, roles_ok := scratchpad_theme_json_object(roles_value)
+				extensions_value, extensions_found := role_map["extensions"]
+				extensions, extensions_ok := scratchpad_theme_json_object(extensions_value)
+				_, role_found := extensions[role_names[i]]
+				testing.expect(t, root_ok && roles_found && roles_ok && extensions_found && extensions_ok && role_found,
+					"the role key should survive through insertion and serialization")
+				json.destroy_value(updated_value, allocator)
+			}
+			delete(updated, allocator)
+		}
+	}
+	testing.expectf(t, len(tracking.bad_free_array) == 0,
+		"customization should never free a static role literal (bad frees=%d)", len(tracking.bad_free_array))
+	testing.expectf(t, len(tracking.allocation_map) == 0 && tracking.current_memory_allocated == 0,
+		"customization should release its temporary allocations (live allocations=%d, live bytes=%d)",
+		len(tracking.allocation_map), tracking.current_memory_allocated)
+}
+
+@(test)
 test_theme_customize_reports_invalid_source_without_rewriting_it :: proc(t: ^testing.T) {
 	invalid_source := [?]u8{'{', '"', 'b', 'a', 'd', '"', ':'}
 	_, invalid_result := scratchpad_theme_color_override_source(invalid_source[:], .Paper, "#D08772", context.temp_allocator)
@@ -147,4 +191,36 @@ test_theme_customize_reports_invalid_source_without_rewriting_it :: proc(t: ^tes
 	good_source := [?]u8{'{', '"', 't', 'o', 'k', 'e', 'n', 's', '"', ':', '{', '}', '}', '\n'}
 	_, bad_color_result := scratchpad_theme_color_override_source(good_source[:], .Paper, "#D0877Z", context.temp_allocator)
 	testing.expect(t, bad_color_result == .Invalid_Color, "invalid hex input should remain distinguishable from JSON errors")
+	_, bad_role_result := scratchpad_theme_color_override_source(good_source[:], Scratchpad_Theme_Customize_Role(255), "#D08770", context.temp_allocator)
+	testing.expect(t, bad_role_result == .Invalid_Role, "unknown role IDs should be rejected")
+}
+
+@(test)
+test_theme_customize_invalid_input_keeps_active_theme_and_does_not_write_file :: proc(t: ^testing.T) {
+	directory, directory_error := os.make_directory_temp("", "scratchpad-theme-invalid-customize-*", context.temp_allocator)
+	if directory_error != nil {
+		testing.expect(t, false, "theme customization should get an isolated directory")
+		return
+	}
+	defer _ = os.remove_all(directory)
+	app := App{theme_directory=directory, theme_customize_open=true}
+	defer {
+		alicorn.text_field_buffer_destroy(&app.theme_customize_name)
+		alicorn.text_field_buffer_destroy(&app.theme_customize_hex)
+		if len(app.error_message) > 0 { delete(app.error_message, context.allocator) }
+		if len(app.theme_compile_error) > 0 { delete(app.theme_compile_error, context.allocator) }
+		scratchpad_theme_selection_destroy(&app)
+	}
+	_ = scratchpad_theme_selection_set(&app, SCRATCHPAD_THEME_BUILTIN_COOL, "Cool Light")
+	app.theme_customize_name, _ = alicorn.text_field_buffer_init("My Theme", context.allocator)
+	app.theme_customize_hex, _ = alicorn.text_field_buffer_init("#12GG56", context.allocator)
+	app.theme_customize_role = u64(Scratchpad_Theme_Customize_Role.Syntax_Comment)+1
+
+	accepted := scratchpad_theme_customize_submit(&app)
+	testing.expect(t, !accepted, "invalid color input must not submit")
+	testing.expect(t, app.selected_theme_id == SCRATCHPAD_THEME_BUILTIN_COOL && app.selected_theme_name == "Cool Light",
+		"invalid customization must leave the active theme selection unchanged")
+	entries, read_error := os.read_all_directory_by_path(directory, context.temp_allocator)
+	testing.expect(t, read_error == nil && len(entries) == 0,
+		"invalid customization must not create a theme file")
 }

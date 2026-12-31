@@ -875,7 +875,15 @@ scratchpad_theme_install_candidate :: proc(app: ^App, candidate: ^Scratchpad_The
 	return scratchpad_theme_catalog_reload(app)
 }
 
-Scratchpad_Theme_Customize_Role :: enum u8 { Paper, Accent, Keyword, Surface }
+// Keep the first four values stable: persisted UI identities and existing
+// callers use these role IDs. Syntax roles follow their public palette names.
+Scratchpad_Theme_Customize_Role :: enum u8 {
+	Paper, Accent, Keyword, Surface,
+	Syntax_Comment, Syntax_String, Syntax_Number, Syntax_Type, Syntax_Function,
+	Syntax_Method, Syntax_Variable, Syntax_Constant, Syntax_Property,
+	Syntax_Operator, Syntax_Punctuation, Syntax_Builtin, Syntax_Parameter,
+	Syntax_Tag, Syntax_Attribute,
+}
 Scratchpad_Theme_Customize_Error :: enum u8 {
 	None,
 	Invalid_Role,
@@ -890,8 +898,18 @@ Scratchpad_Theme_Customize_Error :: enum u8 {
 	Role_Value_Failed,
 	Serialization_Failed,
 }
-SCRATCHPAD_THEME_CUSTOMIZE_ROLE_LABELS :: [4]string{"Editor paper", "Accent", "Syntax keyword", "Workbench surface"}
-SCRATCHPAD_THEME_CUSTOMIZE_ROLE_KEYS :: [4]string{"paper", "accent", "keyword", "surface"}
+SCRATCHPAD_THEME_CUSTOMIZE_ROLE_LABELS :: [19]string{
+	"Editor paper", "Accent", "Syntax keyword", "Workbench surface",
+	"Syntax comment", "Syntax string", "Syntax number", "Syntax type",
+	"Syntax function", "Syntax method", "Syntax variable", "Syntax constant",
+	"Syntax property", "Syntax operator", "Syntax punctuation", "Syntax builtin",
+	"Syntax parameter", "Syntax tag", "Syntax attribute",
+}
+SCRATCHPAD_THEME_CUSTOMIZE_ROLE_KEYS :: [19]string{
+	"paper", "accent", "keyword", "surface", "comment", "string", "number",
+	"type", "function", "method", "variable", "constant", "property", "operator",
+	"punctuation", "builtin", "parameter", "tag", "attribute",
+}
 
 // Theme customization edits a parsed JSON tree so valid whitespace, escaped
 // strings, nested objects, and unknown declarations survive. The stdlib parser
@@ -975,7 +993,7 @@ scratchpad_theme_color_override_source :: proc(
 	previous_allocator := context.allocator
 	context.allocator = allocator
 	defer context.allocator = previous_allocator
-	if role < .Paper || role > .Surface { return nil, .Invalid_Role }
+	if role < .Paper || role > .Syntax_Attribute { return nil, .Invalid_Role }
 	r, g, b, color_ok := scratchpad_theme_color_hex(hex)
 	if !color_ok { return nil, .Invalid_Color }
 	root_value, parse_error := json.parse_bytes(source, .JSON, parse_integers=true, allocator=allocator)
@@ -1040,6 +1058,9 @@ scratchpad_theme_color_override_source :: proc(
 		json.destroy_value(updated_token, allocator)
 		return nil, .Allocation_Failed
 	}
+	// The nested JSON object is a value header. Publish its updated header after
+	// insertion so root cleanup owns any storage moved by map growth.
+	root["tokens"] = tokens
 
 	roles, roles_ok := scratchpad_theme_json_object_ensure(&root, "roles", allocator)
 	if !roles_ok { return nil, .Invalid_Roles }
@@ -1052,16 +1073,27 @@ scratchpad_theme_color_override_source :: proc(
 	if alias_error != nil { return nil, .Allocation_Failed }
 	defer delete(alias, allocator)
 	role_name: string
+	role_name_owned := false
 	role_value_source: string
 	role_value_error: odin_runtime.Allocator_Error
 	if role == .Accent || role == .Surface {
 		role_name = "accent" if role == .Accent else "surface"
 		role_value_source = fmt.aprintf("\"%s\"", alias, allocator=allocator)
 	} else {
-		role_name = "app.scratchpad.editor.paper_surface" if role == .Paper else "app.scratchpad.syntax.keyword"
+		if role == .Paper {
+			role_name = "app.scratchpad.editor.paper_surface"
+		} else {
+			role_name = fmt.aprintf("app.scratchpad.syntax.%s", role_keys[int(role)], allocator=allocator)
+			if role_name == "" { return nil, .Allocation_Failed }
+			role_name_owned = true
+		}
+		if role_name == "" { return nil, .Allocation_Failed }
 		role_value_parts := [3]string{`{"$type":"color","$value":"`, alias, `"}`}
 		role_value_source, role_value_error = strings.concatenate(role_value_parts[:], allocator)
 		if role_value_error != nil { return nil, .Allocation_Failed }
+	}
+	defer {
+		if role_name_owned { delete(role_name, allocator) }
 	}
 	defer delete(role_value_source, allocator)
 	role_value, role_parse_error := json.parse_string(role_value_source, .JSON, parse_integers=true, allocator=allocator)
@@ -1131,7 +1163,13 @@ scratchpad_theme_customize_submit :: proc(app: ^App) -> bool {
 		scratchpad_theme_compile_error_set(app, message)
 		return false
 	}
-	role := Scratchpad_Theme_Customize_Role(clamp(app.theme_customize_role-1, u64(0), u64(3)))
+	if app.theme_customize_role < 1 || app.theme_customize_role > u64(Scratchpad_Theme_Customize_Role.Syntax_Attribute)+1 {
+		message := "Choose a supported theme color to customize."
+		set_error(app, message)
+		scratchpad_theme_compile_error_set(app, message)
+		return false
+	}
+	role := Scratchpad_Theme_Customize_Role(app.theme_customize_role-1)
 	if _, _, _, valid_hex := scratchpad_theme_color_hex(app.theme_customize_hex.text); !valid_hex {
 		message := "Enter a color in #RRGGBB format."
 		set_error(app, message)
@@ -1207,10 +1245,10 @@ settings_theme_customize_dialog_build :: proc(app: ^App, ui: ^gui.UI, control_he
 			gui.text(ui, "Color declarations are preserved; component styling remains Scratchpad-owned.")
 			if app.theme_compile_error != "" { gui.text(ui, app.theme_compile_error, key="theme-customize-error") }
 			gui.text_field(ui, "Theme name", &app.theme_customize_name, key=gui.key_string("theme-customize-name"), style=gui.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
-			options: [4]alicorn.Select_Option
+			options: [len(SCRATCHPAD_THEME_CUSTOMIZE_ROLE_LABELS)]alicorn.Select_Option
 			role_labels := SCRATCHPAD_THEME_CUSTOMIZE_ROLE_LABELS
 			for role in Scratchpad_Theme_Customize_Role { options[int(role)] = {key=u64(role)+1, label=role_labels[int(role)]} }
-			choice := gui.select(ui, "Color to customize", options[:], app.theme_customize_role, gui.key_string("theme-customize-role"), style=gui.layout_style(.Row, width=-1, height=control_height))
+			choice := gui.select(ui, "Color role", options[:], app.theme_customize_role, gui.key_string("theme-customize-role"), style=gui.layout_style(.Row, width=-1, height=control_height))
 			if choice.changed { app.theme_customize_role = choice.selected_key }
 			gui.text_field(ui, "Hex color (#RRGGBB)", &app.theme_customize_hex, key=gui.key_string("theme-customize-hex"), style=gui.layout_style(.Row, width=-1, height=control_height), text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
 			if gui.row(ui, label="theme-customize-actions", height=control_height, gap=10, align=.End) {
