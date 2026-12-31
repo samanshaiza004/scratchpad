@@ -72,6 +72,7 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.git.history.list_node = 0
 	git_workbench_sync_repository(app)
 	git_diff_sync(app)
+	terminal_snapshot_adopt(app)
 	git_commit_sync(app)
 	quick_open_sync(app)
 	if active, found := find_document(&app.backend.state, app.backend.state.active); found &&
@@ -503,6 +504,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 	scratchpad_error_notice_sync(app, rt)
 	frame_deferred_action_run(app, rt)
+	scratchpad_terminal_after_frame(app, rt)
 	command_palette_restore_focus_after_frame(app, rt)
 	workspace_address_restore_focus_after_frame(app, rt)
 	find_restore_after_frame(app, rt)

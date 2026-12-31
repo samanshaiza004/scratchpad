@@ -61,11 +61,13 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 	if command == action_id_for(ACTION_VIEW_THEME_RELIEF) { _ = scratchpad_theme_select(app, rt, .Workbench_Relief); return }
 	if command == action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK) { _ = scratchpad_theme_select(app, rt, .Charcoal_Ink); return }
 	if command == action_id_for(ACTION_VIEW_COMMAND_PALETTE) { command_palette_open_surface(app, rt); return }
+	if command == action_id_for(ACTION_VIEW_OPEN_TERMINAL) { scratchpad_terminal_open_beside(app, rt); return }
 	if command == action_id_for(ACTION_DOCUMENT_GO_TO_LINE) { go_to_line_open_surface(app); return }
 	if command == action_id_for(ACTION_DOCUMENT_TOGGLE_WRAP) { editor_toggle_wrap_mode(app); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FILE) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FILE); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FOLDER) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FOLDER); return }
 	if command == action_id_for(ACTION_WORKSPACE_SETTINGS) { dispatch_action(app, rt, ACTION_WORKSPACE_SETTINGS); return }
+	if scratchpad_terminal_clipboard_command(app, rt, command) { return }
 	if command == action_id_for(ACTION_EDIT_UNDO) && find_text_field_history_command(app, rt, false) { return }
 	if command == action_id_for(ACTION_EDIT_REDO) && find_text_field_history_command(app, rt, true) { return }
 	if command == action_id_for(ACTION_EDIT_CUT) {
@@ -90,6 +92,7 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 }
 
 application_clipboard_paste :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	if scratchpad_terminal_clipboard_command(app, rt, action_id_for(ACTION_EDIT_PASTE)) { return }
 	if pinned_edit_command(app,rt,action_id_for(ACTION_EDIT_PASTE)) { return }
 	if find_text_field_clipboard_command(app, rt, ACTION_EDIT_PASTE) { return }
 	if editor_command_focus_owned(app, rt) { editor_clipboard_command(app, rt, ACTION_EDIT_PASTE) }
@@ -802,7 +805,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=action_id_for(ACTION_EDITOR_FOLD_ALL), label="Fold All"},
 		{kind=.Command, command=action_id_for(ACTION_EDITOR_UNFOLD_ALL), label="Unfold All"},
 	}
-	app.view_items = [16]alicorn.Menu_Item{
+	app.view_items = [17]alicorn.Menu_Item{
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_More), label="More Semantic Detail", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_More)},
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_Less), label="Less Semantic Detail", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_Less)},
 		{kind=.Command, command=scratchpad_global_command_id(.Semantic_Full), label="Full Source", state=alicorn.Action_State{enabled=true}, shortcut=scratchpad_global_command_shortcut(.Semantic_Full)},
@@ -819,6 +822,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=action_id_for(ACTION_VIEW_THEME_FLAT), label="Use Flat Workbench", state=alicorn.Action_State{enabled=true}},
 		{kind=.Command, command=action_id_for(ACTION_VIEW_THEME_RELIEF), label="Use Workbench Relief (Experimental)", state=alicorn.Action_State{enabled=true}},
 		{kind=.Command, command=action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK), label="Use Charcoal & Ink Theme", state=alicorn.Action_State{enabled=true}},
+		{kind=.Command, command=action_id_for(ACTION_VIEW_OPEN_TERMINAL), label="Open Terminal", state=alicorn.Action_State{enabled=true}},
 	}
 	app.menus = [5]alicorn.Menu{
 		{label="File", items=app.file_items[:]},

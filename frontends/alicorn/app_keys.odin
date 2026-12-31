@@ -122,6 +122,18 @@ application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.A
 			// history routing so the active result list keeps precedence.
 		}
 	}
+	if app.terminal.started && !terminal_state_finished(&app.terminal) &&
+	   app.terminal.viewer.scroll_node != 0 && alicorn.focused_node(rt) == app.terminal.viewer.scroll_node {
+		#partial switch key {
+		case .Return:
+			_ = terminal_send_text(&app.terminal, "\r")
+			return true
+		case .Escape:
+			_ = terminal_send_text(&app.terminal, "\x1b")
+			return true
+		case:
+		}
+	}
 	if key == .Escape && app.workspace_search_edit_active &&
 	   alicorn.focused_node(rt) == app.workspace_search_edit_node {
 		return workspace_search_edit_finish(app, rt, refresh=true)

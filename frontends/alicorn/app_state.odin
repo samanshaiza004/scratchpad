@@ -12,6 +12,7 @@ Workbench_Content_Kind :: enum {
 	Document,
 	Git_History,
 	Git_Diff,
+	Terminal,
 }
 
 App :: struct {
@@ -115,6 +116,7 @@ App :: struct {
 	workbench_last_active_document_id: string,
 	workbench_pending_close_view_id: View_ID,
 	workbench_pending_view_focus_id: View_ID,
+	terminal: Scratchpad_Terminal,
 	workspace_drag_source_view_id: View_ID,
 	editor_views:           [dynamic]Editor_View_State,
 	selection_diagnostic_revision: u64,
@@ -346,7 +348,7 @@ App :: struct {
 	edit_items:             [11]alicorn.Menu_Item,
 	workspace_items:        [10]alicorn.Menu_Item,
 	document_items:         [16]alicorn.Menu_Item,
-	view_items:             [16]alicorn.Menu_Item,
+	view_items:             [17]alicorn.Menu_Item,
 	menus:                  [5]alicorn.Menu,
 	smoke:                  bool,
 	smoke_rendered:         bool,

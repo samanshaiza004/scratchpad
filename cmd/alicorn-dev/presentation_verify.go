@@ -152,7 +152,7 @@ func verifySkippedFramePresentation(
 		)
 		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, variantOut, odinExe, config, config.Odin.LinkerFlags,
-			compilerArgs, true, false, false, frontendEnv)
+			compilerArgs, true, false, false, false, frontendEnv)
 		if err != nil {
 			return fmt.Errorf("build %s with skipped-frame verification: %w", variant.name, err)
 		}

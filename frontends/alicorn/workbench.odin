@@ -15,12 +15,14 @@ Workbench_View_Kind :: enum u8 {
 	Editor,
 	History,
 	Diff,
+	Terminal,
 }
 
 Workbench_Resource_Kind :: enum u8 {
 	Document,
 	Repository,
 	Revision,
+	Terminal_Session,
 }
 
 Workbench_Split_Axis :: enum u8 {

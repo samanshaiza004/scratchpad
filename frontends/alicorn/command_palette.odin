@@ -279,6 +279,7 @@ command_palette_menu_action_name :: proc(app: ^App, id: alicorn.Action_ID) -> st
 	case action_id_for(ACTION_VIEW_THEME_FLAT): return ACTION_VIEW_THEME_FLAT
 	case action_id_for(ACTION_VIEW_THEME_RELIEF): return ACTION_VIEW_THEME_RELIEF
 	case action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK): return ACTION_VIEW_THEME_CHARCOAL_INK
+	case action_id_for(ACTION_VIEW_OPEN_TERMINAL): return ACTION_VIEW_OPEN_TERMINAL
 	case action_id_for(ACTION_WORKSPACE_GO_TO_SYMBOL): return ACTION_WORKSPACE_GO_TO_SYMBOL
 	case action_id_for(ACTION_WORKSPACE_SEARCH_OPEN): return ACTION_WORKSPACE_SEARCH_OPEN
 	case action_id_for(ACTION_DOCUMENT_SHOW_TASKS): return ACTION_DOCUMENT_SHOW_TASKS
@@ -315,6 +316,17 @@ command_palette_collect_results :: proc(app: ^App, allocator: mem.Allocator) -> 
 			command_palette_add_or_enrich(&results, action_id, item.label, menu.label, binding, item.state.enabled)
 		}
 	}
+	// The terminal is an optional development capability. Keep it in the
+	// command palette even if the native menu adapter omits late menu rows;
+	// ordinary builds show the entry as unavailable instead of hiding it.
+	command_palette_add_or_enrich(
+		&results,
+		ACTION_VIEW_OPEN_TERMINAL,
+		"Open Terminal",
+		"View",
+		"",
+		SCRATCHPAD_TERMINAL_ENABLED,
+	)
 	if document, found := find_document(&app.backend.state, app.backend.state.active); found &&
 	   document.language == "markdown" {
 		command_palette_add_or_enrich(&results, ACTION_DOCUMENT_SHOW_TASKS, "Show Tasks in File", "Markdown", "", app.backend.started)

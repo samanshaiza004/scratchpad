@@ -107,6 +107,8 @@ scratchpad_workbench_group_tabs_build :: proc(
 		case .Diff:
 			label, tooltip = "Diff", "Read-only Git Diff"
 			if app.backend.state.git.diff_path != "" { label = fmt.tprintf("Diff · %s", app.backend.state.git.diff_path) }
+		case .Terminal:
+			label, tooltip = "Terminal", "Experimental workspace terminal"
 		}
 		append(&entries, Workbench_Tab_Entry{view_id=view_id})
 		semantic_id := workbench_view_semantic_id(view.id)
@@ -318,7 +320,9 @@ workbench_group_render :: proc(
 			// the workbench it can be dark text on a dark surface.
 			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string(fmt.tprintf("workbench-empty-surface-%d", u64(group_id))), label="workbench-empty-surface", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
 				if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=6) {
-					if group_count == 1 && len(app.backend.state.documents) == 0 {
+					// This pane has no active view. The backend's document registry can
+					// contain resources that are not currently open in the workbench.
+					if group_count == 1 {
 						if app.brand_mark != 0 {
 							_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
 								key=gui.key_string("scratchpad-brand-mark"),
@@ -329,6 +333,11 @@ workbench_group_render :: proc(
 						if gui.column(ui, label="empty-editor-spacer", width=1, height=6) {}
 						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=scaled(ui, 160), height=scaled(ui, 36), variant=.Primary) {
 							quick_open_open_surface(app, rt)
+						}
+						when SCRATCHPAD_TERMINAL_ENABLED {
+							if gui.button(ui, "Open Terminal", key="empty-editor-open-terminal", width=scaled(ui, 160), height=scaled(ui, 36), variant=.Quiet) {
+								scratchpad_terminal_open_beside(app, rt)
+							}
 						}
 						shortcut := "Ctrl+P"
 						when ODIN_OS == .Darwin { shortcut = "⌘P" }
@@ -390,6 +399,8 @@ workbench_group_render :: proc(
 				git_history_build(app, ui, dpi_scale, width)
 			case .Diff:
 				git_diff_build(app, ui)
+			case .Terminal:
+				terminal_workbench_build(app, ui, width, height)
 			}
 		}
 		if view.kind == .Editor {

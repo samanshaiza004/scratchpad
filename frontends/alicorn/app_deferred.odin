@@ -409,7 +409,11 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 				untracked=action.git_untracked, beside=action.git_beside)
 		}
 	case .Workbench_Open_Beside:
-		git_workbench_open_beside(app, rt, action.workbench_content_kind)
+		if action.workbench_content_kind == .Terminal {
+			scratchpad_terminal_open_beside(app, rt)
+		} else {
+			git_workbench_open_beside(app, rt, action.workbench_content_kind)
+		}
 	case .Git_Path_Mutation:
 		git_path_mutation(app, action.git_command, action.path, action.git_original_path, action.git_generation)
 	case .Git_Commit:
@@ -572,7 +576,11 @@ deferred_actions_run :: proc(app: ^App, rt: ^alicorn.Runtime) {
 					untracked=action.git_untracked, beside=action.git_beside)
 			}
 		case .Workbench_Open_Beside:
-			git_workbench_open_beside(app, rt, action.workbench_content_kind)
+			if action.workbench_content_kind == .Terminal {
+				scratchpad_terminal_open_beside(app, rt)
+			} else {
+				git_workbench_open_beside(app, rt, action.workbench_content_kind)
+			}
 		case .Git_Path_Mutation:
 			git_path_mutation(app, action.git_command, action.path, action.git_original_path, action.git_generation)
 		case .Git_Commit:

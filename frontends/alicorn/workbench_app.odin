@@ -67,6 +67,7 @@ app_workbench_active_content_kind :: proc(app: ^App) -> Workbench_Content_Kind {
 	case .Editor: return .Document
 	case .History: return .Git_History
 	case .Diff: return .Git_Diff
+	case .Terminal: return .Terminal
 	}
 	return .Document
 }
@@ -245,17 +246,39 @@ app_workbench_open_kind_beside :: proc(
 		}
 		return moved
 	}
+	axis := Workbench_Split_Axis.Horizontal
+	preferred_position := f32(0.55)
+	resource_kind := Workbench_Resource_Kind.Repository if kind == .History else Workbench_Resource_Kind.Revision
+	if kind == .Terminal {
+		axis = .Vertical
+		preferred_position = 0.72
+		resource_kind = .Terminal_Session
+	}
+	// The initial workbench has one empty root group. Give that group its first
+	// view instead of splitting it: an empty sibling group is invalid topology.
+	group_view_count := 0
+	for view in window.views { if view.group_id == source_group_id { group_view_count += 1 } }
+	if group_view_count == 0 {
+		opened_id, opened := workbench_model_view_add(
+			&app.workbench_model,
+			app.primary_workbench_window_id,
+			source_group_id,
+			kind,
+			Workbench_Resource_Ref{kind=resource_kind, id=app_workbench_repository_identity(app)},
+		)
+		if opened {
+			if !app_workbench_activate_view(app, opened_id) { return false }
+		}
+		return opened
+	}
 	opened_id, _, opened := workbench_model_group_split_add_view(
 		&app.workbench_model,
 		app.primary_workbench_window_id,
 		source_group_id,
 		kind,
-		Workbench_Resource_Ref{
-			kind=Workbench_Resource_Kind.Repository if kind == .History else .Revision,
-			id=app_workbench_repository_identity(app),
-		},
-		.Horizontal,
-		0.55,
+		Workbench_Resource_Ref{kind=resource_kind, id=app_workbench_repository_identity(app)},
+		axis,
+		preferred_position,
 	)
 	if opened {
 		if !app_workbench_activate_view(app, opened_id) { return false }
@@ -271,7 +294,9 @@ app_workbench_view_close_pending_apply :: proc(app: ^App) {
 	if window == nil { return }
 	view_index := workbench_view_find(window, view_id)
 	if view_index < 0 || window.views[view_index].kind == .Editor { return }
+	closing_kind := window.views[view_index].kind
 	_ = workbench_model_view_close(&app.workbench_model, view_id)
+	if closing_kind == .Terminal { scratchpad_terminal_stop(&app.terminal) }
 	if active, found := app_workbench_active_view(app); found {
 		app.workbench_pending_view_focus_id = active.id
 	}
@@ -300,6 +325,10 @@ app_workbench_view_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		if owner != 0 && alicorn.focus(rt, owner) { app.workbench_pending_view_focus_id = {} }
 	case .Diff:
 		if app.git.diff.scroll_node != 0 && alicorn.focus(rt, app.git.diff.scroll_node) {
+			app.workbench_pending_view_focus_id = {}
+		}
+	case .Terminal:
+		if app.terminal.viewer.scroll_node != 0 && alicorn.focus(rt, app.terminal.viewer.scroll_node) {
 			app.workbench_pending_view_focus_id = {}
 		}
 	}

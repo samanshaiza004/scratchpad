@@ -760,6 +760,7 @@ test_workbench_cleanup_keeps_actions_in_menus_and_settings :: proc(t: ^testing.T
 	alicorn.invalidate_root(&rt, "show a workspace with no active document")
 	_ = build_app(rawptr(&app), &rt, 900, 600, 1)
 	empty_workspace_quick_open_found := false
+	empty_workspace_terminal_found := false
 	for node_id in rt.order {
 		node, found := rt.nodes[node_id]
 		if found && node.key == "empty-editor-quick-open" {
@@ -767,9 +768,17 @@ test_workbench_cleanup_keeps_actions_in_menus_and_settings :: proc(t: ^testing.T
 			testing.expect(t, node.button_variant == .Primary,
 				"Quick Open should be the primary action when a workspace has no open document")
 		}
+		if found && node.key == "empty-editor-open-terminal" { empty_workspace_terminal_found = true }
 	}
 	testing.expect(t, empty_workspace_quick_open_found,
 		"a workspace without open documents should show Quick Open in the editor area")
+	when SCRATCHPAD_TERMINAL_ENABLED {
+		testing.expect(t, empty_workspace_terminal_found,
+			"the terminal-enabled empty workspace should expose its experimental terminal entry")
+	} else {
+		testing.expect(t, !empty_workspace_terminal_found,
+			"ordinary builds should not expose the experimental terminal entry")
+	}
 
 	app.settings_surface_open = true
 	for category in Settings_Category {

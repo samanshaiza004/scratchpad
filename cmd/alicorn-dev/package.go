@@ -220,9 +220,9 @@ func packageScratchpad(root, alicornRoot, caliberRoot, goExe, odinExe, output, v
 	}
 	var executable string
 	if staticRecipe != nil {
-		executable, err = buildFrontendWithOptions(root, buildDir, staticRecipe.Odin.Executable, config, "", append(staticRecipe.Odin.CompilerArguments, collectionArg, "-define:WGPU_SHARED=true"), false, true, true, frontendEnv)
+		executable, err = buildFrontendWithOptions(root, buildDir, staticRecipe.Odin.Executable, config, "", append(staticRecipe.Odin.CompilerArguments, collectionArg, "-define:WGPU_SHARED=true"), false, true, true, false, frontendEnv)
 	} else {
-		executable, err = buildFrontendWithOptions(root, buildDir, odinExe, config, config.Odin.LinkerFlags, config.Odin.CheckArguments, true, true, true, frontendEnv)
+		executable, err = buildFrontendWithOptions(root, buildDir, odinExe, config, config.Odin.LinkerFlags, config.Odin.CheckArguments, true, true, true, false, frontendEnv)
 	}
 	if err != nil {
 		return err

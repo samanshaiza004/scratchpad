@@ -143,6 +143,7 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 application_start :: proc(app: ^App, host: gui.Application_Context) {
 	waker := gui.waker(host)
 	app.waker = waker
+	app.terminal.waker = waker
 	app.theme_compiler.waker = waker
 	start_backend(app)
 	if app.selected_theme_id == SCRATCHPAD_THEME_BUILTIN_MOCHA {
@@ -391,6 +392,7 @@ set_startup_error :: proc(app: ^App, message: string) {
 }
 
 application_stop :: proc(app: ^App) {
+	scratchpad_terminal_stop(&app.terminal)
 	scratchpad_theme_compiler_stop(&app.theme_compiler)
 	scratchpad_live_theme_stop(&app.live_theme)
 	editor_row_trace_finish(&app.editor_row_trace)

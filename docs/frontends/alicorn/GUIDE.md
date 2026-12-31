@@ -24,6 +24,7 @@ of Alicorn this describes is in
 10. [Accessibility](#10-accessibility)
 11. [Testing and diagnostics](#11-testing-and-diagnostics)
 12. [Packaging](#12-packaging)
+13. [Experimental terminal](#13-experimental-terminal)
 
 ## Where to look for a capability
 
@@ -364,3 +365,21 @@ with third-party licenses and a record of the source revisions used
 pinned by revision in
 [`dependencies.lock.json`](../../../dependencies.lock.json), and the build
 refuses any other unless told to allow it.
+
+## 13. Experimental terminal
+
+On macOS, `./tools/alicorn.sh run --terminal` builds the optional Ghostty
+adapter and PTY worker. Add `--workspace PATH` to choose the initial shell
+directory. The normal build remains free of the terminal dependency. In
+Scratchpad, choose **Open Terminal** on the empty editor screen or **View → Open
+Terminal**, then choose **Start Shell**; opening the pane alone does not start a
+process. Closing the terminal view or the application stops the worker and
+shell.
+
+This first viewer uses the pilot's bounded TVS1 text snapshot. It handles basic
+keyboard input, paste, viewport selection and copy, shell exit/restart, and
+pane resizing. It processes output while hidden without asking Alicorn to draw
+frames. TVS1 does not yet carry per-cell colors or attributes, wide-cell
+metadata, or historical scrollback text, so this is a live terminal pilot and
+not full terminal visual parity. The PTY/Ghostty build path currently targets
+macOS only.

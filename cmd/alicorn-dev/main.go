@@ -72,6 +72,7 @@ func run(args []string) error {
 	staticSDL := flags.Bool("static-sdl", false, "package Windows with Alicorn's prepared static SDL recipe")
 	workspace := flags.String("workspace", "", "initial Scratchpad workspace directory; defaults to this checkout")
 	gpuBackend := flags.String("backend", "auto", "graphics API for run and smoke on Windows: d3d12, vulkan, or auto (WebGPU chooses)")
+	terminal := flags.Bool("terminal", false, "enable the experimental macOS Ghostty terminal build and stage its PTY worker (build/run only)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -84,6 +85,9 @@ func run(args []string) error {
 	}
 	if command != "build" && command != "test" && command != "smoke" && command != "run" && command != "package" {
 		return fmt.Errorf("unknown command %q; expected build, test, smoke, run, or package", command)
+	}
+	if err := validateTerminalOption(command, *terminal, runtime.GOOS); err != nil {
+		return err
 	}
 	if err := validateMutationDiagnosticsOption(command, *mutationDiagnostics, *release); err != nil {
 		return err
@@ -203,12 +207,25 @@ func run(args []string) error {
 	if err := stageCaliberLibrary(caliberLibrary, out); err != nil {
 		return err
 	}
+	var terminalArtifacts terminalBuildArtifacts
+	if *terminal {
+		terminalArtifacts, err = buildTerminalArtifacts(root, out, goExe, caliberRoot, env)
+		if err != nil {
+			return err
+		}
+	}
 	backendPath := filepath.Join(out, backendLibraryName())
 	manifest := artifactManifest{
 		CaliberCommit: caliberCommit,
 		AlicornCommit: alicornCommit,
 		ABIVersion:    1,
 		Artifacts:     []string{backendLibraryName(), filepath.Base(caliberLibrary)},
+	}
+	if *terminal {
+		manifest.Artifacts = append(manifest.Artifacts,
+			filepath.ToSlash(filepath.Join("terminal", filepath.Base(terminalArtifacts.WorkerPath))),
+			filepath.ToSlash(filepath.Join("terminal", "libghostty-vt.1.dylib")),
+		)
 	}
 	if err := writeManifest(out, manifest); err != nil {
 		return err
@@ -232,7 +249,7 @@ func run(args []string) error {
 		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
 		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
-			compilerArgs, true, *release, false, frontendEnv)
+			compilerArgs, true, *release, false, *terminal, frontendEnv)
 		if err != nil {
 			return err
 		}
@@ -298,7 +315,7 @@ func run(args []string) error {
 		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
 		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
-			compilerArgs, true, *release, false, frontendEnv)
+			compilerArgs, true, *release, false, *terminal, frontendEnv)
 		if err != nil {
 			return err
 		}
@@ -311,6 +328,10 @@ func run(args []string) error {
 			workspacePath = root
 		}
 		launchEnv := setRuntimePath(frontendEnv, out)
+		launchEnv = terminalRuntimeEnvironment(launchEnv, *terminal, terminalArtifacts.WorkerPath)
+		if *terminal {
+			launchEnv = setRuntimePath(launchEnv, filepath.Dir(terminalArtifacts.WorkerPath))
+		}
 		launchEnv = setEnv(launchEnv, "SCRATCHPAD_ALICORN_WORKSPACE", workspacePath)
 		var launchArguments []string
 		if backendArgument != "" {
@@ -681,7 +702,10 @@ func generateScratchpadThemeDefaults(root string) error {
 	return nil
 }
 
-func buildFrontendWithOptions(root, out, odinExe string, config alicornConfig, accessKitFlags string, compilerArguments []string, stageSharedSDL, release, consumerBuild bool, env []string) (string, error) {
+func buildFrontendWithOptions(root, out, odinExe string, config alicornConfig, accessKitFlags string, compilerArguments []string, stageSharedSDL, release, consumerBuild, terminalEnabled bool, env []string) (string, error) {
+	if terminalEnabled && runtime.GOOS != "darwin" {
+		return "", terminalUnsupportedHostError(runtime.GOOS)
+	}
 	if runtime.GOOS == "darwin" {
 		var cleanup func()
 		var err error
@@ -700,11 +724,19 @@ func buildFrontendWithOptions(root, out, odinExe string, config alicornConfig, a
 		// also the base for the icon path inside Scratchpad.rc.
 		args = append(args, "-resource:"+filepath.Join(root, "assets", "branding", "Scratchpad.rc"))
 	}
-	args = appendDarwinMinimumOSVersion(args, runtime.GOOS)
+	if terminalEnabled {
+		args = appendDarwinMinimumOSVersionValue(args, runtime.GOOS, "14.0")
+	} else {
+		args = appendDarwinMinimumOSVersion(args, runtime.GOOS)
+	}
 	linkerFlags := nativeFrontendLinkerFlagsFor(runtime.GOOS, env, accessKitFlags)
 	if runtime.GOOS == "darwin" {
 		linkerFlags += " -Wl,-t -Wl,-map," + quoteLinkerPath(filepath.Join(out, "native-link.map"))
 	}
+	if terminalEnabled {
+		compilerArguments = terminalCompilerArguments(compilerArguments, true)
+	}
+	linkerFlags = terminalLinkerFlagsFor(linkerFlags, out, terminalEnabled)
 	args = appendLinkerFlags(args, linkerFlags)
 	args = append(args, compilerArguments...)
 	if revision, revisionErr := gitOutput(root, "rev-parse", "HEAD"); revisionErr == nil {
@@ -769,8 +801,12 @@ func appendLinkerFlags(args []string, flags string) []string {
 }
 
 func appendDarwinMinimumOSVersion(args []string, goos string) []string {
+	return appendDarwinMinimumOSVersionValue(args, goos, "13.0")
+}
+
+func appendDarwinMinimumOSVersionValue(args []string, goos, version string) []string {
 	if goos == "darwin" {
-		return append(args, "-minimum-os-version:13.0")
+		return append(args, "-minimum-os-version:"+version)
 	}
 	return args
 }

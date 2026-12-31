@@ -374,3 +374,25 @@ test_app_editor_state_uses_workbench_view_identity :: proc(t: ^testing.T) {
 	testing.expect(t, workbench_model_state_valid(&app.workbench_model),
 		"the app-attached one-group model should preserve topology invariants")
 }
+
+@(test)
+test_app_open_kind_beside_fills_empty_root_group :: proc(t: ^testing.T) {
+	app: App
+	if !scratchpad_workbench_test_initialize(&app) {
+		testing.expect(t, false, "the app workbench should initialize")
+		return
+	}
+	defer scratchpad_workbench_test_destroy(&app)
+
+	opened := app_workbench_open_kind_beside(&app, .Terminal)
+	window := app_workbench_window(&app)
+	testing.expect(t, opened && window != nil && len(window.groups) == 1 && len(window.views) == 1,
+		"opening a view beside an empty root should fill its existing pane")
+	if window == nil || len(window.views) != 1 { return }
+	view := window.views[0]
+	testing.expect(t, view.kind == .Terminal && view.group_id == app.primary_workbench_group_id &&
+		window.groups[0].active_view_id == view.id && window.focused_group_id == view.group_id,
+		"the new view should become active in the original root group")
+	testing.expect(t, workbench_model_state_valid(&app.workbench_model),
+		"filling the empty root should preserve workbench topology invariants")
+}
