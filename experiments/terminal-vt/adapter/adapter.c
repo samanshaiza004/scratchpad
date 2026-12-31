@@ -243,7 +243,12 @@ int tv_terminal_snapshot_styled(TVTerminal *terminal, uint8_t *out, size_t cap, 
                     glyph.len != required) return TV_ENGINE_ERROR;
                 put_u16(record + 4, (uint16_t)glyph.len);
                 glyph_used += (uint32_t)glyph.len;
-            } else if (glyph_result != GHOSTTY_SUCCESS) {
+            } else if (glyph_result == GHOSTTY_SUCCESS && glyph.len == 0 && record[6] == 1) {
+                // TVS2 represents blank grid cells with a space. Only wide tails have no bytes.
+                if (glyph_used >= cap - glyph_start) return TV_BUFFER_TOO_SMALL;
+                out[glyph_start + glyph_used++] = 0x20;
+                put_u16(record + 4, 1);
+            } else {
                 return TV_ENGINE_ERROR;
             }
             record_index++;
