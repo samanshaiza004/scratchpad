@@ -172,9 +172,12 @@ editor_markdown_row_presentation :: proc(
 	return result
 }
 
-editor_markdown_row_background :: proc(row: Editor_Markdown_Row_Presentation) -> alicorn.Color {
-	// Keep the source surface calm. Markdown hierarchy comes from typography,
-	// markers, and spacing; full-width semantic bands compete with selection.
+// editor_markdown_row_background fills a row of a block that spans several rows.
+// A text span's background stops at the line box, which is shorter than the row
+// and would leave a line of paper between one row and the next.
+editor_markdown_row_background :: proc(row: Editor_Markdown_Row_Presentation, palette: Editor_Markdown_Palette) -> alicorn.Color {
+	if row.code_block { return editor_markdown_tint(palette.subtle_surface, 0.48) }
+	if row.blockquote { return editor_markdown_tint(palette.subtle_surface, 0.28) }
 	return alicorn.NO_BACKGROUND_COLOR
 }
 
@@ -278,12 +281,6 @@ editor_presentation_spans_for_line :: proc(
 		if !mapped { continue }
 		paint := alicorn.Text_Paint_Span{start=start, end=end}
 		switch record.kind {
-		case EDITOR_PRESENTATION_BLOCK_CODE:
-			paint.background = editor_markdown_tint(palette.subtle_surface, 0.48)
-			paint.background_set = true
-		case EDITOR_PRESENTATION_BLOCK_QUOTE:
-			paint.background = editor_markdown_tint(palette.subtle_surface, 0.28)
-			paint.background_set = true
 		case EDITOR_PRESENTATION_BLOCK_THEMATIC:
 			paint.background = editor_markdown_tint(palette.muted_text, 0.22)
 			paint.background_set = true

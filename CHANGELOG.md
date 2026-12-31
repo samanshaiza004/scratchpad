@@ -94,6 +94,9 @@ as separate entries.
   editor-bearing group, and pane placement is not yet persisted.
 
 ### Fixed
+- Code blocks and quotes in Markdown are one solid block, with no thin line of
+  paper between their rows.
+- Tooltips follow the theme.
 - Save As keeps the document's tab, caret, keyboard focus and undo history. It left a
   tab named "Missing document", and what was typed next went nowhere. The panel now
   suggests the document's own folder and name.

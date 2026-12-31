@@ -808,9 +808,9 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 			row_presentation_current := document.language == "markdown" && row_presentation_visual &&
 			                           !view.preedit_active && !view.preedit_recoverable
 			markdown_row := editor_markdown_row_presentation(window, line, row_presentation_current)
-			row_background := editor_markdown_row_background(markdown_row)
+			row_background := editor_markdown_row_background(markdown_row, markdown_palette)
 			editor_row_node: alicorn.Node_ID
-			if gui.layout(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true), key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line", color=row_background) {
+			if gui.layout(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true), key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line") {
 				editor_row_node = gui.current_container(ui)
 				// The parent virtual list shifts the whole row for horizontal scroll.
 				// Counter-shift fixed chrome and wrapped prose; no-wrap text stays in
@@ -844,7 +844,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 						_ = gui.text_paint_spans(ui, line_number_node, gutter_paint[:])
 					}
 				}
-				if gui.scroll_content(ui, gui.layout_style(.Row, width=wrap_width, height=row_height, clip=true), key=gui.key_string("source"), label="scratchpad-editor-source-lane", offset_x=list.scroll.offset_x if !line_wraps else 0, layout_offset_x=list.scroll.offset_x if !line_wraps else 0) {
+				if gui.scroll_content(ui, gui.layout_style(.Row, width=wrap_width, height=row_height, clip=true), key=gui.key_string("source"), label="scratchpad-editor-source-lane", color=row_background, offset_x=list.scroll.offset_x if !line_wraps else 0, layout_offset_x=list.scroll.offset_x if !line_wraps else 0) {
 					if table_wrap_active {
 						paint_table := row_window_covers_view && row_presentation_visual &&
 						               window.document_id == document.id && !view.preedit_active && !view.preedit_recoverable

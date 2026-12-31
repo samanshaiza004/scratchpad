@@ -334,20 +334,15 @@ test_markdown_paint_spans_use_projected_bytes_without_metric_styles :: proc(t: ^
 	}
 	paints := editor_presentation_spans_for_line(&window, &line, EDITOR_MARKDOWN_TEST_PALETTE, context.temp_allocator)
 	defer delete(paints, context.temp_allocator)
-	testing.expect(t, len(paints) == 3, "code-block surface plus heading and inline-code spans should produce paint-only modifiers")
-	if len(paints) == 3 {
-		testing.expect(t, paints[0].start == 0 && paints[0].end == len(line.display) && paints[0].background_set,
-			"block styling should cover its displayed row range")
-		testing.expect(t, paints[0].background.r == EDITOR_MARKDOWN_TEST_PALETTE.subtle_surface.r &&
-			paints[0].background.b == EDITOR_MARKDOWN_TEST_PALETTE.subtle_surface.b && paints[0].background.a == 0.48,
-			"code-block surfaces should tint the active theme's subtle surface")
-		testing.expect(t, paints[1].start == 0 && paints[1].end == 1 && paints[1].color_set,
+	testing.expect(t, len(paints) == 2, "heading and inline-code spans should produce paint-only modifiers")
+	if len(paints) == 2 {
+		testing.expect(t, paints[0].start == 0 && paints[0].end == 1 && paints[0].color_set,
 			"heading paint should map its source marker without changing the display text")
-		testing.expect(t, paints[2].start == 4 && paints[2].end == 5 && paints[2].background_set,
+		testing.expect(t, paints[1].start == 4 && paints[1].end == 5 && paints[1].background_set,
 			"inline-code paint should map after the expanded tab using display byte coordinates")
-		testing.expect(t, paints[2].color == EDITOR_MARKDOWN_TEST_PALETTE.text &&
-			paints[2].background.r == EDITOR_MARKDOWN_TEST_PALETTE.subtle_surface.r &&
-			paints[2].background.b == EDITOR_MARKDOWN_TEST_PALETTE.subtle_surface.b && paints[2].background.a == 0.62,
+		testing.expect(t, paints[1].color == EDITOR_MARKDOWN_TEST_PALETTE.text &&
+			paints[1].background.r == EDITOR_MARKDOWN_TEST_PALETTE.subtle_surface.r &&
+			paints[1].background.b == EDITOR_MARKDOWN_TEST_PALETTE.subtle_surface.b && paints[1].background.a == 0.62,
 			"inline code foreground and surface should come from the active theme")
 	}
 	testing.expect(t, line.display == "#   X", "styling metadata must not alter source-derived display bytes")
@@ -655,4 +650,19 @@ test_table_block_layout_overflows_as_one_shared_mode_when_columns_do_not_fit :: 
 	content_width := editor_visible_window_content_width(&window, &index, 0, 250, 48, "markdown", true, 300)
 	testing.expect(t, content_width > 300,
 		"an overflow-mode table should expose one shared horizontal lane for its rows")
+}
+
+// A code block's fill belongs to the row: a text span's stops at the line box
+// and leaves a line of paper between one row and the next.
+@(test)
+test_code_block_and_quote_rows_fill_the_whole_row :: proc(t: ^testing.T) {
+	palette := EDITOR_MARKDOWN_TEST_PALETTE
+	code := editor_markdown_row_background({code_block=true}, palette)
+	quote := editor_markdown_row_background({blockquote=true}, palette)
+	testing.expect(t, code.r == palette.subtle_surface.r && code.b == palette.subtle_surface.b && code.a == 0.48,
+		"a code block tints the active theme's subtle surface")
+	testing.expect(t, quote.a == 0.28, "a quote is tinted more lightly than code")
+	testing.expect(t, editor_markdown_row_background({}, palette) == alicorn.NO_BACKGROUND_COLOR &&
+		editor_markdown_row_background({heading_level=1, list_item=true}, palette) == alicorn.NO_BACKGROUND_COLOR,
+		"other rows show the paper through")
 }
