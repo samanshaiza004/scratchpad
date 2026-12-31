@@ -41,7 +41,11 @@ func TestWorkerLiveInputResizeOutputBurstAndExit(t *testing.T) {
 			outputFrames++
 			output.Write(frame.Payload)
 		case terminalpty.FrameResize:
-			if len(frame.Payload) != 4 || binary.LittleEndian.Uint16(frame.Payload) != 91 || binary.LittleEndian.Uint16(frame.Payload[2:]) != 33 {
+			if len(frame.Payload) != 8 ||
+				binary.LittleEndian.Uint16(frame.Payload[0:2]) != 91 ||
+				binary.LittleEndian.Uint16(frame.Payload[2:4]) != 33 ||
+				binary.LittleEndian.Uint16(frame.Payload[4:6]) != 9 ||
+				binary.LittleEndian.Uint16(frame.Payload[6:8]) != 18 {
 				t.Fatalf("resize acknowledgement = %v", frame.Payload)
 			}
 			resized = true
@@ -80,9 +84,11 @@ func TestWorkerLiveInputResizeOutputBurstAndExit(t *testing.T) {
 			t.Fatalf("unexpected worker frame type %d", frame.Type)
 		}
 		if !resizeSent && strings.Contains(output.String(), "LIVE-READY") {
-			var resize [4]byte
+			var resize [8]byte
 			binary.LittleEndian.PutUint16(resize[0:2], 91)
 			binary.LittleEndian.PutUint16(resize[2:4], 33)
+			binary.LittleEndian.PutUint16(resize[4:6], 9)
+			binary.LittleEndian.PutUint16(resize[6:8], 18)
 			if err := terminalpty.WriteFrame(controlWriter, terminalpty.Frame{Type: terminalpty.FrameResizeRequest, Payload: resize[:]}); err != nil {
 				t.Fatal(err)
 			}

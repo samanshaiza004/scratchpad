@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"io"
 	"sync"
 	"testing"
@@ -137,7 +138,7 @@ func TestResizeAckPrecedesOutputProducedAtNewPTYSize(t *testing.T) {
 	frames := &frameWriter{w: writer}
 	resizeDone := make(chan error, 1)
 	go func() {
-		_, err := frames.resize(terminal, 91, 33)
+		_, err := frames.resize(terminal, 91, 33, 9, 18)
 		resizeDone <- err
 	}()
 	select {
@@ -172,8 +173,33 @@ func TestResizeAckPrecedesOutputProducedAtNewPTYSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Type != terminalpty.FrameResize || second.Type != terminalpty.FrameOutput || string(second.Payload) != "new-size-output" {
+	if first.Type != terminalpty.FrameResize || len(first.Payload) != 8 ||
+		binary.LittleEndian.Uint16(first.Payload[0:2]) != 91 ||
+		binary.LittleEndian.Uint16(first.Payload[2:4]) != 33 ||
+		binary.LittleEndian.Uint16(first.Payload[4:6]) != 9 ||
+		binary.LittleEndian.Uint16(first.Payload[6:8]) != 18 ||
+		second.Type != terminalpty.FrameOutput || string(second.Payload) != "new-size-output" {
 		t.Fatalf("frame order = (%d, %q), (%d, %q)", first.Type, first.Payload, second.Type, second.Payload)
+	}
+}
+
+func TestParseResizeRequestRequiresFourNonzeroDimensions(t *testing.T) {
+	valid := []byte{91, 0, 33, 0, 9, 0, 18, 0}
+	cols, rows, cellWidth, cellHeight, err := parseResizeRequest(valid)
+	if err != nil || cols != 91 || rows != 33 || cellWidth != 9 || cellHeight != 18 {
+		t.Fatalf("parse valid resize = (%d, %d, %d, %d, %v)", cols, rows, cellWidth, cellHeight, err)
+	}
+
+	if _, _, _, _, err := parseResizeRequest(valid[:7]); err == nil {
+		t.Fatal("accepted resize payload with only three and a half u16 fields")
+	}
+	for _, index := range []int{0, 2, 4, 6} {
+		zeroDimension := append([]byte(nil), valid...)
+		zeroDimension[index] = 0
+		zeroDimension[index+1] = 0
+		if _, _, _, _, err := parseResizeRequest(zeroDimension); err == nil {
+			t.Errorf("accepted zero dimension in u16 field at byte %d", index)
+		}
 	}
 }
 

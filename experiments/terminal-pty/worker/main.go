@@ -30,16 +30,32 @@ func (w *frameWriter) write(frame terminalpty.Frame) error {
 	return terminalpty.WriteFrame(w.w, frame)
 }
 
-func (w *frameWriter) resize(terminal pty.Pty, cols, rows int) (applied bool, err error) {
+func (w *frameWriter) resize(terminal pty.Pty, cols, rows, cellWidth, cellHeight int) (applied bool, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err := terminal.Resize(cols, rows); err != nil {
 		return false, err
 	}
-	var payload [4]byte
+	var payload [8]byte
 	binary.LittleEndian.PutUint16(payload[0:2], uint16(cols))
 	binary.LittleEndian.PutUint16(payload[2:4], uint16(rows))
+	binary.LittleEndian.PutUint16(payload[4:6], uint16(cellWidth))
+	binary.LittleEndian.PutUint16(payload[6:8], uint16(cellHeight))
 	return true, terminalpty.WriteFrame(w.w, terminalpty.Frame{Type: terminalpty.FrameResize, Payload: payload[:]})
+}
+
+func parseResizeRequest(payload []byte) (cols, rows, cellWidth, cellHeight int, err error) {
+	if len(payload) != 8 {
+		return 0, 0, 0, 0, errors.New("resize control must contain four u16 dimensions")
+	}
+	cols = int(binary.LittleEndian.Uint16(payload[0:2]))
+	rows = int(binary.LittleEndian.Uint16(payload[2:4]))
+	cellWidth = int(binary.LittleEndian.Uint16(payload[4:6]))
+	cellHeight = int(binary.LittleEndian.Uint16(payload[6:8]))
+	if cols == 0 || rows == 0 || cellWidth == 0 || cellHeight == 0 {
+		return 0, 0, 0, 0, errors.New("resize dimensions must be nonzero")
+	}
+	return cols, rows, cellWidth, cellHeight, nil
 }
 
 func main() {
@@ -285,23 +301,15 @@ func readControls(ctx context.Context, r io.Reader, terminal pty.Pty, cancel con
 				}
 			}
 		case terminalpty.FrameResizeRequest:
-			if len(frame.Payload) != 4 {
-				if err := frames.write(terminalpty.Frame{Type: terminalpty.FrameError, Payload: []byte("resize control must contain two u16 dimensions")}); err != nil {
+			cols, rows, cellWidth, cellHeight, err := parseResizeRequest(frame.Payload)
+			if err != nil {
+				if writeErr := frames.write(terminalpty.Frame{Type: terminalpty.FrameError, Payload: []byte(err.Error())}); writeErr != nil {
 					cancel()
-					return err
+					return writeErr
 				}
 				continue
 			}
-			cols := int(binary.LittleEndian.Uint16(frame.Payload[0:2]))
-			rows := int(binary.LittleEndian.Uint16(frame.Payload[2:4]))
-			if cols == 0 || rows == 0 {
-				if err := frames.write(terminalpty.Frame{Type: terminalpty.FrameError, Payload: []byte("resize dimensions must be nonzero")}); err != nil {
-					cancel()
-					return err
-				}
-				continue
-			}
-			applied, err := frames.resize(terminal, cols, rows)
+			applied, err := frames.resize(terminal, cols, rows, cellWidth, cellHeight)
 			if err != nil && !applied {
 				if writeErr := frames.write(terminalpty.Frame{Type: terminalpty.FrameError, Payload: []byte("resize PTY: " + err.Error())}); writeErr != nil {
 					cancel()
