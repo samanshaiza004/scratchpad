@@ -35,7 +35,7 @@ test_git_sidebar_rows_take_room_and_scroll :: proc(t: ^testing.T) {
 	content, content_found := git_sidebar_test_node(&handle, "git-sidebar-content")
 	row, row_found := git_sidebar_test_node(&handle, "git-file-working-file-00.md")
 	if !testing.expect(t, content_found && row_found, "the list and its first row are described") { return }
-	testing.expectf(t, row.bounds.h >= 40, "a file row holds a name and its buttons; it is %v high", row.bounds.h)
+	testing.expectf(t, row.bounds.h >= 24, "a file row is tall enough to click; it is %v high", row.bounds.h)
 	testing.expectf(t, content.bounds.h >= 40*row.bounds.h, "the content holds every row; it is %v high", content.bounds.h)
 
 	last_before, _ := git_sidebar_test_node(&handle, "git-file-working-file-39.md")

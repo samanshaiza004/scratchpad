@@ -76,7 +76,7 @@ test_settings_pages_fit_large_and_narrow_windows_without_text_overlap :: proc(t:
 			testing.expect(t, bounds.x >= outer_margin-1 && bounds.y >= outer_margin-1 &&
 				bounds.x+bounds.w <= viewport.w-outer_margin+1 && bounds.y+bounds.h <= viewport.h-outer_margin+1,
 				fmt.tprintf("Settings panel %v should fit %.0fx%.0f with %.1fpx margin at scale %.2f", bounds, viewport.w, viewport.h, outer_margin, scale))
-			if viewport.w > 2000 { testing.expect(t, bounds.w >= 1400 && bounds.h >= 1000, "Settings should use substantial space in a full-screen window") }
+			if viewport.w > 2000 { testing.expect(t, abs(bounds.w-920*scale) < 1 && abs(bounds.h-680*scale) < 1, "Settings should keep a readable size in a full-screen window") }
 			testing.expect(t, done_bounds.y+done_bounds.h <= bounds.y+bounds.h && region.viewport_bounds.y+region.viewport_height <= done_bounds.y+1,
 				fmt.tprintf("Done must remain below the scroll viewport: panel=%v scroll=%v done=%v scale=%.2f",
 					bounds, region.viewport_bounds, done_bounds, scale))

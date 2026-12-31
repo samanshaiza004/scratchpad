@@ -17,11 +17,13 @@ test_filled_buttons_ease_under_the_pointer_in_every_theme :: proc(t: ^testing.T)
 		if !opened { return }
 		defer testui.close(&handle)
 		if !testing.expectf(t, scratchpad_theme_select(&app, handle.runtime, choice, persist=false), "select %v", choice) { return }
+		app.settings_surface_open = true
+		_ = testui.refresh(&handle, "open settings")
 		testing.expect(t, testui.advance_time(&handle, 1) == .Ok, "the theme settles")
 
-		found := testui.find(&handle, testui.Query{role=.Button, name="Open File…", match_role=true, match_name=true})
+		found := testui.find(&handle, testui.Query{role=.Button, name="Done", match_role=true, match_name=true})
 		defer testui.destroy_find_result(&found)
-		if !testing.expectf(t, found.match == .Unique, "the start screen offers Open File (%v)", found.match) { return }
+		if !testing.expectf(t, found.match == .Unique, "Settings offers Done (%v)", found.match) { return }
 		bounds := found.element.bounds
 		_ = testui.step(&handle, testui.Input{kind=.Pointer, pointer={kind=.Move, x=bounds.x+bounds.w/2, y=bounds.y+bounds.h/2}})
 		testing.expectf(t, alicorn.motion_activity(handle.runtime).active_owners == 1, "%v: hover should start easing the fill", choice)

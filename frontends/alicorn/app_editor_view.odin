@@ -972,18 +972,9 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 					}
 				}
 			}
-		} else if row_window_matches || !window_available {
-			label := fmt.tprintf("Loading line %d…", line_number+1)
-			gui.text(
-				ui,
-				label,
-				key=gui.key_u64(line_number),
-				style=gui.layout_style(.Row, height=row_height),
-			)
 		} else {
-			// A newer document snapshot may have added rows that do not exist in
-			// the last-good bounded window. Preserve the current topology without
-			// claiming those bytes are loading; the matching refresh will fill it.
+			// The text is on its way, or a newer snapshot has rows the last window
+			// did not. A blank line keeps the page still until it arrives.
 			gui.text(
 				ui,
 				"",
@@ -1119,8 +1110,8 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 		if document.view_kind == "image" && document.image_width > 0 && document.image_height > 0 {
 			label = fmt.tprintf("%d x %d pixels  |  %s  |  Read-only", document.image_width, document.image_height, document.image_format)
 		} else if document.view_kind == "image" { label = "Image preview unavailable | Read-only" }
-		if gui.layout(ui, gui.layout_style(.Row, height=scaled(ui, 32), padding=8, align=.Center), label="image-document-status-bar", color=gui.style_color(ui, .Subtle_Surface)) {
-			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+		if gui.layout(ui, gui.layout_style(.Row, height=scaled(ui, 32), padding=8, align=.Center), label="image-document-status-bar") {
+			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=TEXT_SMALL, color=gui.style_color(ui, .Muted_Text))
 		}
 		return
 	}
@@ -1159,26 +1150,23 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 	wrap := fmt.tprintf("Wrap: %s", wrap_label)
 	focused := app.editor_focus_cue
 	muted := gui.style_color(ui, .Muted_Text)
-	text_style := alicorn.Text_Style{font_size=13, overflow=.Ellipsis}
+	text_style := TEXT_SMALL
 	text_slot := gui.layout_style(.Row, compress_weight=1)
-	control_height := scaled(ui, 28)
-	padding :: f32(6)
+	control_height := scaled(ui, 22)
+	padding :: f32(5)
 	metadata_width := scaled(ui, 184)
 	metadata_min_width := scaled(ui, 120)
-	wide_side_min_width := scaled(ui, 248)
+	wide_side_min_width := scaled(ui, 236)
 	compact_controls_width := scaled(ui, 184)
 	group_gap :: f32(8)
 	wide_min_width := metadata_min_width + 2*(wide_side_min_width+group_gap)
 	button_content := gui.button_content_style(padding_x=4, padding_y=0)
 	row_style := gui.layout_style(.Row, grow=1, height=control_height, gap=group_gap, align=.Center)
-	status_shape := alicorn.Surface_Shape{kind=.Rectangle}
-	if scratchpad_find_editor_join_enabled(app) {
-		status_shape = alicorn.surface_shape_rounded_corners(alicorn.Surface_Corner_Radii{
-			bottom_right=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
-			bottom_left=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
-		})
-	}
-	if gui.surface(ui, gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height=control_height+2*padding, padding=padding, align=.Center, clip=true), role=.Subtle_Surface, key=gui.key_string("document-status-bar"), label="document-status-bar", shape=status_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
+	// The status line is the foot of the sheet, not a bar under it.
+	status_shape := alicorn.surface_shape_rounded_corners({bottom_right=SHEET_RADIUS, bottom_left=SHEET_RADIUS})
+	if gui.surface(ui, gui.layout_style(.Row, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, min_height=control_height+2*padding, padding=padding, align=.Center, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string("document-status-bar"), label="document-status-bar", shape=status_shape) {
+		// Clear of the round corners, and in line with the text above.
+		if gui.column(ui, width=6, height=1, label="document-status-space") {}
 		adaptive, _ := gui.adaptive_begin(ui, gui.key_string("document-status-responsive"),
 			style=gui.layout_style(.Row, grow=1, height=control_height),
 			label="document-status-responsive")
@@ -1195,7 +1183,7 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 				height=alicorn.LAYOUT_SIZE_FIT_CONTENT, gap=group_gap, align=.Center, clip=true)
 			if gui.layout(ui, style=position_style, label="document-status-position") {
 				gui.text(ui, location, key="document-status-location" if wide else "document-status-compact-location",
-					style=text_slot, text_style=text_style)
+					style=text_slot, text_style=text_style, color=muted)
 				if focused {
 					gui.text(ui, "Editor focused", key="document-editor-focus-cue", text_style=text_style, color=muted)
 				}
@@ -1240,5 +1228,6 @@ build_document_status :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 			gui.adaptive_alternative_end(ui, alternative)
 		}
 		gui.adaptive_end(ui, adaptive)
+		if gui.column(ui, width=6, height=1, label="document-status-space") {}
 	}
 }

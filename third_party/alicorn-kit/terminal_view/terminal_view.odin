@@ -374,6 +374,8 @@ Options :: struct {
 	// target and leaves terminal keys to the host application. It does not
 	// connect a terminal engine or transport input bytes itself.
 	interactive_input: bool,
+	// unfocused draws the cursor faintly, because typing goes elsewhere.
+	unfocused:         bool,
 }
 
 DEFAULT_OPTIONS :: Options{
@@ -383,6 +385,8 @@ DEFAULT_OPTIONS :: Options{
 	cell_width=8,
 	cell_height=22,
 }
+
+UNFOCUSED_CURSOR_OPACITY :: f32(0.3)
 
 @(private)
 options_resolve :: proc(options: Options) -> Options {
@@ -702,6 +706,7 @@ build_row :: proc(
 ) {
 	if snapshot.format == .TVS2 {
 		grid_width := options.cell_width*f32(snapshot.cols)
+		default_background := cell_color(snapshot.default_background_rgba)
 		if canvas := ui.canvas(ctx, fmt.tprintf("terminal-row-%d-cells", row), width=grid_width, height=options.cell_height); canvas.open {
 			col := 0
 			for col < int(snapshot.cols) {
@@ -716,8 +721,11 @@ build_row :: proc(
 					if next_background != background { break }
 					run_end += 1
 				}
-				ui.rectangle(&canvas, alicorn.Rect{f32(col)/f32(snapshot.cols), 0,
-					f32(run_end-col)/f32(snapshot.cols), 1}, background)
+				// The default background is whatever the viewport lies on.
+				if background != default_background {
+					ui.rectangle(&canvas, alicorn.Rect{f32(col)/f32(snapshot.cols), 0,
+						f32(run_end-col)/f32(snapshot.cols), 1}, background)
+				}
 				col = run_end
 			}
 
@@ -729,6 +737,7 @@ build_row :: proc(
 			}
 
 			cursor := cursor_visual_for_row(snapshot, row)
+			if options.unfocused { cursor.color.a *= UNFOCUSED_CURSOR_OPACITY }
 			if cursor.visible {
 				if cursor.shape == .Block {
 					ui.rectangle(&canvas, alicorn.Rect{f32(cursor.column)/f32(snapshot.cols), 0,
@@ -757,7 +766,7 @@ build_row :: proc(
 			start, end := byte_position, byte_position+byte_len
 			foreground, background := cell_display_colors(cell)
 			cursor_on_cell := cursor.visible && cursor.column == col
-			if cursor_on_cell && cursor.shape == .Block {
+			if cursor_on_cell && cursor.shape == .Block && !options.unfocused {
 				foreground = background
 			}
 			if cell.attributes&(TVS2_ATTR_UNDERLINE|TVS2_ATTR_STRIKETHROUGH) != 0 ||
@@ -816,45 +825,77 @@ build :: proc(
 
 	current := ui.Virtual_List_Current{}
 	if state.selection_valid { current = ui.current_row(state.selection.focus.row) }
+	rows_key := ui.key_string("terminal-view-rows")
+	if resolved.interactive_input {
+		// The cursor shows that a live terminal has focus, so the viewport has no
+		// outline. A virtual list always draws one; a scroll region need not.
+		content_height := resolved.cell_height*f32(snapshot.rows)
+		region, opened := ui.scroll_region_begin(ctx, ui.layout_style(.Column, grow=1, clip=true), key=rows_key,
+			content_height=content_height, line_height=resolved.cell_height, label=resolved.accessible_label,
+			axes=.Vertical, focusable=true, focus_visual=.Content)
+		if !opened { return }
+		defer ui.scroll_region_end(ctx, region)
+		scroll := region.handle
+		first := clamp(int(scroll.offset_y/resolved.cell_height), 0, int(snapshot.rows))
+		last := clamp(int(math.ceil((scroll.offset_y+scroll.viewport_height)/resolved.cell_height))+1, first, int(snapshot.rows))
+		if ui.scroll_content(ctx, ui.layout_style(.Column, height=max(scroll.viewport_height, resolved.cell_height), clip=true),
+			offset_y=scroll.offset_y, layout_offset_y=scroll.offset_y-f32(first)*resolved.cell_height, label="terminal-rows") {
+			return build_rows(ctx, state, snapshot, resolved, scroll.id, first, last)
+		}
+		return
+	}
 	if list, opened := ui.virtual_list(ctx, int(snapshot.rows), resolved.cell_height,
-		key=ui.key_string("terminal-view-rows"), label=resolved.accessible_label,
+		key=rows_key, label=resolved.accessible_label,
 		focusable=true, current=current); opened {
-		state.scroll_node = list.scroll.id
-		state.visible_first, state.visible_last = list.first, list.last
-		if resolved.interactive_input {
-			_ = alicorn.text_input_target(ctx, state.scroll_node)
+		return build_rows(ctx, state, snapshot, resolved, list.scroll.id, list.first, list.last)
+	}
+	return selection_changed
+}
+
+@(private)
+build_rows :: proc(
+	ctx: ^ui.UI,
+	state: ^State,
+	snapshot: Snapshot,
+	resolved: Options,
+	scroll_node: alicorn.Node_ID,
+	first, last: int,
+) -> (selection_changed: bool) {
+	state.scroll_node = scroll_node
+	state.visible_first, state.visible_last = first, last
+	if resolved.interactive_input {
+		_ = alicorn.text_input_target(ctx, state.scroll_node)
+	}
+	scope_options := alicorn.Interaction_Scope_Options{pointers={.Primary_Down}}
+	if !resolved.interactive_input {
+		scope_options.keys = {.Left, .Right, .Up, .Down, .Page_Up, .Page_Down, .Home, .End}
+	}
+	_ = ui.interaction_scope(ctx, state.scroll_node, rawptr(state), scope_options)
+	for {
+		event, found := ui.interaction_event_next(ctx, state.scroll_node)
+		if !found { break }
+		switch event.kind {
+		case .Key:
+			selection_changed = apply_key(state, snapshot, event) || selection_changed
+		case .Pointer:
+			selection_changed = apply_pointer_event(ctx, state, snapshot, event) || selection_changed
 		}
-		scope_options := alicorn.Interaction_Scope_Options{pointers={.Primary_Down}}
-		if !resolved.interactive_input {
-			scope_options.keys = {.Left, .Right, .Up, .Down, .Page_Up, .Page_Down, .Home, .End}
-		}
-		_ = ui.interaction_scope(ctx, state.scroll_node, rawptr(state), scope_options)
-		for {
-			event, found := ui.interaction_event_next(ctx, state.scroll_node)
-			if !found { break }
-			switch event.kind {
-			case .Key:
-				selection_changed = apply_key(state, snapshot, event) || selection_changed
-			case .Pointer:
-				selection_changed = apply_pointer_event(ctx, state, snapshot, event) || selection_changed
-			}
-		}
-		for row in list.first..<list.last {
-			line, _ := row_text(snapshot, row)
-			row_label := fmt.tprintf("terminal row %d", row+1)
-			row_owner, opened := ui.button_begin(ctx, row_label,
-				key=ui.key_u64(u64(row)+1),
-				style=ui.layout_style(.Column, width=-1, height=resolved.cell_height),
-				focusable=false,
-				presentation=.Custom)
-			if opened {
-				// Alicorn has no inert pointer-hit container. This non-focusable
-				// custom owner is republished as a Group, so it is not advertised as
-				// an activatable Button; its child remains Static_Text.
-				_ = alicorn.semantic_description(ctx, .Group, row_label)
-				build_row(ctx, state, snapshot, row, line, resolved)
-				ui.button_end(ctx, row_owner)
-			}
+	}
+	for row in first..<last {
+		line, _ := row_text(snapshot, row)
+		row_label := fmt.tprintf("terminal row %d", row+1)
+		row_owner, opened := ui.button_begin(ctx, row_label,
+			key=ui.key_u64(u64(row)+1),
+			style=ui.layout_style(.Column, width=-1, height=resolved.cell_height),
+			focusable=false,
+			presentation=.Custom)
+		if opened {
+			// Alicorn has no inert pointer-hit container. This non-focusable
+			// custom owner is republished as a Group, so it is not advertised as
+			// an activatable Button; its child remains Static_Text.
+			_ = alicorn.semantic_description(ctx, .Group, row_label)
+			build_row(ctx, state, snapshot, row, line, resolved)
+			ui.button_end(ctx, row_owner)
 		}
 	}
 	return selection_changed

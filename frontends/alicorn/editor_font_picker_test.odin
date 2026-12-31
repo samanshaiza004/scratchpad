@@ -76,7 +76,7 @@ test_editor_font_picker_virtualization_caps_visible_rows :: proc(t: ^testing.T) 
 	panel_id, panel_key_found := alicorn.node_by_key(&rt, alicorn.key_string("scratchpad-editor-font-picker-panel"), .Container)
 	panel, panel_found := alicorn.node_info(&rt, panel_id)
 	panel_found = panel_found && panel_key_found
-	testing.expect(t, panel_found && panel.bounds.x >= 0 && panel.bounds.y >= 0 && panel.bounds.x+panel.bounds.w <= 360 && panel.bounds.y+panel.bounds.h <= 280 && panel.bounds.w == 312,
+	testing.expect(t, panel_found && panel.bounds.x >= 0 && panel.bounds.y >= 0 && panel.bounds.x+panel.bounds.w <= 360 && panel.bounds.y+panel.bounds.h <= 280 && panel.bounds.w == 360-2*picker_inset(&rt),
 		"the picker panel should remain within a narrow viewport")
 	testing.expect(t, found && list.scroll_content_height == 144*EDITOR_FONT_PICKER_ROW_HEIGHT,
 		"font results should use a virtual list whose extent represents every catalog entry")
@@ -90,16 +90,16 @@ test_editor_font_picker_virtualization_caps_visible_rows :: proc(t: ^testing.T) 
 	capped_panel_id, capped_panel_found := alicorn.node_by_key(&rt, alicorn.key_string("scratchpad-editor-font-picker-panel"), .Container)
 	capped_panel, capped_info_found := alicorn.node_info(&rt, capped_panel_id)
 	testing.expect(t, capped_panel_found && capped_info_found && capped_panel_id == first_panel_id &&
-		capped_panel.bounds.w == 900 && capped_panel.bounds.x >= 0 &&
+		capped_panel.bounds.w == PICKER_WIDTH && capped_panel.bounds.x >= 0 &&
 		capped_panel.bounds.x+capped_panel.bounds.w <= rt.viewport.w,
-		"the panel should preserve identity and stop growing at its 900-unit maximum")
-	rt.viewport = alicorn.Rect{0, 0, 900, 700}
+		"the panel should preserve identity and stop growing at the picker width")
+	rt.viewport = alicorn.Rect{0, 0, 600, 700}
 	alicorn.invalidate_root(&rt, "font-picker viewport shrunk below max width")
 	if !editor_font_picker_test_build_frame(t, &app, &rt) { return }
 	resized_panel_id, resized_panel_found := alicorn.node_by_key(&rt, alicorn.key_string("scratchpad-editor-font-picker-panel"), .Container)
 	resized_panel, resized_info_found := alicorn.node_info(&rt, resized_panel_id)
 	testing.expect(t, resized_panel_found && resized_info_found && resized_panel_id == first_panel_id &&
-		resized_panel.bounds.w == 852 && resized_panel.bounds.x >= 0 &&
+		resized_panel.bounds.w == 600-2*picker_inset(&rt) && resized_panel.bounds.x >= 0 &&
 		resized_panel.bounds.x+resized_panel.bounds.w <= rt.viewport.w,
 		"shrinking below the maximum should release the cap while preserving panel identity")
 	focused_result, focused_result_found := alicorn.node_by_key(&rt, alicorn.key_string("Family 000"), .Button)

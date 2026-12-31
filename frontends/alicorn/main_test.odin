@@ -18,15 +18,15 @@ Workspace_File_Drag_Record :: struct {
 
 // workspace_file_drag_record_start stands in for the native drag-out service.
 // It records a borrowed path (the caller builds it with its temp allocator) and
-// returns false so the retained drag session stays alive for the internal drop
+// reports no native drag so the retained drag session stays alive for the internal drop
 // path this fixture also exercises.
 @(private)
-workspace_file_drag_record_start :: proc(data: rawptr, path: string) -> bool {
+workspace_file_drag_record_start :: proc(data: rawptr, paths: []string) -> alicorn.File_Drag_Outcome {
 	record := cast(^Workspace_File_Drag_Record)data
-	if record == nil { return false }
+	if record == nil || len(paths) == 0 { return .Unavailable }
 	record.calls += 1
-	record.path = path
-	return false
+	record.path = paths[0]
+	return .Unavailable
 }
 
 @(test)
@@ -434,45 +434,45 @@ test_workbench_errors_use_non_reflowing_notice_overlay :: proc(t: ^testing.T) {
 
 
 SCRATCHPAD_WORKBENCH_EXPECTED_COLORS :: [18]alicorn.Color{
-	alicorn.Color{0.16, 0.16, 0.14, 1},
-	alicorn.Color{0.22, 0.22, 0.19, 1},
-	alicorn.Color{0.28, 0.28, 0.24, 1},
-	alicorn.Color{0.92, 0.89, 0.82, 1},
-	alicorn.Color{0.87, 0.85, 0.78, 1},
-	alicorn.Color{0.76, 0.74, 0.67, 1},
-	alicorn.Color{0.56, 0.34, 0.18, 1},
-	alicorn.Color{0.65, 0.41, 0.22, 1},
-	alicorn.Color{0.47, 0.27, 0.15, 1},
-	alicorn.Color{0.98, 0.95, 0.87, 1},
-	alicorn.Color{0.72, 0.52, 0.27, 0.34},
-	alicorn.Color{0.83, 0.63, 0.35, 1},
-	alicorn.Color{0.47, 0.62, 0.47, 1},
-	alicorn.Color{0.39, 0.38, 0.33, 1},
-	alicorn.Color{0.55, 0.24, 0.20, 1},
-	alicorn.Color{0.34, 0.48, 0.34, 1},
-	alicorn.Color{0.19, 0.19, 0.17, 1},
-	alicorn.Color{0.48, 0.46, 0.39, 1},
+	alicorn.Color{0.1176, 0.1098, 0.102, 1},
+	alicorn.Color{0.1608, 0.149, 0.1412, 1},
+	alicorn.Color{0.2196, 0.2039, 0.1922, 1},
+	alicorn.Color{0.9686, 0.9569, 0.9333, 1},
+	alicorn.Color{0.9255, 0.902, 0.8627, 1},
+	alicorn.Color{0.6863, 0.6549, 0.6118, 1},
+	alicorn.Color{0.9255, 0.5412, 0.2941, 1},
+	alicorn.Color{0.9608, 0.6157, 0.3882, 1},
+	alicorn.Color{0.8392, 0.4588, 0.2157, 1},
+	alicorn.Color{0.1373, 0.0784, 0.0392, 1},
+	alicorn.Color{0.9255, 0.5412, 0.2941, 0.28},
+	alicorn.Color{0.9412, 0.6275, 0.4235, 1},
+	alicorn.Color{0.498, 0.6627, 0.5412, 1},
+	alicorn.Color{0.2902, 0.2706, 0.2549, 1},
+	alicorn.Color{0.9373, 0.5608, 0.502, 1},
+	alicorn.Color{0.5608, 0.749, 0.5843, 1},
+	alicorn.Color{0.1608, 0.149, 0.1412, 0.01},
+	alicorn.Color{0.3412, 0.3176, 0.2941, 1},
 }
 
 SCRATCHPAD_PAPER_EXPECTED_COLORS :: [18]alicorn.Color{
-	alicorn.Color{0.92, 0.89, 0.82, 1},
-	alicorn.Color{0.95, 0.93, 0.87, 1},
-	alicorn.Color{0.87, 0.84, 0.76, 1},
-	alicorn.Color{0.94, 0.92, 0.86, 1},
-	alicorn.Color{0.17, 0.17, 0.15, 1},
-	alicorn.Color{0.33, 0.32, 0.27, 1},
-	alicorn.Color{0.51, 0.29, 0.14, 1},
-	alicorn.Color{0.62, 0.36, 0.18, 1},
-	alicorn.Color{0.41, 0.23, 0.13, 1},
-	alicorn.Color{0.98, 0.95, 0.88, 1},
-	alicorn.Color{0.76, 0.57, 0.30, 0.42},
-	alicorn.Color{0.65, 0.40, 0.20, 1},
-	alicorn.Color{0.28, 0.48, 0.34, 1},
-	alicorn.Color{0.70, 0.67, 0.59, 1},
-	alicorn.Color{0.56, 0.22, 0.18, 1},
-	alicorn.Color{0.29, 0.46, 0.32, 1},
-	alicorn.Color{0.86, 0.83, 0.76, 1},
-	alicorn.Color{0.58, 0.55, 0.48, 1},
+	alicorn.Color{0.9176, 0.8941, 0.851, 1},
+	alicorn.Color{0.9843, 0.9765, 0.9608, 1},
+	alicorn.Color{0.9216, 0.898, 0.8588, 1},
+	alicorn.Color{0.9686, 0.9569, 0.9333, 1},
+	alicorn.Color{0.1529, 0.1373, 0.1216, 1},
+	alicorn.Color{0.3961, 0.3647, 0.3294, 1},
+	alicorn.Color{0.698, 0.2863, 0.0588, 1},
+	alicorn.Color{0.7412, 0.3137, 0.0706, 1},
+	alicorn.Color{0.5882, 0.2314, 0.0392, 1},
+	alicorn.Color{1, 1, 1, 1},
+	alicorn.Color{0.9412, 0.6941, 0.5137, 0.45},
+	alicorn.Color{0.7765, 0.3529, 0.1098, 1},
+	alicorn.Color{0.2471, 0.4784, 0.3333, 1},
+	alicorn.Color{0.8235, 0.7882, 0.7333, 1},
+	alicorn.Color{0.6588, 0.2118, 0.1647, 1},
+	alicorn.Color{0.2471, 0.4549, 0.2863, 1},
+	alicorn.Color{0.9216, 0.898, 0.8588, 0.01},
+	alicorn.Color{0.7647, 0.7255, 0.6667, 1},
 }
 @(test)
 test_workbench_and_editor_use_registered_warm_palettes :: proc(t: ^testing.T) {
@@ -765,8 +765,8 @@ test_workbench_cleanup_keeps_actions_in_menus_and_settings :: proc(t: ^testing.T
 		node, found := rt.nodes[node_id]
 		if found && node.key == "empty-editor-quick-open" {
 			empty_workspace_quick_open_found = true
-			testing.expect(t, node.button_variant == .Primary,
-				"Quick Open should be the primary action when a workspace has no open document")
+			testing.expect(t, node.kind == .Button && node.label == "Quick Open…",
+				"Quick Open should be offered when a workspace has no open document")
 		}
 		if found && node.key == "empty-editor-open-terminal" { empty_workspace_terminal_found = true }
 	}
@@ -1283,7 +1283,7 @@ test_workspace_titlebar_switcher_keeps_focus_and_fits_safe_area :: proc(t: ^test
 	}
 	expected_x := f32(8)
 	when ODIN_OS == .Darwin { expected_x = app.window_chrome_metrics.content_start_x }
-	testing.expect(t, path_found && path_text_found && path_text.kind == .Button && search_found && drag_found && search.button_variant == .Quiet &&
+	testing.expect(t, path_found && path_text_found && path_text.kind == .Button && search_found && drag_found && search.label == "Search Workspace" &&
 		path_text.label == "No workspace open" && path.bounds.x >= expected_x && path.bounds.w > 0 && search.bounds.w > 0 &&
 		path.bounds.x+path.bounds.w <= search.bounds.x+1 && abs(search.bounds.x+search.bounds.w-drag.bounds.x) < 1 &&
 		abs(drag.bounds.x+drag.bounds.w-app.workspace_sidebar_width) < 1 && interactive_path && interactive_search && draggable_tail &&
@@ -1411,7 +1411,7 @@ test_scratchpad_buttons_use_explicit_recipe_intents :: proc(t: ^testing.T) {
 		sidebar_style := rt.nodes[sidebar_id].style
 		tabs_style := rt.nodes[panel_tabs_id].style
 		path_style := rt.nodes[workspace_path_id].style
-		testing.expect(t, sidebar_style.padding == 8 && sidebar_style.gap == 6,
+		testing.expect(t, sidebar_style.padding == 8 && sidebar_style.gap == 8,
 			"the workspace sidebar should use compact outer padding and section spacing")
 			when CUSTOM_TITLEBAR {
 				testing.expect(t, tabs_style.height == 32 && tabs_style.gap == 2 && path_style.height == 30,
@@ -1439,7 +1439,7 @@ test_scratchpad_buttons_use_explicit_recipe_intents :: proc(t: ^testing.T) {
 	wrap_semantic, wrap_semantic_found := alicorn.semantic_node_lookup(&rt, wrap_semantic_id)
 	goto_semantic, goto_semantic_found := alicorn.semantic_node_lookup(&rt, goto_semantic_id)
 	testing.expect(t, status_bar_found && status_bar.style.height == alicorn.LAYOUT_SIZE_FIT_CONTENT &&
-		status_bar.style.min_height == 40 && status_bar.bounds.h >= 40,
+		status_bar.style.min_height == 32 && status_bar.bounds.h >= 32,
 		"the editor status toolbar should opt into Row content-height measurement and contain its padded controls")
 	adaptive := alicorn.adaptive_selection_state(&rt, status_responsive_id)
 	wide_fits, wide_overflow := scratchpad_test_status_contents_fit(&rt, status_bar_id)

@@ -93,11 +93,19 @@ scratchpad_structural_material :: proc(app: ^App) -> alicorn.Material_ID {
 	return alicorn.MATERIAL_FLAT
 }
 
-// Workbench Relief opts selected controls and small overlay surfaces into
-// uniform radii. Structural pane boundaries and the document canvas stay square.
+// Surfaces are rounded in every treatment. The treatments differ in depth: Flat
+// has none, Standard has soft shadows, and Relief has bevelled edges.
 scratchpad_surface_shape :: proc(app: ^App, radius: f32) -> alicorn.Surface_Shape {
-	if app != nil && (app.surface_treatment == .Workbench_Relief || app.theme_choice == .Workbench_Relief) {
-		return alicorn.Surface_Shape{kind=.Rounded_Rectangle, corner_radius=radius}
-	}
-	return alicorn.Surface_Shape{kind=.Rectangle}
+	return alicorn.Surface_Shape{kind=.Rounded_Rectangle, corner_radius=radius}
+}
+
+scratchpad_relief_active :: proc(app: ^App) -> bool {
+	return app != nil && (app.surface_treatment == .Workbench_Relief || app.theme_choice == .Workbench_Relief)
+}
+
+// scratchpad_shadow is the shadow under a sheet or a panel, where the chosen
+// treatment has one. Relief's material brings its own.
+scratchpad_shadow :: proc(app: ^App, shadow: alicorn.Surface_Shadow) -> alicorn.Surface_Shadow {
+	if app == nil || scratchpad_relief_active(app) || app.surface_treatment == .Flat || app.theme_choice == .Flat { return {} }
+	return shadow
 }

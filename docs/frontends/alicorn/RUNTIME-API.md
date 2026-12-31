@@ -27,6 +27,7 @@ semantic set helpers, which are plain `bit_set` literals.
 | `visual_part_attach`, `visual_part_core`, `visual_part_extension_id`, `position_child`, `positioned` | `alicorn:ui` cannot author the parts of a custom control or place a child at a point. |
 | `application_services` | `alicorn:ui` performs host requests but cannot say beforehand whether the window supports one, which Paste, Copy and a native file drag need to know. |
 | `surface_shape_rounded_corners` | `alicorn:ui` has no way to build a surface shape. |
+| `surface_begin`, `container_scope_record` | A `ui.surface` cannot cast a shadow, so `sheet_begin` opens one here. |
 | `semantic_collection_begin`, `semantic_collection_item` | `alicorn:ui` cannot publish a virtualized list as a collection. |
 
 ## Advanced
@@ -49,7 +50,9 @@ semantic set helpers, which are plain `bit_set` literals.
 | `style_theme_color`, `style_extension_color`, `style_extension_color_role_id`, `style_environment_color`, `color_contrast_ratio`, `style_theme_motion_policy`, `style_material_register`, `style_root_accessibility_observation_get` | Reading a named theme (the workbench and the editor can differ) rather than the one in scope, checking a derived colour can be read, reading the text size and contrast preference, and registering materials. |
 | `style_theme_replace_prepare`, `style_theme_replace_commit`, `style_theme_replace_abort` | Replacing several themes as one transaction. |
 | `gpu_surface_context`, `gpu_surface_update_geometry` | The commit graph is drawn on a GPU surface. |
+| `font_file_load_bytes`, `font_face_load`, `font_face_add_fallback`, `font_face_has_fallback` | The terminal borrows Menlo for prompt symbols the editor font lacks. |
 | `font_load_bytes`, `font_load_italic_bytes`, `image_load_bytes`, `image_decode_bytes`, `image_adopt_decoded`, `image_decoded_destroy`, `image_release`, `image_resolve` | Loading fonts and images, including decoding on a worker. |
+| `display_scale` | The terminal tells its shell the cell size in pixels after layout, without a description. |
 | `notice_post`, `notice_dismiss` | Posting a notice from a handler. |
 | `new_runtime`, `destroy_runtime` | Floating editor windows own a second Runtime. |
 

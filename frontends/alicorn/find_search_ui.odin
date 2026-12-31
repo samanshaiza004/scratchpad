@@ -83,11 +83,8 @@ find_query_build :: proc(app: ^App, ui: ^gui.UI) -> alicorn.Text_Field_Response 
 		}
 	}
 	find_text_history_initialize(&app.find_query_edit_history, app.find_query.text)
-	response := gui.text_field(
-		ui, "Find", &app.find_query, key=gui.key_string(FIND_QUERY_KEY),
-		style=gui.layout_style(.Row, grow=1, height=scaled(ui, 36)),
-		text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
-	)
+	response := field_frame(ui, "Find", &app.find_query, gui.key_string(FIND_QUERY_KEY),
+		gui.layout_style(.Row, grow=1, height=scaled(ui, 32)), TEXT_BODY, "Find")
 	app.find_query_node = response.node
 	// Refresh after committed input is adopted so result counts, highlights,
 	// and selection all use this description's query. Preedit stays in Alicorn.
@@ -322,10 +319,43 @@ scratchpad_text_field :: proc(
 	key: gui.UI_Key,
 	style: alicorn.Layout_Style,
 	text_style: alicorn.Text_Style = alicorn.DEFAULT_TEXT_STYLE,
+	hint := "",
 ) -> gui.Text_Field_Response {
 	if !buffer.initialized { _ = scratchpad_text_set(buffer, "") }
-	response := gui.text_field(ui, label, buffer, key=key, style=style, text_style=text_style, label_visible=false)
-	return response
+	return field_frame(ui, label, buffer, key, style, text_style, hint)
+}
+
+// field_frame is a text field with a rounded edge, which takes the focus colour
+// while the person types in it. Alicorn's own fields are square. hint is shown
+// while the field is empty; the field's label is what assistive tools read.
+field_frame :: proc(ui: ^gui.UI, label: string, buffer: ^gui.Text_Buffer, key: gui.UI_Key, style: alicorn.Layout_Style, text_style: alicorn.Text_Style, hint := "") -> (response: gui.Text_Field_Response) {
+	outer := style
+	outer.direction, outer.padding, outer.gap, outer.align = .Row, 0, 0, .Center
+	fill := gui.style_color(ui, .Subtle_Surface)
+	frame, open := gui.surface_begin(ui, outer, key=gui.key_string(fmt.tprintf("field-frame-%s", label)), label="field-frame",
+		shape={kind=.Rounded_Rectangle, corner_radius=CONTROL_RADIUS}, fill=fill)
+	if !open { return }
+	defer gui.surface_end(ui, frame)
+	// The field is square, so it keeps clear of the round corners.
+	if gui.column(ui, width=3, height=1, label="field-frame-space") {}
+	inner := gui.layout_style(.Row, grow=1, height=max(style.height-4, 1), clip=true)
+	response = gui.text_field(ui, label, buffer, key=key, style=inner, text_style=text_style, label_visible=false, focus_visual=.Content)
+	if gui.column(ui, width=3, height=1, label="field-frame-space") {}
+	focused := response.node != 0 && alicorn.focused_node(ui.runtime) == response.node
+	edge := gui.style_color(ui, .Focus if focused else .Border)
+	if hint != "" && buffer.text == "" && !field_composing(ui.runtime, response.node) {
+		if gui.row(ui, width=FIT, height=style.height, align=.Center, label="field-hint") {
+			_ = alicorn.position_child(ui, gui.current_container(ui), alicorn.positioned(14, 0))
+			gui.text(ui, hint, style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=text_style, color=gui.style_color(ui, .Muted_Text), decorative=true)
+		}
+	}
+	fill.a = 0
+	if gui.surface(ui, gui.layout_style(.Row, height=style.height), key="field-edge", label="field-edge",
+		shape={kind=.Rounded_Rectangle, corner_radius=CONTROL_RADIUS}, fill=fill,
+		stroke=gui.border(1.5 if focused else 1, edge)) {
+		_ = alicorn.position_child(ui, gui.current_container(ui), alicorn.positioned(0, 0, width_mode=.Fill_Available))
+	}
+	return
 }
 
 find_set_message :: proc(value: ^string, message: string) {
@@ -1734,4 +1764,11 @@ workspace_search_activate_result :: proc(app: ^App, rt: ^alicorn.Runtime, result
 	}
 	bridge.backend_command_result_destroy(&response, context.allocator)
 	return true
+}
+
+// field_composing reports whether an input method is composing in a field, whose
+// text stays with Alicorn until it is committed.
+field_composing :: proc(rt: ^alicorn.Runtime, id: alicorn.Node_ID) -> bool {
+	state, found := alicorn.text_field_interaction(rt, id)
+	return found && state.composition_active
 }

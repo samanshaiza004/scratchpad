@@ -37,9 +37,13 @@ TEXT_CAPTION :: alicorn.Text_Style{font_size=11, overflow=.Ellipsis}
 TEXT_LABEL   :: alicorn.Text_Style{font_size=11, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis}
 TEXT_SMALL   :: alicorn.Text_Style{font_size=12, overflow=.Ellipsis}
 TEXT_GROUP   :: alicorn.Text_Style{font_size=12, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis}
+TEXT_BODY    :: alicorn.Text_Style{font_size=13, overflow=.Ellipsis}
+TEXT_NOTE    :: alicorn.Text_Style{font_size=13, overflow=.Wrap}
+TEXT_CONTROL :: alicorn.Text_Style{font_size=14, overflow=.Ellipsis}
+TEXT_PICKER  :: alicorn.Text_Style{font_size=14, overflow=.Ellipsis}
 TEXT_STRONG  :: alicorn.Text_Style{font_size=13, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis}
 TEXT_TITLE   :: alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis}
-TEXT_HEADING :: alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis}
+TEXT_HEADING :: alicorn.Text_Style{font_size=22, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis}
 
 // centered_text is one line in the middle of a column. Plain text fills the
 // column's width, so its words would start at the left edge.

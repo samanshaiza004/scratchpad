@@ -33,6 +33,8 @@ Options :: struct {
 	row_gap:            f32,
 	indent_width:       f32,
 	chevron_size:       f32,
+	// label_font_size sets the text size. Zero keeps the theme's.
+	label_font_size:    f32,
 	icon_size:          f32,
 	semantic_namespace:     u64,
 	scroll_restore:       alicorn.Scroll_Restore_Request,
@@ -257,7 +259,7 @@ row_build :: proc(ctx: ^ui.UI, state: ^State, item: Item, index: int, options: O
 	label_node := ui.text(ctx, item.label,
 		key=alicorn.key_string("tree-label"),
 		style=ui.layout_style(.Row, grow=1),
-		text_style=alicorn.Text_Style{overflow=.Ellipsis},
+		text_style=alicorn.Text_Style{font_size=options.label_font_size, overflow=.Ellipsis},
 		color=label_color,
 	)
 	if options.label_paint_proc != nil && label_node != 0 {

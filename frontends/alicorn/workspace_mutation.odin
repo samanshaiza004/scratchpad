@@ -152,39 +152,39 @@ workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI) {
 	if app.workspace_mutation_kind == .Move { label = "Move" }
 	if app.workspace_mutation_kind == .Trash { label = "Move to Trash" }
 	if app.workspace_mutation_kind == .Trash {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-trash-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-trash-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("workspace-trash-dialog"), "workspace-trash-dialog", gui.layout_style(.Column, width=500, height=220, padding=22, gap=12, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("workspace-trash-dialog"), "workspace-trash-dialog", gui.layout_style(.Column, width=500, height=FIT, padding=22, gap=10, clip=true))
 			defer gui.surface_end(ui, dialog)
-			gui.text(ui, "Move this workspace item to the operating system Trash?")
-			gui.text(ui, app.workspace_mutation_source)
+			dialog_title(ui, "Move this workspace item to the operating system Trash?")
+			dialog_path(ui, app.workspace_mutation_source)
 			if app.workspace_mutation_queued {
-				gui.text(ui, "Waiting for pending editor changes to finish…")
-				if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
+				dialog_note(ui, "Waiting for pending editor changes to finish…")
+				if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 					workspace_mutation_cancel(app, rt)
 				}
 			} else if app.workspace_mutation_dirty {
 				count := workspace_mutation_dirty_document_count(app)
-				gui.text(ui, fmt.tprintf("%d open document(s) have unsaved changes.", count))
-				if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
-				if gui.row(ui, label="workspace-trash-dirty-actions", height=38, gap=8, align=.Center) {
-					if gui.button(ui, "Save & Trash", key="workspace-trash-save", width=128, height=34) {
+				dialog_note(ui, fmt.tprintf("%d open document(s) have unsaved changes.", count))
+				if app.workspace_mutation_error != "" { dialog_note(ui, app.workspace_mutation_error, .Danger) }
+				if gui.row(ui, label="workspace-trash-dirty-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+					if gui.button(ui, "Save & Trash", key="workspace-trash-save", width=128, height=32, text_style=TEXT_CONTROL) {
 						workspace_mutation_save_and_trash(app, rt)
 					}
-					if gui.button(ui, "Discard & Trash", key="workspace-trash-discard", width=138, height=34) {
+					if gui.button(ui, "Discard & Trash", key="workspace-trash-discard", width=138, height=32, text_style=TEXT_CONTROL) {
 						workspace_mutation_submit(app, rt, true)
 					}
-					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
+					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 						workspace_mutation_cancel(app, rt)
 					}
 				}
 			} else {
-				if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
-				if gui.row(ui, label="workspace-trash-actions", height=38, gap=8, align=.Center) {
-					if gui.button(ui, "Move to Trash", key="workspace-trash-confirm", width=132, height=34) {
+				if app.workspace_mutation_error != "" { dialog_note(ui, app.workspace_mutation_error, .Danger) }
+				if gui.row(ui, label="workspace-trash-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+					if gui.button(ui, "Move to Trash", key="workspace-trash-confirm", width=132, height=32, text_style=TEXT_CONTROL) {
 						workspace_mutation_submit(app, rt, false)
 					}
-					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=34, variant=.Quiet) {
+					if gui.button(ui, "Cancel", key="workspace-trash-cancel", width=88, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 						workspace_mutation_cancel(app, rt)
 					}
 					_ = gui.initial_focus(ui)
@@ -194,26 +194,26 @@ workspace_mutation_build_dialog :: proc(app: ^App, ui: ^gui.UI) {
 		return
 	}
 
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-mutation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("workspace-mutation-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("workspace-mutation-dialog"), "workspace-mutation-dialog", gui.layout_style(.Column, width=500, height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=320, padding=22, gap=12, align=.Start, clip=true))
+		dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("workspace-mutation-dialog"), "workspace-mutation-dialog", gui.layout_style(.Column, width=500, height=FIT, max_height=420, padding=22, gap=10, clip=true))
 		defer gui.surface_end(ui, dialog)
-		gui.text(ui, label)
+		dialog_title(ui, label)
 		if app.workspace_mutation_queued {
-			gui.text(ui, "Waiting for pending editor changes to finish…")
+			dialog_note(ui, "Waiting for pending editor changes to finish…")
 		} else if app.workspace_mutation_kind == .Move {
-			gui.text(ui, fmt.tprintf("Move %s to a workspace-relative destination path.", app.workspace_mutation_source))
+			dialog_note(ui, fmt.tprintf("Move %s to a workspace-relative destination path.", app.workspace_mutation_source))
 			app.workspace_mutation_name_node = scratchpad_text_field(ui, "Destination path", &app.workspace_mutation_name, gui.key_string("workspace-mutation-destination"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		} else {
-			if app.workspace_mutation_kind == .Rename { gui.text(ui, app.workspace_mutation_source) }
+			if app.workspace_mutation_kind == .Rename { dialog_path(ui, app.workspace_mutation_source) }
 			app.workspace_mutation_name_node = scratchpad_text_field(ui, "Name", &app.workspace_mutation_name, gui.key_string("workspace-mutation-name"), gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
 		}
-		if app.workspace_mutation_error != "" { gui.text(ui, app.workspace_mutation_error) }
-		if gui.row(ui, label="workspace-mutation-actions", height=38, gap=8, align=.Center) {
-			if gui.button(ui, "Cancel", key="workspace-mutation-cancel", width=88, height=34, variant=.Quiet) {
+		if app.workspace_mutation_error != "" { dialog_note(ui, app.workspace_mutation_error, .Danger) }
+		if gui.row(ui, label="workspace-mutation-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+			if gui.button(ui, "Cancel", key="workspace-mutation-cancel", width=88, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 				workspace_mutation_cancel(app, rt)
 			}
-			if !app.workspace_mutation_queued && gui.button(ui, label if app.workspace_mutation_kind == .Rename || app.workspace_mutation_kind == .Move else "Create", key="workspace-mutation-confirm", width=118, height=34, variant=.Primary) {
+			if !app.workspace_mutation_queued && gui.button(ui, label if app.workspace_mutation_kind == .Rename || app.workspace_mutation_kind == .Move else "Create", key="workspace-mutation-confirm", width=118, height=32, text_style=TEXT_CONTROL, variant=.Primary) {
 				workspace_mutation_submit(app, rt, false)
 			}
 		}

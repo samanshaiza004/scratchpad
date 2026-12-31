@@ -18,7 +18,7 @@ Cut_Text_Case :: struct {
 
 // A usual window and a narrow one, each at both text sizes.
 CUT_TEXT_CASES :: [4]Cut_Text_Case{{1200, 760, 1}, {1200, 760, 2}, {760, 600, 1}, {760, 600, 2}}
-CUT_TEXT_USER_DATA :: [4]string{"a-rather-long-branch-name", "split the application entry point", "C:/connected-titlebar-fixture", "branch  main  · HEAD"}
+CUT_TEXT_USER_DATA :: [6]string{"aaaaaaa  ·  A", "connected-titlebar-fixture", "a-rather-long-branch-name", "split the application entry point", "C:/connected-titlebar-fixture", "branch  main  · HEAD"}
 
 cut_text_expect_none :: proc(t: ^testing.T, rt: ^alicorn.Runtime, window: Cut_Text_Case, scene: string) {
 	order, ok := alicorn.retained_node_order(rt)

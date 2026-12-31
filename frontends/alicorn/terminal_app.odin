@@ -20,7 +20,7 @@ TERMINAL_MAX_SNAPSHOT_BYTES :: 1 * 1024 * 1024
 TERMINAL_INITIAL_COLS :: u16(80)
 TERMINAL_INITIAL_ROWS :: u16(24)
 TERMINAL_FONT_SIZE :: f32(13)
-TERMINAL_INSET :: f32(10)
+TERMINAL_INSET :: f32(14)
 
 TERMINAL_FRAME_OUTPUT :: u8(1)
 TERMINAL_FRAME_EXIT :: u8(2)
@@ -59,8 +59,15 @@ when SCRATCHPAD_TERMINAL_ENABLED {
 		tv_terminal_free :: proc "c" (terminal: rawptr) ---
 		tv_terminal_write :: proc "c" (terminal: rawptr, bytes: ^u8, len: uintptr) -> i32 ---
 		tv_terminal_resize_cells :: proc "c" (terminal: rawptr, cols: u16, rows: u16, cell_width_px: u16, cell_height_px: u16) -> i32 ---
+		tv_terminal_set_colors :: proc "c" (terminal: rawptr, foreground, background, cursor, ansi: ^u8) -> i32 ---
 		tv_terminal_snapshot_styled :: proc "c" (terminal: rawptr, out: ^u8, cap: uintptr, len: ^uintptr) -> i32 ---
 	}
+}
+
+// Terminal_Colors is what a program gets when it does not choose its own.
+Terminal_Colors :: struct {
+	foreground, background, cursor: [3]u8,
+	ansi: [16][3]u8,
 }
 
 Scratchpad_Terminal :: struct {
@@ -83,6 +90,12 @@ Scratchpad_Terminal :: struct {
 	requested_cell_width_px, requested_cell_height_px: u16,
 	cell_width, cell_height: f32,
 	metric_font_generation: u64,
+	metric_font_size: f32,
+	// colors is guarded by mutex. The reader thread applies it, and
+	// requested_colors is what it was last asked to apply.
+	colors, requested_colors: Terminal_Colors,
+	opened: bool,
+	symbol_font_loaded: bool,
 	started: bool,
 	finished: bool,
 	start_requested: bool,
@@ -114,6 +127,13 @@ terminal_record_error :: proc(state: ^Scratchpad_Terminal, message: string) {
 when SCRATCHPAD_TERMINAL_ENABLED {
 terminal_publish_snapshot :: proc(state: ^Scratchpad_Terminal, terminal: rawptr, scratch: []u8) -> bool {
 	length: uintptr
+	sync.mutex_lock(&state.mutex)
+	colors := state.colors
+	sync.mutex_unlock(&state.mutex)
+	if terminal != nil && colors != {} &&
+	   tv_terminal_set_colors(terminal, &colors.foreground[0], &colors.background[0], &colors.cursor[0], &colors.ansi[0][0]) != 0 {
+		return false
+	}
 	if terminal == nil || len(scratch) < terminal_view.TVS2_HEADER_SIZE ||
 	   tv_terminal_snapshot_styled(terminal, &scratch[0], uintptr(len(scratch)), &length) != 0 ||
 	   length < uintptr(terminal_view.TVS2_HEADER_SIZE) || length > uintptr(len(scratch)) {
@@ -273,9 +293,7 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 			terminal_state_finished_set(state, true)
 			return false
 		}
-		workspace := app.backend.state.workspace_root
-		if workspace == "" { workspace = app.workspace_path }
-		if workspace == "" { workspace = "." }
+		workspace := terminal_workspace(app)
 		control_read, control_write, control_error := os.pipe()
 		if control_error != nil {
 			terminal_record_error(state, "Could not create the terminal control pipe")
@@ -449,21 +467,33 @@ terminal_stop :: proc(state: ^Scratchpad_Terminal) {
 	state.presented_revision=0
 }
 
-terminal_snapshot_adopt :: proc(app: ^App) {
-	if app == nil { return }
+// terminal_frame_adopt runs before each description. The reader thread wakes the
+// window for output only while a terminal is shown, so one that has just come
+// into view first takes what it missed. Everything later arrives through a wake.
+terminal_frame_adopt :: proc(app: ^App) {
 	state := &app.terminal
+	shown := app_workbench_view_kind_rendered(app, .Terminal)
 	sync.mutex_lock(&state.mutex)
-	state.notify_ui = app_workbench_view_kind_rendered(app, .Terminal)
+	appeared := shown && !state.notify_ui
+	state.notify_ui = shown
 	sync.mutex_unlock(&state.mutex)
+	if appeared { _ = terminal_snapshot_adopt(state) }
+}
+
+// terminal_snapshot_adopt takes the newest snapshot, and reports whether there
+// was one.
+terminal_snapshot_adopt :: proc(state: ^Scratchpad_Terminal) -> (adopted: bool) {
 	if len(state.presented_bytes) == 0 || len(state.shared_bytes) == 0 { return }
 	sync.mutex_lock(&state.mutex)
 	if state.shared_revision > state.presented_revision && state.shared_length > 0 && state.shared_length <= len(state.presented_bytes) {
 		mem.copy(rawptr(&state.presented_bytes[0]), rawptr(&state.shared_bytes[0]), state.shared_length)
 		state.presented_length = state.shared_length
 		state.presented_revision = state.shared_revision
+		adopted = true
 	}
 	state.wake_pending = false
 	sync.mutex_unlock(&state.mutex)
+	return
 }
 
 terminal_snapshot_current :: proc(state: ^Scratchpad_Terminal) -> (terminal_view.Snapshot, terminal_view.Decode_Error) {
@@ -475,17 +505,18 @@ terminal_snapshot_current :: proc(state: ^Scratchpad_Terminal) -> (terminal_view
 	return terminal_view.decode_tvs1(bytes)
 }
 
-terminal_metrics_update :: proc(state: ^Scratchpad_Terminal, rt: ^alicorn.Runtime) {
+terminal_metrics_update :: proc(state: ^Scratchpad_Terminal, rt: ^alicorn.Runtime, font_size: f32) {
 	if state == nil || rt == nil { return }
-	run, ok := alicorn.runtime_text_run_build(rt, "MMMMMMMM", size=TERMINAL_FONT_SIZE,
+	run, ok := alicorn.runtime_text_run_build(rt, "MMMMMMMM", size=font_size,
 		font=.Monospace, overflow=.Clip, allocator=context.temp_allocator, scratch_allocator=context.temp_allocator)
 	if !ok { return }
 	defer alicorn.text_run_destroy(&run)
 	if len(run.lines) == 0 || run.width <= 0 || run.lines[0].height <= 0 { return }
-	if state.metric_font_generation == run.font_generation && state.cell_width > 0 && state.cell_height > 0 { return }
+	if state.metric_font_generation == run.font_generation && state.metric_font_size == font_size && state.cell_width > 0 && state.cell_height > 0 { return }
 	state.cell_width = run.width/8
 	state.cell_height = run.lines[0].height
 	state.metric_font_generation = run.font_generation
+	state.metric_font_size = font_size
 }
 
 terminal_state_finished :: proc(state: ^Scratchpad_Terminal) -> bool {
@@ -518,6 +549,43 @@ terminal_status_copy :: proc(state: ^Scratchpad_Terminal, allocator := context.t
 	return owned
 }
 
+// terminal_font_size follows the editor's text size, one step smaller.
+terminal_font_size :: proc(app: ^App) -> f32 {
+	return TERMINAL_FONT_SIZE*editor_text_scale_effective(app)
+}
+
+// terminal_session_bar_build says which shell this is and where it runs, with
+// what can be done to it on the right.
+terminal_session_bar_build :: proc(app: ^App, ui: ^gui.UI, running: bool) {
+	state := &app.terminal
+	muted := gui.style_color(ui, .Muted_Text)
+	if gui.row(ui, label="terminal-workbench-toolbar", width=-1, height=scaled(ui, 38), padding=6, gap=8, align=.Center) {
+		if gui.column(ui, label="terminal-toolbar-space", width=2, height=1) {}
+		_ = gui.icon(ui, .Terminal, size=16)
+		gui.text(ui, "zsh", style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=TEXT_STRONG, color=gui.style_color(ui, .Text))
+		gui.text(ui, path_home_relative(terminal_workspace(app)), style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_SMALL, color=muted)
+		if running {
+			if glyph_button(ui, "Restart Shell", .Refresh, gui.key_string("terminal-restart")) {
+				state.start_requested = true
+			}
+			if glyph_button(ui, "End Shell", .Trash, gui.key_string("terminal-stop")) {
+				state.start_requested = false
+				state.stop_requested = true
+			}
+		} else if !state.start_requested {
+			gui.text(ui, "Ended", style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=TEXT_SMALL, color=muted)
+			if gui.button(ui, "Start Shell", key="terminal-start", height=scaled(ui, 26), variant=.Toolbar, text_style=TEXT_STRONG) {
+				state.start_requested = true
+			}
+		}
+	}
+}
+
+terminal_workspace :: proc(app: ^App) -> string {
+	if app.backend.state.workspace_root != "" { return app.backend.state.workspace_root }
+	return app.workspace_path if app.workspace_path != "" else "."
+}
+
 terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 	if app == nil || ui == nil { return }
 	rt := gui.runtime_of(ui)
@@ -530,39 +598,40 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 		}
 		return
 	} else {
+		// A shell starts the first time someone opens a terminal, not with the
+		// window. One that was ended stays ended until it is started again.
+		if !state.opened {
+			state.opened = true
+			state.start_requested = true
+		}
+		running := state.started && !terminal_state_finished(state)
 		if gui.column(ui, label="terminal-workbench", width=-1, height=-1, grow=1, gap=0) {
-		if gui.row(ui, label="terminal-workbench-toolbar", width=-1, height=36, padding=6, gap=8, align=.Center, justify=.End) {
-			if state.started && !terminal_state_finished(state) {
-				if gui.button(ui, "Stop", key="terminal-stop", width=72, height=26, variant=.Quiet) {
-					state.start_requested = false
-					state.stop_requested = true
+			terminal_session_bar_build(app, ui, running)
+			if message := terminal_status_copy(state); message != "" {
+				defer delete(message, context.temp_allocator)
+				if gui.row(ui, label="terminal-workbench-error-row", height=FIT, padding=TERMINAL_INSET) {
+					gui.text(ui, message, key="terminal-workbench-error", style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_SMALL, color=gui.style_color(ui, .Danger))
 				}
-			} else if gui.button(ui, "Start Shell", key="terminal-start", width=104, height=26, variant=.Toolbar) {
-				state.start_requested = true
 			}
-		}
-		if message := terminal_status_copy(state); message != "" {
-			defer delete(message, context.temp_allocator)
-			gui.text(ui, message, key="terminal-workbench-error", size=12, color=gui.style_color(ui, .Danger))
-		}
-		if snapshot, decode_error := terminal_snapshot_current(state); decode_error == .None {
-			terminal_metrics_update(state, rt)
-			if gui.column(ui, label="terminal-screen-inset", width=-1, height=-1, grow=1, padding=TERMINAL_INSET) {
-				_ = terminal_view.build(ui, &state.viewer, snapshot, gui.key_string("scratchpad-live-terminal"),
-					terminal_view.Options{
-						accessible_label="Scratchpad terminal",
-						row_height=state.cell_height,
-						font_size=TERMINAL_FONT_SIZE,
-						cell_width=state.cell_width,
-						cell_height=state.cell_height,
-						interactive_input=true,
-					})
+			if snapshot, decode_error := terminal_snapshot_current(state); decode_error == .None {
+				terminal_metrics_update(state, rt, terminal_font_size(app))
+				if gui.column(ui, label="terminal-screen-inset", width=-1, height=-1, grow=1, padding=TERMINAL_INSET) {
+					_ = terminal_view.build(ui, &state.viewer, snapshot, gui.key_string("scratchpad-live-terminal"),
+						terminal_view.Options{
+							accessible_label="Scratchpad terminal",
+							row_height=state.cell_height,
+							font_size=terminal_font_size(app),
+							cell_width=state.cell_width,
+							cell_height=state.cell_height,
+							interactive_input=true,
+							unfocused=!running || state.viewer.scroll_node == 0 || alicorn.focused_node(rt) != state.viewer.scroll_node,
+						})
+				}
+			} else if state.presented_length > 0 {
+				gui.text(ui, fmt.tprintf("Cannot display terminal snapshot %d (%v)", state.presented_revision, decode_error), color=gui.style_color(ui, .Danger))
+			} else if gui.column(ui, label="terminal-waiting", height=-1, grow=1, padding=TERMINAL_INSET) {
+				gui.text(ui, "Starting the shell…" if running || state.start_requested else "The shell has ended.", text_style=TEXT_SMALL, color=gui.style_color(ui, .Muted_Text))
 			}
-		} else if state.presented_length > 0 {
-			gui.text(ui, fmt.tprintf("Cannot display terminal snapshot %d (%v)", state.presented_revision, decode_error), color=gui.style_color(ui, .Danger))
-		} else if state.started {
-			gui.text(ui, "Waiting for terminal output…", color=gui.style_color(ui, .Muted_Text))
-		}
 		}
 	}
 	_ = rt
@@ -609,7 +678,14 @@ scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			alicorn.invalidate_root(rt, "Scratchpad terminal is disabled")
 		}
 	}
-	if !state.started || terminal_state_finished(state) || state.viewer.scroll_node == 0 { return }
+	if state.started || app.capture_chrome { terminal_symbol_font_load(app, rt) }
+	if !state.started { return }
+
+	colors := terminal_colors(app, rt)
+	sync.mutex_lock(&state.mutex)
+	state.colors = colors
+	sync.mutex_unlock(&state.mutex)
+	if terminal_state_finished(state) || state.viewer.scroll_node == 0 { return }
 	info, found := alicorn.node_info(rt, state.viewer.scroll_node)
 	if !found || info.bounds.w <= 0 || info.bounds.h <= 0 || state.cell_width <= 0 || state.cell_height <= 0 { return }
 	cols := u16(max(1, int(info.bounds.w/state.cell_width)))
@@ -620,7 +696,10 @@ scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	cell_width_px := u16(clamp(int(state.cell_width*dpi_scale+0.5), 1, 65535))
 	cell_height_px := u16(clamp(int(state.cell_height*dpi_scale+0.5), 1, 65535))
 	if cols == state.requested_cols && rows == state.requested_rows &&
-		cell_width_px == state.requested_cell_width_px && cell_height_px == state.requested_cell_height_px { return }
+		cell_width_px == state.requested_cell_width_px && cell_height_px == state.requested_cell_height_px &&
+		colors == state.requested_colors { return }
+	// The worker answers every request, also one for the same size, and the answer
+	// makes the reader thread redraw in the current colours.
 	payload: [8]u8
 	terminal_put_u16le(payload[0:2], cols)
 	terminal_put_u16le(payload[2:4], rows)
@@ -631,6 +710,73 @@ scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		state.requested_rows = rows
 		state.requested_cell_width_px = cell_width_px
 		state.requested_cell_height_px = cell_height_px
+		state.requested_colors = colors
+	}
+}
+
+// terminal_colors derives a terminal's sixteen colours from the editor theme, so
+// a prompt looks like the code beside it. Each keeps its usual meaning and is
+// moved towards the text colour only as far as reading it on the paper needs.
+terminal_colors :: proc(app: ^App, rt: ^alicorn.Runtime) -> (colors: Terminal_Colors) {
+	theme := app.editor_theme
+	role :: proc(rt: ^alicorn.Runtime, theme: alicorn.Style_Theme_ID, id: alicorn.Style_Color_Role) -> alicorn.Color {
+		return alicorn.style_theme_color(rt, theme, id)
+	}
+	syntax :: proc(rt: ^alicorn.Runtime, theme: alicorn.Style_Theme_ID, kind: u32) -> alicorn.Color {
+		id, fallback, _ := editor_presentation_code_style(kind)
+		if color, found := alicorn.style_extension_color(rt, theme, id); found { return color }
+		return alicorn.style_theme_color(rt, theme, fallback)
+	}
+	bytes :: proc(color: alicorn.Color) -> [3]u8 {
+		return {u8(clamp(color.r, 0, 1)*255+0.5), u8(clamp(color.g, 0, 1)*255+0.5), u8(clamp(color.b, 0, 1)*255+0.5)}
+	}
+	paper := role(rt, theme, .Editor_Background)
+	if value, found := alicorn.style_extension_color(rt, theme, scratchpad_editor_paper_surface_role()); found { paper = value }
+	text, muted := role(rt, theme, .Text), role(rt, theme, .Muted_Text)
+	minimum := text_contrast_minimum(app, rt)
+	hues := [6]alicorn.Color{
+		role(rt, theme, .Danger), role(rt, theme, .Success), syntax(rt, theme, EDITOR_PRESENTATION_CODE_CONSTANT),
+		syntax(rt, theme, EDITOR_PRESENTATION_CODE_FUNCTION), syntax(rt, theme, EDITOR_PRESENTATION_CODE_KEYWORD),
+		syntax(rt, theme, EDITOR_PRESENTATION_CODE_TYPE),
+	}
+	for hue, index in hues {
+		ink := readable_ink(hue, text, paper, minimum)
+		colors.ansi[index+1] = bytes(ink)
+		colors.ansi[index+9] = bytes(readable_ink(gui.color_mix(ink, text, 0.18), text, paper, minimum))
+	}
+	quiet := bytes(readable_ink(muted, text, paper, minimum))
+	// On a dark paper black is a background and white is ink. On a light one they
+	// change places.
+	dark := alicorn.color_contrast_ratio(paper, {1, 1, 1, 1}) > alicorn.color_contrast_ratio(paper, {0, 0, 0, 1})
+	colors.ansi[0] = bytes(role(rt, theme, .Border) if dark else text)
+	colors.ansi[7] = bytes(text) if dark else quiet
+	colors.ansi[8] = quiet
+	colors.ansi[15] = bytes(text)
+	colors.foreground, colors.background = bytes(text), bytes(paper)
+	colors.cursor = bytes(role(rt, theme, .Accent))
+	return
+}
+
+TERMINAL_SYMBOL_FONT_PATH :: "/System/Library/Fonts/Menlo.ttc"
+
+// terminal_symbol_font_load adds Menlo behind the monospace font. Shell prompts
+// use arrows and marks, such as ➜ and ❯, that neither the bundled font nor SF
+// Mono has.
+terminal_symbol_font_load :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	state := &app.terminal
+	if state.symbol_font_loaded { return }
+	state.symbol_font_loaded = true
+	when ODIN_OS == .Darwin {
+		data, read_error := os.read_entire_file(TERMINAL_SYMBOL_FONT_PATH, context.temp_allocator)
+		if read_error != nil { return }
+		defer delete(data, context.temp_allocator)
+		file := alicorn.font_file_load_bytes(rt, data)
+		if file == 0 { return }
+		face := alicorn.font_face_load(rt, file, 0)
+		if face == 0 { return }
+		if !alicorn.font_face_has_fallback(rt, .Monospace, face) { _ = alicorn.font_face_add_fallback(rt, .Monospace, face) }
+		// A capture has no system fonts, so the key hints borrow it too.
+		if app.capture_chrome && !alicorn.font_face_has_fallback(rt, .UI, face) { _ = alicorn.font_face_add_fallback(rt, .UI, face) }
 	}
 }
 

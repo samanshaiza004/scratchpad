@@ -14,18 +14,32 @@ SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE :: alicorn.Text_Style{
 HOVER_TRANSITION :: 90*time.Millisecond
 
 // scratchpad_theme_register adds what every theme shares and a theme file does
-// not say: a filled button's colour eases in and out under the pointer. A press
-// still shows at once. Alicorn skips the easing under Reduce Motion, and for
-// buttons that are transparent at rest.
+// not say. Controls have one corner radius, a chosen one keeps full-strength
+// text over a wash of the accent, and focus rings answer the keyboard only. A
+// filled button's colour eases in and out under the pointer; a press still shows
+// at once. Alicorn skips the easing under Reduce Motion, and for buttons that
+// are transparent at rest. Text fields have no edge of their own, because
+// scratchpad_text_field draws the rounded one around them.
 scratchpad_theme_register :: proc(rt: ^alicorn.Runtime, theme: alicorn.Style_Theme) -> alicorn.Style_Theme_ID {
 	theme := theme
 	fallback := alicorn.DEFAULT_BUTTON_RECIPES
 	for &recipe, variant in theme.button_recipes.recipes {
 		if !recipe.defined { recipe = fallback.recipes[variant] }
 		if !recipe.defined { continue }
+		if variant != int(alicorn.Button_Variant.Tab) && recipe.shape.kind == .Rectangle {
+			recipe.shape = {kind=.Rounded_Rectangle, corner_radius=CONTROL_RADIUS}
+		}
+		if variant == int(alicorn.Button_Variant.Quiet) {
+			recipe.selected = {surface_role=.Accent, surface_mix=ROW_SELECTED_WASH, text_role=.Text, text_mix=1}
+		}
+		recipe.focus_indicator_mode = .Keyboard_Only
 		recipe.state_transitions.hovered.surface = {duration=HOVER_TRANSITION, easing=.Ease}
 		recipe.state_transitions.pressed.surface = {response=.Immediate}
 	}
+	field := alicorn.DEFAULT_TEXT_FIELD_RECIPE
+	field.surface_role, field.border_role, field.focused_border_role = .Subtle_Surface, .Subtle_Surface, .Subtle_Surface
+	field.hovered = {}
+	theme.text_field_recipe = field
 	return gui.style_theme_register(gui.Application_Context(rt), theme)
 }
 
@@ -199,8 +213,8 @@ scratchpad_modal_backdrop_color :: proc(rt: ^alicorn.Runtime, theme: alicorn.Sty
 }
 
 SCRATCHPAD_MODAL_BLUR_SIGMA :: 6.0
-SCRATCHPAD_MODAL_PANEL_OPACITY :: 0.70
-SCRATCHPAD_MODAL_SCRIM_OPACITY :: 0.50
+SCRATCHPAD_MODAL_PANEL_OPACITY :: 0.92
+SCRATCHPAD_MODAL_SCRIM_OPACITY :: 0.34
 
 scratchpad_modal_accessibility_preferences :: proc(
 	app: ^App,
@@ -261,14 +275,15 @@ scratchpad_modal_surface_begin :: proc(
 	key: alicorn.UI_Key,
 	label: string,
 	style: alicorn.Layout_Style,
-	radius: f32 = 6,
+	radius := PANEL_RADIUS,
 ) -> (gui.Scope, bool) {
-	return gui.surface_begin(
+	return sheet_begin(
 		ui,
 		style,
-		role=.Surface,
 		key=key,
 		label=label,
+		stroke={color=gui.style_color(ui, .Border), width=1},
+		shadow=scratchpad_shadow(app, PANEL_SHADOW),
 		shape=scratchpad_surface_shape(app, radius),
 		material=scratchpad_surface_material(app, app.floating_surface_material),
 		physical_height=scratchpad_surface_height(app, 1),
@@ -322,7 +337,7 @@ scratchpad_window_chrome_appearance :: proc(app: ^App, host: gui.Application_Con
 	if app == nil || rt == nil || app.workbench_theme == 0 { return {} }
 	return alicorn.Window_Chrome_Appearance{
 		defined=true,
-		background=alicorn.style_theme_color(rt, app.workbench_theme, .Surface),
+		background=alicorn.style_theme_color(rt, app.workbench_theme, .Window_Background),
 		foreground=alicorn.style_theme_color(rt, app.workbench_theme, .Text),
 	}
 }

@@ -117,57 +117,57 @@ shutdown_discard_all :: proc(app: ^App, rt: ^alicorn.Runtime) {
 build_shutdown_dialog :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil { return }
 	rt := gui.runtime_of(ui)
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("shutdown-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("shutdown-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
-		dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("shutdown-dialog"), "shutdown-dialog", gui.layout_style(.Column, width=540, height=320, padding=22, gap=12, align=.Start, clip=true))
+		dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("shutdown-dialog"), "shutdown-dialog", gui.layout_style(.Column, width=540, height=FIT, padding=22, gap=10, clip=true))
 		defer gui.surface_end(ui, dialog)
-		gui.text(ui, "Save changes before closing Scratchpad?")
+		dialog_title(ui, "Save changes before closing Scratchpad?")
 		if len(app.editor_edits) > 0 {
-			gui.text(ui, fmt.tprintf("Waiting for %d pending editor change(s) to finish.", len(app.editor_edits)))
+			dialog_note(ui, fmt.tprintf("Waiting for %d pending editor change(s) to finish.", len(app.editor_edits)))
 		} else {
 			dirty_count := shutdown_dirty_document_count(app)
 			if dirty_count > 0 {
-				gui.text(ui, fmt.tprintf("%d modified document(s) have unsaved changes.", dirty_count))
+				dialog_note(ui, fmt.tprintf("%d modified document(s) have unsaved changes.", dirty_count))
 			}
 			if app.shutdown_edit_failed {
-				gui.text(ui, "An editor change could not be saved. Review the error above or explicitly discard it.")
+				dialog_note(ui, "An editor change could not be saved. Review the error above or explicitly discard it.")
 			}
 			recoverable_id := shutdown_recoverable_document(app)
 			if recoverable_id != "" {
 				if document, found := find_document(&app.backend.state, recoverable_id); found {
-					gui.text(ui, fmt.tprintf("Committed input in %s is waiting to be copied or discarded.", document_title(document.path)))
+					dialog_note(ui, fmt.tprintf("Committed input in %s is waiting to be copied or discarded.", document_title(document.path)))
 				} else {
-					gui.text(ui, "Committed input is waiting to be copied or discarded.")
+					dialog_note(ui, "Committed input is waiting to be copied or discarded.")
 				}
-				if gui.row(ui, label="shutdown-recovery-actions", height=38, gap=8, align=.Center) {
-					if gui.button(ui, "Copy Recovery", key="shutdown-copy-recovery", width=135, height=34) {
+				if gui.row(ui, label="shutdown-recovery-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+					if gui.button(ui, "Copy Recovery", key="shutdown-copy-recovery", width=135, height=32, text_style=TEXT_CONTROL) {
 						_ = editor_copy_recoverable_preedit(app, rt, recoverable_id)
 						shutdown_advance(app, rt)
 					}
-					if gui.button(ui, "Discard Recovery", key="shutdown-discard-recovery", width=145, height=34) {
+					if gui.button(ui, "Discard Recovery", key="shutdown-discard-recovery", width=145, height=32, text_style=TEXT_CONTROL) {
 						_ = editor_discard_recoverable_preedit(app, rt, recoverable_id)
 						shutdown_advance(app, rt)
 					}
 				}
 			}
 			if dirty_count > 0 {
-				if gui.row(ui, label="shutdown-document-actions", height=38, gap=8, align=.Center) {
-					if gui.button(ui, "Save All", key="shutdown-save-all", width=115, height=34, variant=.Primary) {
+				if gui.row(ui, label="shutdown-document-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+					if gui.button(ui, "Save All", key="shutdown-save-all", width=115, height=32, text_style=TEXT_CONTROL, variant=.Primary) {
 						shutdown_save_all(app, rt)
 					}
-					if gui.button(ui, "Discard All", key="shutdown-discard-all", width=115, height=34) {
+					if gui.button(ui, "Discard All", key="shutdown-discard-all", width=115, height=32, text_style=TEXT_CONTROL) {
 						shutdown_discard_all(app, rt)
 					}
 				}
 			}
 			if app.shutdown_edit_failed && dirty_count == 0 {
-				if gui.button(ui, "Close Anyway", key="shutdown-edit-failure-discard", width=135, height=34) {
+				if gui.button(ui, "Close Anyway", key="shutdown-edit-failure-discard", width=135, height=32, text_style=TEXT_CONTROL) {
 					shutdown_discard_all(app, rt)
 				}
 			}
 		}
-		if gui.row(ui, label="shutdown-cancel-actions", height=38, gap=8, align=.End) {
-			if gui.button(ui, "Cancel", key="shutdown-cancel", width=90, height=34, variant=.Quiet) {
+		if gui.row(ui, label="shutdown-cancel-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+			if gui.button(ui, "Cancel", key="shutdown-cancel", width=90, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 				shutdown_cancel(app)
 			}
 			// Without Save All, the first button would be one that loses work.

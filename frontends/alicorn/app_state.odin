@@ -76,10 +76,12 @@ App :: struct {
 	primary_runtime: ^alicorn.Runtime,
 	// Runtime currently inside one of Scratchpad's UI description callbacks.
 	window_chrome_metrics: alicorn.Window_Chrome_Metrics,
+	capture_chrome: bool,
 	window_chrome_header_node: alicorn.Node_ID,
 	window_chrome_regions: [alicorn.WINDOW_CHROME_REGION_CAPACITY]alicorn.Window_Chrome_Region,
 	window_chrome_region_count: int,
 	document_connected_tab_node: alicorn.Node_ID,
+	connected_tab_first: bool, // the tab in front is the first, over the sheet corner
 	floating_window: ^Floating_Window_State,
 	editor_visible_window_lane_override: ^bridge.Visible_Window_Lane,
 	paper_surface_material: alicorn.Material_ID,

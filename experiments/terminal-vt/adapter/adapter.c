@@ -104,6 +104,43 @@ int tv_terminal_resize(TVTerminal *terminal, uint16_t cols, uint16_t rows) {
     return tv_terminal_resize_cells(terminal, cols, rows, 8, 16);
 }
 
+static GhosttyColorRgb rgb_from(const uint8_t *bytes) {
+    GhosttyColorRgb color = {0};
+    color.r = bytes[0];
+    color.g = bytes[1];
+    color.b = bytes[2];
+    return color;
+}
+
+int tv_terminal_set_colors(TVTerminal *terminal, const uint8_t *foreground,
+                           const uint8_t *background, const uint8_t *cursor,
+                           const uint8_t *ansi) {
+    if (terminal == NULL || foreground == NULL || background == NULL ||
+        cursor == NULL || ansi == NULL) return TV_INVALID;
+    GhosttyColorRgb palette[256];
+    for (int i = 0; i < 16; ++i) palette[i] = rgb_from(ansi + i * 3);
+    /* The xterm 6x6x6 cube, then its 24 greys. */
+    for (int i = 0; i < 216; ++i) {
+        int steps[3] = { i / 36, (i / 6) % 6, i % 6 };
+        uint8_t channel[3];
+        for (int c = 0; c < 3; ++c) channel[c] = (uint8_t)(steps[c] == 0 ? 0 : 55 + steps[c] * 40);
+        palette[16 + i] = rgb_from(channel);
+    }
+    for (int i = 0; i < 24; ++i) {
+        uint8_t level = (uint8_t)(8 + i * 10);
+        uint8_t channel[3] = { level, level, level };
+        palette[232 + i] = rgb_from(channel);
+    }
+    GhosttyColorRgb fg = rgb_from(foreground), bg = rgb_from(background), cur = rgb_from(cursor);
+    if (ghostty_terminal_set(terminal->terminal, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &fg) != GHOSTTY_SUCCESS ||
+        ghostty_terminal_set(terminal->terminal, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &bg) != GHOSTTY_SUCCESS ||
+        ghostty_terminal_set(terminal->terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &cur) != GHOSTTY_SUCCESS ||
+        ghostty_terminal_set(terminal->terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, palette) != GHOSTTY_SUCCESS) {
+        return TV_ENGINE_ERROR;
+    }
+    return TV_OK;
+}
+
 int tv_terminal_snapshot_styled(TVTerminal *terminal, uint8_t *out, size_t cap, size_t *len) {
     if (terminal == NULL || len == NULL) return TV_INVALID;
     *len = 0;

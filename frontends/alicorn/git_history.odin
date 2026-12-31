@@ -84,62 +84,57 @@ git_history_handle_key :: proc(app: ^App, rt: ^alicorn.Runtime, key: alicorn.App
 	return true
 }
 
-GIT_COMMIT_ROW_HEIGHT :: f32(52)
+GIT_COMMIT_ROW_HEIGHT :: f32(46)
 
-// Below this width the branch and the full action labels no longer fit.
-GIT_HISTORY_TOOLBAR_WIDE_WIDTH :: f32(420)
-
-// An adaptive region keeps one height and shows the first presentation that
-// fits the width its parent gives it.
 git_history_toolbar :: proc(app: ^App, ui: ^gui.UI) {
-	bar, bar_ok := gui.adaptive_begin(ui, gui.key_string("git-history-toolbar"),
-		style=gui.layout_style(.Row, height=scaled(ui, 42)), label="git-history-toolbar")
-	if !bar_ok { return }
-	defer gui.adaptive_end(ui, bar)
-
 	branch := app.backend.state.git.branch
-	title := "Repository History"
-	if branch != "" { title = fmt.tprintf("%s · History", branch) }
-	if wide, ok := gui.adaptive_alternative_begin(ui, gui.key_string("git-history-toolbar-wide"), "Wide",
-		minimum_width=scaled(ui, GIT_HISTORY_TOOLBAR_WIDE_WIDTH), style=gui.layout_style(.Row, gap=10, align=.Center)); ok {
-		defer gui.adaptive_alternative_end(ui, wide)
-		git_history_toolbar_contents(app, ui, title, "Open Beside", beside_width=scaled(ui, 116))
-	}
-	if narrow, ok := gui.adaptive_alternative_begin(ui, gui.key_string("git-history-toolbar-narrow"), "Narrow",
-		style=gui.layout_style(.Row, gap=6, align=.Center)); ok {
-		defer gui.adaptive_alternative_end(ui, narrow)
-		git_history_toolbar_contents(app, ui, "History", "Beside", beside_width=scaled(ui, 70))
+	if gui.row(ui, label="git-history-toolbar", height=scaled(ui, 30), gap=4, align=.Center) {
+		gui.text(ui, branch if branch != "" else "Repository history", style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_TITLE, color=gui.style_color(ui, .Text))
+		if glyph_button(ui, "Refresh history", .Refresh, "git-history-refresh", 28) { git_defer_refresh(app) }
+		if glyph_button(ui, "Open history in another pane", .Split, "git-history-open-beside", 28) {
+			git_defer_workbench_open_beside(app, .Git_History)
+		}
 	}
 }
 
-git_history_toolbar_contents :: proc(app: ^App, ui: ^gui.UI, title, beside: string, beside_width: f32) {
-	gui.text(ui, title, style=gui.layout_style(.Row, grow=1), text_style=TEXT_HEADING)
-	if button_named(ui, gui.button(ui, "Refresh", key="git-history-refresh", width=scaled(ui, 76), height=scaled(ui, 30), variant=.Toolbar), "Refresh history") {
-		git_defer_refresh(app)
-	}
-	if button_named(ui, gui.button(ui, beside, key="git-history-open-beside", width=beside_width, height=scaled(ui, 30), variant=.Toolbar), "Open history in another pane") {
-		git_defer_workbench_open_beside(app, .Git_History)
-	}
+git_history_note :: proc(ui: ^gui.UI, message: string) {
+	gui.text(ui, message, style=gui.layout_style(.Column, height=FIT), text_style=TEXT_NOTE, color=gui.style_color(ui, .Muted_Text))
+}
+
+// git_history_ref_row is one branch or tag. label is its spoken name.
+git_history_ref_row :: proc(ui: ^gui.UI, ref: bridge.Git_Ref, label: string, selected: bool) -> bool {
+	row, open := gui.button_begin(ui, label, key=gui.key_string(fmt.tprintf("git-ref-%s", ref.full_name)),
+		style=gui.layout_style(.Row, height=scaled(ui, 28), padding=6, gap=8, align=.Center, clip=true),
+		state={selected=selected, disabled=ref.target == ""}, presentation=.Surface, look=look_row())
+	if !open { return false }
+	muted := gui.style_color(ui, .Muted_Text)
+	// With large text the name takes all of a narrow column.
+	roomy := text_scale(ui) <= 1.25
+	if ref.kind == "branch" && roomy { glyph(ui, .Branch, muted, 14) }
+	gui.text(ui, ref.name, style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_STRONG if ref.head else TEXT_BODY, color=gui.style_color(ui, .Text))
+	note := "HEAD" if ref.head else (ref.kind if ref.kind != "branch" else "")
+	if note != "" && roomy { gui.text(ui, note, style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=TEXT_CAPTION, color=muted) }
+	gui.button_end(ui, row)
+	return row.activated && ref.target != ""
 }
 
 git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f32) {
 	rt := gui.runtime_of(ui)
 	state := &app.backend.state.git
 	git_history_toolbar(app, ui)
-	gui.text(ui, "Filter commits by subject, author, hash, or ref", text_style=alicorn.Text_Style{font_size=11})
 	app.git.history.filter_node = scratchpad_text_field(ui, "Filter commits", &app.git.history.filter,
-		gui.key_string("git-history-filter"), gui.layout_style(.Row, height=scaled(ui, 32))).node
-	if state.loading && !state.available { gui.text(ui, "Reading recent history…"); return }
+		gui.key_string("git-history-filter"), gui.layout_style(.Row, height=scaled(ui, 32)), TEXT_BODY, "Filter by subject, author, hash or ref").node
+	if state.loading && !state.available { git_history_note(ui, "Reading recent history…"); return }
 	if !state.available {
 		message := state.error
 		if message == "" { message = "No Git repository is open." }
-		gui.text(ui, message)
+		git_history_note(ui, message)
 		return
 	}
-	if state.loading { gui.text(ui, "Refreshing history…", text_style=alicorn.Text_Style{font_size=11}) }
-	if state.history_loading { gui.text(ui, "Loading history at selected ref…", text_style=alicorn.Text_Style{font_size=11}) }
-	if state.history_error != "" { gui.text(ui, state.history_error, text_style=alicorn.Text_Style{font_size=11, overflow=.Wrap}) }
-	if len(state.commits) == 0 { gui.text(ui, "This repository has no commits yet."); return }
+	if state.loading { git_history_note(ui, "Refreshing history…") }
+	if state.history_loading { git_history_note(ui, "Loading history at selected ref…") }
+	if state.history_error != "" { git_history_note(ui, state.history_error) }
+	if len(state.commits) == 0 { git_history_note(ui, "This repository has no commits yet."); return }
 	visible := make([dynamic]int, 0, len(state.commits), allocator=context.temp_allocator)
 	query, _ := strings.to_lower(app.git.history.filter.text, allocator=context.temp_allocator)
 	for commit, index in state.commits {
@@ -156,8 +151,10 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 		style=gui.layout_style(.Row, grow=1, gap=2, clip=true), label="Git history refs and commit workspace")
 	app.git.history.refs_split = refs_split.position
 	if gui.split_first(ui, refs_split) {
-		if gui.layout(ui, gui.layout_style(.Column, grow=1, padding=5, gap=4, clip=true), label="git-history-refs-panel") {
-			gui.text(ui, fmt.tprintf("Refs · %d", len(state.refs)), text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
+		if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=4, clip=true), label="git-history-refs-panel") {
+			if gui.row(ui, label="git-history-refs-heading", height=scaled(ui, 26), align=.Center) {
+				gui.text(ui, fmt.tprintf("Refs  %d", len(state.refs)), text_style=TEXT_GROUP, color=gui.style_color(ui, .Muted_Text))
+			}
 			refs, _ := gui.virtual_list_begin(ui, len(state.refs), scaled(ui, 30),
 				key=gui.key_string("git-history-refs"),
 				style=gui.layout_style(grow=1, clip=true), label="Repository branches, remotes, and tags")
@@ -168,11 +165,7 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 				if ref.kind == "remote" { prefix = "remote" }
 				label := fmt.tprintf("%s  %s", prefix, ref.name)
 				if ref.head { label = fmt.tprintf("%s  · HEAD", label) }
-				if gui.button(ui, label, key=fmt.tprintf("git-ref-%s", ref.full_name), width=-1, height=scaled(ui, 28),
-					state=alicorn.Button_State{selected=ref.target != "" && app.git.history.selected_commit == ref.target,
-						disabled=ref.target == ""},
-					content_style=gui.button_content_style(.Start, padding_x=5), variant=.Quiet,
-					text_style=alicorn.Text_Style{font_size=11, overflow=.Ellipsis}) {
+				if git_history_ref_row(ui, ref, label, ref.target != "" && app.git.history.selected_commit == ref.target) {
 					if app.git.history.filter.text != "" { scratchpad_text_set(&app.git.history.filter, "") }
 					git_defer_select_commit(app, ref.target)
 				}
@@ -192,17 +185,16 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 			style=gui.layout_style(.Row, grow=1, gap=2, clip=true), label="Git history commits and selected commit detail")
 		app.git.history.detail_split = detail_split.position
 		if gui.split_first(ui, detail_split) {
-			if gui.layout(ui, gui.layout_style(.Column, grow=1, padding=5, gap=4, clip=true), label="git-history-commit-panel") {
+			if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=4, clip=true), label="git-history-commit-panel") {
 				if gui.row(ui, label="git-history-commit-heading", height=scaled(ui, 26), align=.Center) {
-					gui.text(ui, fmt.tprintf("Commits · %d of %d", len(visible), len(state.commits)), style=gui.layout_style(.Row, grow=1), text_style=TEXT_GROUP)
-					// The column caption gives way to the count at large text sizes.
-					if text_scale(ui) <= 1.25 {
-						gui.text(ui, "DAG", style=gui.layout_style(.Row, width=72, align=.Center), text_style=alicorn.Text_Style{font_size=10, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
-					}
+					if gui.column(ui, width=8, height=1, label="git-history-commit-heading-space") {}
+					count := fmt.tprintf("Commits  %d", len(state.commits))
+					if len(visible) != len(state.commits) { count = fmt.tprintf("Commits  %d of %d", len(visible), len(state.commits)) }
+					gui.text(ui, count, style=gui.layout_style(.Row, grow=1), text_style=TEXT_GROUP, color=gui.style_color(ui, .Muted_Text))
 				}
 				commits, _ := gui.virtual_list_begin(ui, len(visible), scaled(ui, GIT_COMMIT_ROW_HEIGHT),
 					key=gui.key_string("git-history-list"),
-					style=gui.layout_style(grow=1, padding=4, gap=2, clip=true),
+					style=gui.layout_style(grow=1, clip=true),
 					label="Repository commits", focusable=true)
 				app.git.history.list_node = commits.scroll.id
 				selected_commit_id: alicorn.Semantic_ID
@@ -226,11 +218,8 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 							for position := commits.first; position < commits.last; position += 1 {
 								index := visible[position]
 								commit := state.commits[index]
-								marker := "●"
-								if len(commit.parents) == 0 { marker = "○" }
-								if len(commit.parents) > 1 { marker = "⑂" }
-								label := fmt.tprintf("%s  %s  %s", marker, commit.hash[:min(7, len(commit.hash))], commit.subject)
-								if commit.refs != "" { label = fmt.tprintf("%s  ·  %s", label, commit.refs) }
+								detail := fmt.tprintf("%s  ·  %s", commit.hash[:min(7, len(commit.hash))], commit.author)
+								if commit.refs != "" { detail = fmt.tprintf("%s  ·  %s", detail, commit.refs) }
 								// The graph marker is a picture; the name says what it shows.
 								kind := "Commit"
 								if len(commit.parents) == 0 { kind = "First commit" }
@@ -238,13 +227,16 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 								accessible := fmt.tprintf("%s %s by %s: %s", kind, commit.hash[:min(7, len(commit.hash))], commit.author, commit.subject)
 								if commit.refs != "" { accessible = fmt.tprintf("%s. Refs: %s", accessible, commit.refs) }
 								selected := app.git.history.selected_commit == commit.hash
-								clicked := gui.button(ui, label, key=fmt.tprintf("git-commit-%s", commit.hash), width=-1, height=scaled(ui, 48),
-									state=alicorn.Button_State{selected=selected},
-									content_style=gui.button_content_style(.Start, padding_x=8), variant=.Quiet,
-									text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
+								row, row_open := gui.button_begin(ui, accessible, key=gui.key_string(fmt.tprintf("git-commit-%s", commit.hash)),
+									style=gui.layout_style(.Column, height=scaled(ui, GIT_COMMIT_ROW_HEIGHT), padding=6, gap=2, justify=.Center, clip=true),
+									state={selected=selected}, presentation=.Surface, look=look_row())
+								if !row_open { continue }
 								list_option(ui, commit_collection, position, list_semantic_id(GIT_HISTORY_SEMANTIC_NAMESPACE, commit.hash),
 									accessible, selected)
-								if clicked {
+								gui.text(ui, commit.subject, style=gui.layout_style(.Row, height=FIT), text_style=TEXT_BODY, color=gui.style_color(ui, .Text))
+								gui.text(ui, detail, style=gui.layout_style(.Row, height=FIT), text_style=TEXT_CAPTION, color=gui.style_color(ui, .Muted_Text))
+								gui.button_end(ui, row)
+								if row.activated {
 									git_defer_select_commit(app, commit.hash)
 									_ = alicorn.virtual_list_ensure_visible(rt, commits.scroll.id, position, "selected Git commit")
 								}
@@ -252,7 +244,7 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 						}
 					}
 				}
-				if len(visible) == 0 { gui.text(ui, "No commits match this filter.") }
+				if len(visible) == 0 { git_history_note(ui, "No commits match this filter.") }
 				gui.virtual_list_end(ui, commits)
 			}
 		}
@@ -260,21 +252,21 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 		if gui.split_second(ui, detail_split) {
 			if gui.layout(ui, gui.layout_style(.Column, grow=1, min_width=220, padding=10, gap=6, clip=true), label="git-history-detail-panel") {
 				if app.git.history.selected_commit == "" {
-					gui.text(ui, "Select a commit to inspect its metadata and changed files.")
+					git_history_note(ui, "Select a commit to see what changed.")
 				} else if state.detail_loading {
-					gui.text(ui, "Loading commit details…")
+					git_history_note(ui, "Loading commit details…")
 				} else if state.detail_error != "" {
-					gui.text(ui, state.detail_error)
+					git_history_note(ui, state.detail_error)
 				} else if state.detail_ready && state.detail.hash == app.git.history.selected_commit {
 					detail := state.detail
-					gui.text(ui, detail.subject, style=gui.layout_style(.Row, height=scaled(ui, 32)), text_style=alicorn.Text_Style{font_size=18, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Ellipsis})
+					gui.text(ui, detail.subject, style=gui.layout_style(.Column, height=FIT), text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD, overflow=.Wrap}, color=gui.style_color(ui, .Text))
 					gui.text(ui, fmt.tprintf("%s\n%s <%s>\n%s\nParents: %d", detail.hash, detail.author, detail.email, detail.date, len(detail.parents)),
-						style=gui.layout_style(.Column, height=scaled(ui, 72), clip=true), text_style=alicorn.Text_Style{font_size=12, overflow=.Wrap})
+						style=gui.layout_style(.Column, height=FIT), text_style=alicorn.Text_Style{font_size=12, overflow=.Wrap}, color=gui.style_color(ui, .Muted_Text))
 					if detail.body != "" { gui.text(ui, detail.body, style=gui.layout_style(.Column, height=scaled(ui, 64), clip=true), text_style=alicorn.Text_Style{font_size=12, overflow=.Wrap}) }
-					if gui.button(ui, "Open Full Diff Beside", key="git-commit-full-diff", height=scaled(ui, 32), variant=.Toolbar) {
+					if gui.button(ui, "Open Full Diff Beside", key="git-commit-full-diff", width=FIT, height=scaled(ui, 30), text_style=TEXT_BODY, variant=.Toolbar) {
 						git_defer_open_diff(app, "commit", "", detail.hash, beside=true)
 					}
-					gui.text(ui, fmt.tprintf("Changed Files · %d", len(detail.files)), text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
+					gui.text(ui, fmt.tprintf("Changed files  %d", len(detail.files)), text_style=TEXT_GROUP, color=gui.style_color(ui, .Muted_Text))
 					if len(detail.files) > 0 {
 						files, _ := gui.virtual_list_begin(ui, len(detail.files), scaled(ui, 34),
 							key=gui.key_string("git-commit-changed-files"),
@@ -292,7 +284,7 @@ git_history_build :: proc(app: ^App, ui: ^gui.UI, dpi_scale, available_width: f3
 						gui.virtual_list_end(ui, files)
 					}
 				} else {
-					gui.text(ui, "Loading commit details…")
+					git_history_note(ui, "Loading commit details…")
 				}
 			}
 		}

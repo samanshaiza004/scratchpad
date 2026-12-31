@@ -23,10 +23,10 @@ settings_navigation_style :: proc(
 	app: ^App, ui: ^gui.UI, control_height: f32,
 ) -> (style: Settings_Navigation_Style) {
 	style = {
-		height=control_height, padding=16, radius=4,
-		text={font_size=15, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis},
+		height=control_height, padding=16, radius=ROW_RADIUS,
+		text={font_size=14, font_weight=alicorn.FONT_WEIGHT_MEDIUM, overflow=.Ellipsis},
 		selected_fill=readable_fill(gui.style_color(ui, .Selection), gui.style_color(ui, .Text),
-			gui.style_color(ui, .Subtle_Surface), gui.style_color(ui, .Window_Background),
+			gui.style_color(ui, .Surface), gui.style_color(ui, .Window_Background),
 			text_contrast_minimum(app, ui.runtime)),
 		mark_ink=gui.style_color(ui, .Text),
 	}
@@ -49,7 +49,7 @@ settings_navigation_button :: proc(
 	ui: ^gui.UI, category: Settings_Category, name: string, selected: bool, width: f32,
 	style: Settings_Navigation_Style,
 ) -> bool {
-	height := max(44, style.height)
+	height := style.height
 	button, button_open := gui.button_begin(ui, name,
 		key=gui.key_string(fmt.tprintf("settings-category-%d", category)),
 		style=gui.layout_style(.Row, width=width, height=height),
@@ -58,7 +58,9 @@ settings_navigation_button :: proc(
 	defer gui.button_end(ui, button)
 	owner, activated := button.scope.node, button.activated
 
-	fill := gui.style_color(ui, .Subtle_Surface)
+	// An unselected category lies straight on the panel.
+	fill := gui.style_color(ui, .Surface)
+	fill.a = 0
 	if selected { fill = style.selected_fill }
 	face, face_open := gui.surface_begin(ui, gui.layout_style(.Row, width=width, height=height),
 		key=gui.key_u64(1), role=.Subtle_Surface, label="settings-category-face",

@@ -201,20 +201,19 @@ test_git_sidebar_actions_fit_every_sidebar_width :: proc(t: ^testing.T) {
 		if !testing.expect(t, row_found, "the sidebar has an action row") { continue }
 		testing.expectf(t, row.bounds.w <= width, "the row is inside a %.0f pixel sidebar: %.1f", width, row.bounds.w)
 		right := row.bounds.x
-		for label in ([]string{"Refresh", "History", "Beside"}) {
+		for label in ([]string{"Refresh Git status", "Show repository history", "Open history beside this pane"}) {
 			button, found := git_test_node_labelled(handle.runtime, label, row.id)
 			if !testing.expectf(t, found, "%q at %.0f", label, width) { continue }
-			testing.expectf(t, button.bounds.x >= right && button.bounds.x+button.bounds.w <= row.bounds.x+row.bounds.w+0.5 && button.bounds.w >= 48,
+			testing.expectf(t, button.bounds.x >= right && button.bounds.x+button.bounds.w <= row.bounds.x+row.bounds.w+0.5 && button.bounds.w >= 24,
 				"%q at sidebar width %.0f: %v in %v", label, width, button.bounds, row.bounds)
 			right = button.bounds.x+button.bounds.w
 		}
 	}
 }
 
-// The history toolbar uses its full labels only where they fit.
+// The history toolbar keeps both of its actions in a narrow pane.
 @(test)
-test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
-	// The editor keeps 458 pixels at a window width of 640, and 378 at 560.
+test_git_history_toolbar_fits_its_pane :: proc(t: ^testing.T) {
 	for window_width in ([]int{1200, 560}) {
 		app: App
 		if !git_test_app_prepare(t, &app) { return }
@@ -226,16 +225,12 @@ test_git_history_toolbar_adapts_to_its_pane :: proc(t: ^testing.T) {
 		defer testui.close(&handle)
 		if !testing.expect(t, git_workbench_select(&app, handle.runtime, .Git_History), "history opens") { return }
 		if !testing.expect_value(t, testui.refresh(&handle, "history"), testui.Status.Ok) { return }
-		// Both alternatives have the same spoken name, so look for the words on
-		// the one that is exposed.
-		full := false
-		order, _ := alicorn.retained_node_order(handle.runtime)
-		for id in order {
-			view, found := alicorn.node_presentation(handle.runtime, id)
-			if !found || view.kind != .Button || view.label != "Open Beside" { continue }
-			if _, exposed := alicorn.semantic_node_lookup(handle.runtime, handle.runtime.nodes[id].semantic_id); exposed { full = true }
+		bar, bar_found := git_test_node_labelled(handle.runtime, "git-history-toolbar")
+		if !testing.expect(t, bar_found, "history has a toolbar") { return }
+		for label in ([]string{"Refresh history", "Open history in another pane"}) {
+			button, found := git_test_node_labelled(handle.runtime, label, bar.id)
+			testing.expectf(t, found && button.bounds.w >= 24 && button.bounds.x+button.bounds.w <= bar.bounds.x+bar.bounds.w+0.5,
+				"%q in a %d pixel window: %v in %v", label, window_width, button.bounds, bar.bounds)
 		}
-		offered := window_width == 1200
-		testing.expectf(t, full == offered, "full label in a %d pixel window: %v", window_width, full)
 	}
 }

@@ -144,11 +144,6 @@ application_start :: proc(app: ^App, host: gui.Application_Context) {
 	waker := gui.waker(host)
 	app.waker = waker
 	app.terminal.waker = waker
-	when SCRATCHPAD_TERMINAL_ENABLED {
-		// Keep one shell session ready from application launch, so opening the
-		// Terminal view later does not require a separate worker-start action.
-		app.terminal.start_requested = true
-	}
 	app.theme_compiler.waker = waker
 	start_backend(app)
 	if app.selected_theme_id == SCRATCHPAD_THEME_BUILTIN_MOCHA {
@@ -205,6 +200,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
+	if terminal_snapshot_adopt(&app.terminal) { alicorn.invalidate_root(rt, "Terminal output") }
 	if !app.backend.started { return }
 	app.smoke_wake_observed = true
 	if candidate, found := scratchpad_theme_compiler_take(&app.theme_compiler); found {

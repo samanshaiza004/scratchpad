@@ -70,6 +70,7 @@ func run(args []string) error {
 	version := flags.String("version", "", "consumer package version (required for package)")
 	outArg := flags.String("out", "", "artifact directory (package defaults under out/packages)")
 	staticSDL := flags.Bool("static-sdl", false, "package Windows with Alicorn's prepared static SDL recipe")
+	capture := flags.Bool("capture", false, "on build, let the executable draw frames to files with --capture, without a window")
 	workspace := flags.String("workspace", "", "initial Scratchpad workspace directory; defaults to this checkout")
 	gpuBackend := flags.String("backend", "auto", "graphics API for run and smoke on Windows: d3d12, vulkan, or auto (WebGPU chooses)")
 	terminal := flags.Bool("terminal", false, "enable the experimental macOS Ghostty terminal build (already enabled by default for macOS build/run)")
@@ -108,6 +109,9 @@ func run(args []string) error {
 			titlebar = "both"
 		}
 		printSkippedFrameVerificationFlags(true, "debug", userProfile, titlebar)
+	}
+	if *capture && (command != "build" || *release) {
+		return errors.New("--capture is supported only by debug builds")
 	}
 	if *staticSDL && command != "package" {
 		return errors.New("--static-sdl is supported only by the package command")
@@ -248,6 +252,9 @@ func run(args []string) error {
 	switch command {
 	case "build":
 		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
+		if *capture {
+			compilerArgs = append(compilerArgs, "-define:ALICORN_CAPTURE=true")
+		}
 		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
 			compilerArgs, true, *release, false, terminalEnabled, frontendEnv)

@@ -26,10 +26,23 @@ scratchpad_render :: proc(app: ^App, ctx: ^gui.UI) {
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
+	if app.capture_chrome { scratchpad_capture_chrome(app, rt) }
 	if !scratchpad_build_prepare(app, rt) { return }
 	scratchpad_frame_adopt(app, rt)
 	scratchpad_workbench_describe(app, ctx)
 	_ = gui.after_frame(ctx, rawptr(app), scratchpad_after_frame)
+}
+
+// scratchpad_capture_chrome stands in for the window a capture does not have, so
+// the title bar is drawn with the room a macOS window leaves for its buttons.
+scratchpad_capture_chrome :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	when CUSTOM_TITLEBAR {
+		viewport := alicorn.viewport_bounds(rt)
+		app.window_chrome_metrics = alicorn.Window_Chrome_Metrics{
+			header={0, 0, viewport.w, SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT},
+			content_start_x=78, content_end_x=viewport.w,
+		}
+	}
 }
 
 scratchpad_after_frame :: proc(state: rawptr, rt: ^alicorn.Runtime) {
@@ -72,7 +85,7 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	app.git.history.list_node = 0
 	git_workbench_sync_repository(app)
 	git_diff_sync(app)
-	terminal_snapshot_adopt(app)
+	terminal_frame_adopt(app)
 	git_commit_sync(app)
 	quick_open_sync(app)
 	if active, found := find_document(&app.backend.state, app.backend.state.active); found &&
@@ -190,7 +203,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 				scratchpad_sidebar_titlebar_build(app, ui)
 				app.workspace_search_edit_node = 0
 			}
-			if gui.surface(ui, gui.layout_style(.Column, grow=1, padding=8, gap=6, clip=true), role=.Surface, label="files-sidebar", material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Recessed)) {
+			if gui.surface(ui, gui.layout_style(.Column, grow=1, padding=8, gap=8, clip=true), role=.Window_Background, label="files-sidebar", material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Recessed)) {
 				when !CUSTOM_TITLEBAR {
 					_ = scratchpad_workspace_panel_tabs_build(app, ui,
 						style=gui.layout_style(.Row, height=30, gap=4),
@@ -212,7 +225,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 				}
 			}
 		}
-		divider := gui.split_divider(ui, workspace_split)
+		divider := gui.split_divider(ui, workspace_split, role=.Window_Background)
 		when CUSTOM_TITLEBAR {
 			// Native titlebar routing must leave the divider's full grab target
 			// available to its ordinary retained Split interaction.
@@ -223,7 +236,10 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 				scratchpad_document_titlebar_build(app, ui, logical_width)
 			}
 
-			if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), label="document-workbench", color=gui.style_color(ui, .Surface)) {
+			// The sheets keep a margin of desk on the right and below. On the left
+			// the split's own gutter is the margin.
+			if gui.row(ui, label="document-desk", grow=1, height=-1) {
+			if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0), label="document-workbench") {
 				if !workbench_group_split_has_multiple(app) {
 					when !CUSTOM_TITLEBAR {
 					if gui.surface(ui, gui.layout_style(.Row, height=scaled(ui, 42), gap=2, padding=5, clip=true), role=.Subtle_Surface, key=gui.key_string("document-tabs"), label="document-tabs", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.65)) {
@@ -238,20 +254,23 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					find_shape := alicorn.Surface_Shape{kind=.Rectangle}
 					if scratchpad_find_editor_join_enabled(app) {
 						find_shape = alicorn.surface_shape_rounded_corners(alicorn.Surface_Corner_Radii{
-							top_left=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
+							top_left=0 if app.connected_tab_first else SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 							top_right=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 						})
 					}
-					if gui.surface(ui, gui.layout_style(.Column, height=scaled(ui, 94), gap=4, padding=5), role=.Subtle_Surface, label="scratchpad-find-panel", shape=find_shape, material=scratchpad_structural_material(app), physical_height=scratchpad_optical_height(.Groove)) {
-						if gui.row(ui, label="scratchpad-find-bar", height=scaled(ui, 38), gap=8, align=.Center) {
+					// Find is the head of the sheet, so it takes the editor's paper and ink.
+					find_theme := gui.style_begin(ui, alicorn.Style_Environment{theme=app.editor_theme})
+					defer gui.style_end(ui, find_theme)
+					if gui.surface(ui, gui.layout_style(.Column, height=scaled(ui, 84), gap=2, padding=6), role=gui.surface_role(scratchpad_editor_paper_surface_role()), label="scratchpad-find-panel", shape=find_shape) {
+						if gui.row(ui, label="scratchpad-find-bar", height=scaled(ui, 36), gap=6, align=.Center) {
 							_ = find_query_build(app, ui)
-							if button_named(ui, gui.button(ui, "Aa", key="find-match-case", width=scaled(ui, 38), height=scaled(ui, 28), state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar), "Match case", alicorn.Button_State{selected=app.find_match_case}) {
+							if button_named(ui, gui.button(ui, "Aa", key="find-match-case", width=scaled(ui, 38), height=scaled(ui, 28), text_style=TEXT_CONTROL, state=alicorn.Button_State{selected=app.find_match_case}, variant=.Toolbar), "Match case", alicorn.Button_State{selected=app.find_match_case}) {
 								app.find_match_case = !app.find_match_case
 								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app)
 							}
 							_ = gui.tooltip(ui, "Match case")
-							if button_named(ui, gui.button(ui, "W", key="find-whole-word", width=scaled(ui, 34), height=scaled(ui, 28), state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar), "Match whole word", alicorn.Button_State{selected=app.find_whole_word}) {
+							if button_named(ui, gui.button(ui, "W", key="find-whole-word", width=scaled(ui, 34), height=scaled(ui, 28), text_style=TEXT_CONTROL, state=alicorn.Button_State{selected=app.find_whole_word}, variant=.Toolbar), "Match whole word", alicorn.Button_State{selected=app.find_whole_word}) {
 								app.find_whole_word = !app.find_whole_word
 								app.find_presentation.editor_revision = 0
 								find_refresh_if_needed(app)
@@ -265,22 +284,21 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 								find_status = fmt.tprintf("%d of %d", app.find_presentation.active_match+1, len(app.find_presentation.matches))
 								if app.find_presentation.truncated { find_status = fmt.tprintf("%s+", find_status) }
 							}
-							gui.text(ui, find_status)
-							if button_named(ui, gui.button(ui, "↑", key="find-previous", width=scaled(ui, 34), height=scaled(ui, 28), variant=.Toolbar), "Previous match") { _ = find_move_match(app, -1) }
-							if button_named(ui, gui.button(ui, "↓", key="find-next", width=scaled(ui, 34), height=scaled(ui, 28), variant=.Toolbar), "Next match") { _ = find_move_match(app, 1) }
-							if button_named(ui, gui.button(ui, "×", key="find-close", width=scaled(ui, 30), height=scaled(ui, 28), variant=.Toolbar), "Close Find") { find_close_surface(app) }
+							gui.text(ui, find_status, text_style=TEXT_SMALL, color=gui.style_color(ui, .Muted_Text))
+							if button_named(ui, gui.button(ui, "↑", key="find-previous", width=scaled(ui, 34), height=scaled(ui, 28), text_style=TEXT_CONTROL, variant=.Toolbar), "Previous match") { _ = find_move_match(app, -1) }
+							if button_named(ui, gui.button(ui, "↓", key="find-next", width=scaled(ui, 34), height=scaled(ui, 28), text_style=TEXT_CONTROL, variant=.Toolbar), "Next match") { _ = find_move_match(app, 1) }
+							if button_named(ui, gui.button(ui, "×", key="find-close", width=scaled(ui, 30), height=scaled(ui, 28), text_style=TEXT_CONTROL, variant=.Toolbar), "Close Find") { find_close_surface(app) }
 						}
-						if gui.row(ui, label="scratchpad-replace-bar", height=scaled(ui, 38), gap=8, align=.Center) {
-							gui.text(ui, "Replace")
+						if gui.row(ui, label="scratchpad-replace-bar", height=scaled(ui, 34), gap=6, align=.Center) {
 							find_text_history_initialize(&app.find_replace_edit_history, app.find_replace_text.text)
-							replacement := scratchpad_text_field(ui, "Replace with", &app.find_replace_text, gui.key_string("scratchpad-find-replace-text"), gui.layout_style(.Row, grow=1, height=scaled(ui, 36)), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE)
+							replacement := scratchpad_text_field(ui, "Replace with", &app.find_replace_text, gui.key_string("scratchpad-find-replace-text"), gui.layout_style(.Row, grow=1, height=scaled(ui, 32)), TEXT_BODY, "Replace with")
 							app.find_replace_node = replacement.node
 							if replacement.changed { find_text_history_observe(&app.find_replace_edit_history, app.find_replace_text.text) }
 							can_replace := app.find_query.text != "" && len(app.find_presentation.matches) > 0 && len(app.editor_edits) == 0 && !editor_active_preedit(app)
-							if button_named(ui, gui.button(ui, "Replace", key="find-replace-current", width=scaled(ui, 82), height=scaled(ui, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace this match", alicorn.Button_State{disabled=!can_replace}) {
+							if button_named(ui, gui.button(ui, "Replace", key="find-replace-current", width=scaled(ui, 82), height=scaled(ui, 28), text_style=TEXT_CONTROL, state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace this match", alicorn.Button_State{disabled=!can_replace}) {
 								_ = find_replace_current(app, rt)
 							}
-							if button_named(ui, gui.button(ui, "All", key="find-replace-all", width=scaled(ui, 58), height=scaled(ui, 28), state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace all matches", alicorn.Button_State{disabled=!can_replace}) {
+							if button_named(ui, gui.button(ui, "All", key="find-replace-all", width=scaled(ui, 58), height=scaled(ui, 28), text_style=TEXT_CONTROL, state=alicorn.Button_State{disabled=!can_replace}, variant=.Toolbar), "Replace all matches", alicorn.Button_State{disabled=!can_replace}) {
 								_ = find_replace_all(app, rt)
 							}
 							if app.find_replace_message != "" { gui.text(ui, app.find_replace_message) }
@@ -301,7 +319,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					app.pinned_pane_width=max(280,available-pinned_split.position)
 					pinned_first, _ = gui.split_first_begin(ui,pinned_split)
 				}
-				workbench_content_width := f32(logical_width)-app.workspace_sidebar_width
+				workbench_content_width := f32(logical_width)-app.workspace_sidebar_width-SHEET_MARGIN
 				if pinned_side_open { workbench_content_width = pinned_split.position }
 				if show_source && app.pinned.visible && app.pinned.narrow_source {
 					if gui.row(ui,label="pinned-return-banner",height=30,gap=6,align=.Center) {
@@ -319,7 +337,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					if window != nil {
 						workbench_pane_render_node(
 							app, ui, dpi_scale, workbench_content_width,
-							f32(logical_height)-SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT,
+							f32(logical_height)-SCRATCHPAD_CONTENT_TITLEBAR_HEIGHT-SHEET_MARGIN,
 							window.root_node_id,
 						)
 					}
@@ -327,7 +345,7 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 				}
 				if pinned_side_open {
 					gui.split_first_end(ui,pinned_split,pinned_first)
-					gui.split_divider(ui,pinned_split)
+					gui.split_divider(ui, pinned_split, role=.Window_Background)
 					pinned_second, _ := gui.split_second_begin(ui,pinned_split)
 					pinned_surface_build(app,ui,dpi_scale)
 					gui.split_second_end(ui,pinned_split,pinned_second)
@@ -336,6 +354,9 @@ scratchpad_workbench_describe :: proc(app: ^App, ctx: ^gui.UI) {
 					pinned_surface_build(app,ui,dpi_scale)
 				}
 			}
+			if gui.column(ui, label="document-desk-margin", width=SHEET_MARGIN, height=1) {}
+			}
+			if gui.row(ui, label="document-desk-margin", height=SHEET_MARGIN) {}
 		}
 		gui.split_end(ui, workspace_split)
 	} else {
@@ -365,23 +386,23 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	if app.shutdown_intent != .None {
 		build_shutdown_dialog(app, ui)
 	} else if app.close_document_id != "" {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("dirty-close-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("dirty-close-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("dirty-close-dialog"), "dirty-close-dialog", gui.layout_style(.Column, width=440, height=190, padding=22, gap=14, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("dirty-close-dialog"), "dirty-close-dialog", gui.layout_style(.Column, width=440, height=FIT, padding=22, gap=10, clip=true))
 			defer gui.surface_end(ui, dialog)
 			recovery_pending := editor_document_has_recoverable_preedit(app, app.close_document_id)
 			if recovery_pending {
-				gui.text(ui, "A committed text composition is waiting for recovery.")
-				gui.text(ui, "Copy it or explicitly discard it before closing this document.")
+				dialog_title(ui, "A committed text composition is waiting for recovery.")
+				dialog_note(ui, "Copy it or explicitly discard it before closing this document.")
 			} else {
-				gui.text(ui, "Save changes before closing?")
+				dialog_title(ui, "Save changes before closing?")
 			}
 			if document, found := find_document(&app.backend.state, app.close_document_id); found {
-				gui.text(ui, document_title(document.path))
+				dialog_path(ui, document_title(document.path))
 			}
-			if gui.row(ui, label="dirty-close-actions", height=38, gap=8, align=.Center) {
+			if gui.row(ui, label="dirty-close-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
 				if recovery_pending {
-					if gui.button(ui, "Copy Recovery", key="recovery-close-copy", width=130, height=34) {
+					if gui.button(ui, "Copy Recovery", key="recovery-close-copy", width=130, height=32, text_style=TEXT_CONTROL) {
 						if editor_copy_recoverable_preedit(app, rt, app.close_document_id) {
 							if frame_deferred_action_schedule(app, .Close_Document, app.close_document_id) {
 								clear_close_prompt(app)
@@ -390,7 +411,7 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 							}
 						}
 					}
-					if gui.button(ui, "Discard Recovery", key="recovery-close-discard", width=140, height=34) {
+					if gui.button(ui, "Discard Recovery", key="recovery-close-discard", width=140, height=32, text_style=TEXT_CONTROL) {
 						if editor_discard_recoverable_preedit(app, rt, app.close_document_id) {
 							if frame_deferred_action_schedule(app, .Close_Document, app.close_document_id) {
 								clear_close_prompt(app)
@@ -400,18 +421,18 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 						}
 					}
 				} else {
-					if gui.button(ui, "Save & Close", key="dirty-close-save", width=130, height=34, variant=.Primary) {
+					if gui.button(ui, "Save & Close", key="dirty-close-save", width=130, height=32, text_style=TEXT_CONTROL, variant=.Primary) {
 						if !frame_deferred_action_schedule(app, .Close_After_Save) {
 							set_error(app, "Could not queue save-and-close until the current frame is complete.")
 						}
 					}
-					if gui.button(ui, "Discard", key="dirty-close-discard", width=100, height=34) {
+					if gui.button(ui, "Discard", key="dirty-close-discard", width=100, height=32, text_style=TEXT_CONTROL) {
 						if !frame_deferred_action_schedule(app, .Close_With_Discard) {
 							set_error(app, "Could not queue discard-and-close until the current frame is complete.")
 						}
 					}
 				}
-				if gui.button(ui, "Cancel", key="dirty-close-cancel", width=90, height=34, variant=.Quiet) {
+				if gui.button(ui, "Cancel", key="dirty-close-cancel", width=90, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 					if !frame_deferred_action_schedule(app, .Cancel_Close_Prompt) {
 						set_error(app, "Could not queue close cancellation until the current frame is complete.")
 					}
@@ -419,17 +440,17 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 			}
 		}
 	} else if app.save_as_confirmation_open {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("save-as-confirmation-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("save-as-confirmation-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("save-as-confirmation-dialog"), "save-as-confirmation-dialog", gui.layout_style(.Column, width=480, height=176, padding=22, gap=12, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("save-as-confirmation-dialog"), "save-as-confirmation-dialog", gui.layout_style(.Column, width=480, height=FIT, padding=22, gap=10, clip=true))
 			defer gui.surface_end(ui, dialog)
-			gui.text(ui, "Replace the existing file?")
-			gui.text(ui, app.save_as_confirmation_path, style=gui.layout_style(.Row, height=52), text_style=alicorn.Text_Style{overflow=.Wrap})
-			if gui.row(ui, label="save-as-confirmation-actions", height=38, gap=8, align=.Center) {
-				if gui.button(ui, "Replace", key="save-as-confirmation-replace", width=104, height=34, variant=.Primary) {
+			dialog_title(ui, "Replace the existing file?")
+			dialog_path(ui, app.save_as_confirmation_path)
+			if gui.row(ui, label="save-as-confirmation-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+				if gui.button(ui, "Replace", key="save-as-confirmation-replace", width=104, height=32, text_style=TEXT_CONTROL, variant=.Primary) {
 					save_as_confirm_overwrite(app, rt)
 				}
-				if gui.button(ui, "Cancel", key="save-as-confirmation-cancel", width=90, height=34, variant=.Quiet) {
+				if gui.button(ui, "Cancel", key="save-as-confirmation-cancel", width=90, height=32, text_style=TEXT_CONTROL, variant=.Quiet) {
 					save_as_cancel_overwrite(app, rt)
 				}
 				// Replacing destroys the file's contents, so Cancel takes focus.
@@ -439,16 +460,16 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 	} else if app.workspace_mutation_kind != .None {
 		workspace_mutation_build_dialog(app, ui)
 	} else if app.go_to_line_open {
-		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("go-to-line-overlay"), gui.layout_style(.Column, grow=1, align=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+		if modal, modal_ok := gui.modal_begin(ui, gui.key_string("go-to-line-overlay"), gui.layout_style(.Column, grow=1, align=.Center, justify=.Center), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 			defer gui.modal_end(ui, modal)
-			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("go-to-line-dialog"), "go-to-line-dialog", gui.layout_style(.Column, width=420, height=150, padding=20, gap=10, align=.Start, clip=true))
+			dialog, _ := scratchpad_modal_surface_begin(ui, app, gui.key_string("go-to-line-dialog"), "go-to-line-dialog", gui.layout_style(.Column, width=420, height=FIT, padding=22, gap=10, clip=true))
 			defer gui.surface_end(ui, dialog)
-			gui.text(ui, "Go to Line")
-			app.go_to_line_query_node = scratchpad_text_field(ui, "Line number", &app.go_to_line_query, gui.key_string("go-to-line-query"), gui.layout_style(.Row, height=34)).node
-			if app.go_to_line_error != "" { gui.text(ui, app.go_to_line_error) }
-			if gui.row(ui, label="go-to-line-actions", height=36, gap=8, align=.Center) {
-				if gui.button(ui, "Go", key="go-to-line-submit", width=80, height=32, variant=.Primary) { _ = go_to_line_submit(app) }
-				if gui.button(ui, "Cancel", key="go-to-line-cancel", width=88, height=32, variant=.Quiet) { go_to_line_close(app, true) }
+			dialog_title(ui, "Go to Line")
+			app.go_to_line_query_node = scratchpad_text_field(ui, "Line number", &app.go_to_line_query, gui.key_string("go-to-line-query"), gui.layout_style(.Row, height=32), TEXT_BODY, "Line number").node
+			if app.go_to_line_error != "" { dialog_note(ui, app.go_to_line_error, .Danger) }
+			if gui.row(ui, label="go-to-line-actions", height=scaled(ui, 44), gap=8, align=.End, justify=.End) {
+				if gui.button(ui, "Go", key="go-to-line-submit", width=80, height=32, text_style=TEXT_CONTROL, variant=.Primary) { _ = go_to_line_submit(app) }
+				if gui.button(ui, "Cancel", key="go-to-line-cancel", width=88, height=32, text_style=TEXT_CONTROL, variant=.Quiet) { go_to_line_close(app, true) }
 			}
 		}
 	} else if app.recent_workspaces_open {
@@ -629,31 +650,28 @@ scratchpad_workspace_panel_tabs_build :: proc(
 				gui.key_string("workspace-panel-root-path-text"),
 				gui.layout_style(.Row, grow=1, height=button_height, clip=true),
 				alicorn.Text_Style{font_size=12, overflow=.Ellipsis}).node
-		} else if gui.button(
-			ui,
-			path,
-			key=gui.key_string("workspace-panel-root-path-text"),
-			style=gui.layout_style(.Row, grow=1, height=button_height, clip=true),
-			variant=.Quiet,
-			text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis},
-			content_style=gui.button_content_style(.Start, padding_x=6, padding_y=1),
-		) {
-			workspace_address_open_surface(app, rt)
+		} else {
+			// The folder's name is what a person looks for. The whole path is the
+			// button's spoken name and its tooltip.
+			name, _ := path_split(path)
+			button, open := gui.button_begin(ui, path, key=gui.key_string("workspace-panel-root-path-text"),
+				style=gui.layout_style(.Row, grow=1, height=button_height, padding=6, gap=4, align=.Center, clip=true),
+				presentation=.Surface, look=look_icon())
+			if open {
+				gui.text(ui, name if name != "" else path, style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_STRONG, color=gui.style_color(ui, .Text))
+				gui.button_end(ui, button)
+			}
+			if button.activated { workspace_address_open_surface(app, rt) }
 		}
 		if register_chrome_regions { scratchpad_content_titlebar_region_add(app, result.workspace_path, .Interactive) }
 		workspace_address_shortcut := "Ctrl+L"
 		when ODIN_OS == .Darwin { workspace_address_shortcut = "⌘L" }
-		_ = gui.tooltip(ui, fmt.tprintf("Workspace address · %s", workspace_address_shortcut))
+		_ = gui.tooltip(ui, fmt.tprintf("%s · %s", path, workspace_address_shortcut))
 	}
-	search_clicked := gui.icon_button(
-		ui, "Search Workspace", .Search,
-		key=gui.key_string("workspace-panel-search"),
-		style=gui.layout_style(.Row, width=30, height=button_height),
-		variant=.Quiet,
-	)
-	result.search = gui.last_node(ui)
+	search_clicked: bool
+	result.search, search_clicked = glyph_button_node(ui, "Search Workspace", .Search, gui.key_string("workspace-panel-search"), 30)
 	if register_chrome_regions { scratchpad_content_titlebar_region_add(app, result.search, .Interactive) }
-	_ = gui.tooltip(ui, "Search Workspace (Ctrl+Shift+F)")
+	_ = gui.tooltip(ui, fmt.tprintf("Search Workspace · %s", shortcut_label("Ctrl/Cmd+Shift+F")))
 	if search_clicked {
 		workspace_search_open_surface(app)
 	}
@@ -674,15 +692,16 @@ scratchpad_workspace_panel_tabs_build :: proc(
 
 git_sidebar_navigation_build :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil { return }
-	if gui.row(ui, label="workspace-sidebar-navigation", height=scaled(ui, 32), gap=4, align=.Center) {
-		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), width=scaled(ui, 62), height=scaled(ui, 28),
-			state=alicorn.Button_State{selected=!app.git.sidebar_open}, variant=.Quiet) {
+	if gui.surface(ui, gui.layout_style(.Row, height=scaled(ui, 32), padding=3, gap=2, align=.Center), role=.Surface, label="workspace-sidebar-navigation",
+		shape={kind=.Rounded_Rectangle, corner_radius=ROW_RADIUS+3}) {
+		if gui.button(ui, "Files", key=gui.key_string("workspace-sidebar-files"), grow=1, height=scaled(ui, 26),
+			state=alicorn.Button_State{selected=!app.git.sidebar_open}, look=look_segment(), text_style=TEXT_STRONG) {
 			if app.git.sidebar_open {
 				app.git.sidebar_open = false
 			}
 		}
-		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), width=scaled(ui, 58), height=scaled(ui, 28),
-			state=alicorn.Button_State{selected=app.git.sidebar_open}, variant=.Quiet) {
+		if gui.button(ui, "Git", key=gui.key_string("workspace-sidebar-git"), grow=1, height=scaled(ui, 26),
+			state=alicorn.Button_State{selected=app.git.sidebar_open}, look=look_segment(), text_style=TEXT_STRONG) {
 			if !app.git.sidebar_open {
 				app.git.sidebar_open = true
 				app.workspace_projection_mode = false
@@ -713,7 +732,7 @@ scratchpad_sidebar_titlebar_build :: proc(app: ^App, ui: ^gui.UI) {
 	// This is in the first Split pane. Let cross-axis stretch use the
 	// resolved pane width so retained splitter drags resize the switcher
 	// without an application description or stale sidebar-width snapshot.
-	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-titlebar-sidebar-band", color=gui.style_color(ui, .Subtle_Surface)) {
+	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-titlebar-sidebar-band") {
 		header = gui.current_container(ui)
 		if header == 0 { return }
 		leading_width := f32(8)
@@ -754,7 +773,7 @@ scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, logical_width
 	if app == nil || ui == nil || app.window_chrome_metrics.header.h <= 0 { return }
 	metrics := app.window_chrome_metrics
 	header: alicorn.Node_ID
-	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar", color=gui.style_color(ui, .Subtle_Surface)) {
+	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar") {
 		header = gui.current_container(ui)
 		visible_tabs := 0
 		if window := app_workbench_window(app); window != nil && len(window.groups) == 1 {
@@ -792,7 +811,7 @@ scratchpad_content_titlebar_build :: proc(app: ^App, ui: ^gui.UI, logical_width:
 	content_end_x = clamp(content_end_x, leading_width, window_width)
 	available_width := max(content_end_x-leading_width, 0)
 	header: alicorn.Node_ID
-	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar", color=gui.style_color(ui, .Subtle_Surface)) {
+	if gui.layout(ui, gui.layout_style(.Row, height=metrics.header.h, gap=0, align=.Center, clip=true), label="scratchpad-content-titlebar") {
 		header = gui.current_container(ui)
 		app.window_chrome_header_node = header
 

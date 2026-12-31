@@ -9,6 +9,23 @@ as separate entries.
 ## [Unreleased]
 
 ### Changed
+- Scratchpad has a new look. Documents sit on a rounded sheet joined to their
+  tab, over a quieter desk that holds the sidebar. Controls, fields, menus and
+  dialogs share one set of rows, fields, spacing and type sizes, in every theme
+  and surface treatment.
+- The terminal belongs to its tab like a document: it takes the editor theme's
+  paper, ink and colours, the editor's font and text size, and an inset. Its bar
+  names the shell and folder, with Restart Shell and End Shell at the far end. A
+  shell starts when a terminal is first opened, no longer when Scratchpad starts.
+  Prompt symbols such as `➜` that the editor font lacks are drawn on macOS.
+- The command palette, Quick Open, the symbol picker and the font picker share
+  one search field, one row and one footer. Empty search fields say what they
+  search.
+- The Git sidebar shows each file on one line with its status, and stages or
+  unstages it with a + or − button. The commit form stays at the bottom. History
+  puts a commit's subject above its hash, author and refs.
+- Settings and dialogs are sized to what they hold.
+- A file that is still loading shows blank lines instead of "Loading line".
 - The main window is described again after every interaction it handles and every
   background result, so a change no longer depends on each callback asking for an
   update. A description that changes nothing draws nothing. The floating window

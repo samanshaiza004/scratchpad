@@ -80,7 +80,6 @@ test_quick_open_lists_and_filters_files :: proc(t: ^testing.T) {
 	if !ok { return }
 	defer testui.close(&handle)
 
-	screens_expect_text(t, &handle, "Quick Open")
 	field := testui.find(&handle, testui.Query{role=.Text_Field, name="Find a file", match_role=true, match_name=true})
 	defer testui.destroy_find_result(&field)
 	testing.expectf(t, field.match == .Unique, "the query field is named for assistive tools: %v", field.match)
@@ -163,4 +162,30 @@ test_ordinary_editor_rows_paint_no_surface_of_their_own :: proc(t: ^testing.T) {
 		}
 	}
 	testing.expect(t, rows > 0, "the published window should describe rows")
+}
+
+// A field's hint gives way to text an input method is still composing, which
+// the field shows before the application has any of it.
+@(test)
+test_field_hint_leaves_when_composition_starts :: proc(t: ^testing.T) {
+	app: App
+	app.backend.started = true
+	app.workbench_model_ready = true
+	paths := [?]string{"README.md"}
+	app.quick_open.open = true
+	app.quick_open.ready = true
+	app.quick_open.paths = paths[:]
+	app.quick_open.index_generation = 1
+	defer quick_open_results_cache_clear(&app)
+	defer scratchpad_text_set(&app.quick_open.query, "")
+	handle, ok := screens_test_open(t, &app)
+	if !ok { return }
+	defer testui.close(&handle)
+
+	_, hinted := git_test_node_labelled(handle.runtime, "field-hint")
+	testing.expect(t, hinted, "an empty query says what it searches")
+	testing.expect(t, alicorn.focus(handle.runtime, app.quick_open.query_node), "the query takes focus")
+	testing.expect_value(t, testui.step(&handle, testui.Input{kind=.Text_Preedit, text="ni"}), testui.Status.Ok)
+	_, hinted = git_test_node_labelled(handle.runtime, "field-hint")
+	testing.expect(t, !hinted, "the hint is not drawn under composed text")
 }

@@ -8,12 +8,10 @@ workspace_search_editor_build :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil { return }
 	rt := gui.runtime_of(ui)
 	app.workspace_search_query_node = 0
-	if gui.row(ui, label="workspace-search-editor-toolbar", height=42, gap=8, align=.Center) {
-		gui.text(ui, "Search", style=gui.layout_style(.Row, width=58),
-			text_style=alicorn.Text_Style{font_weight=alicorn.FONT_WEIGHT_MEDIUM})
+	if gui.row(ui, label="workspace-search-editor-toolbar", height=36, gap=8, align=.Center) {
 		query_node := scratchpad_text_field(ui, "Search the workspace", &app.workspace_search_query,
 			gui.key_string(WORKSPACE_SEARCH_QUERY_KEY),
-			gui.layout_style(.Row, grow=1, height=36), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			gui.layout_style(.Row, grow=1, height=36), TEXT_PICKER, "Search the workspace").node
 		app.workspace_search_query_node = query_node
 		if button_named(ui, gui.button(ui, "×", key="workspace-search-close", width=34, height=32,
 			variant=.Toolbar), "Close workspace search") {
@@ -40,11 +38,12 @@ workspace_search_editor_build :: proc(app: ^App, ui: ^gui.UI) {
 		text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
 	if len(app.workspace_search_view.results) == 0 {
 		if gui.column(ui, label="workspace-search-empty-state", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-			message := "Type a workspace query to see matching source excerpts here."
+			message := "Search every file in this workspace."
+			if app.workspace_search_query.text != "" && !app.workspace_search_view.done { message = "Searching…" }
 			if app.workspace_search_query.text != "" && app.workspace_search_view.done { message = "Try a different query or search options." }
 			gui.text(ui, message, color=gui.style_color(ui, .Muted_Text),
 				text_style=alicorn.Text_Style{font_size=14, overflow=.Ellipsis})
-			gui.text(ui, "Click an excerpt to edit it; click its file and line to open the source.",
+			gui.text(ui, "Click a result to edit it in place, or its line number to open the file.",
 				color=gui.style_color(ui, .Muted_Text),
 				text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
 		}

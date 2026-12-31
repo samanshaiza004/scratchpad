@@ -153,14 +153,14 @@ git_diff_toolbar :: proc(app: ^App, ui: ^gui.UI) {
 	if state.diff_path != "" { label = fmt.tprintf("%s · %s", label, state.diff_path) }
 
 	if text_scale(ui) <= 1.25 {
-		if gui.row(ui, label="git-diff-toolbar", height=scaled(ui, 42), gap=10, align=.Center) {
-			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=TEXT_HEADING)
+		if gui.row(ui, label="git-diff-toolbar", height=scaled(ui, 32), gap=6, align=.Center) {
+			gui.text(ui, label, style=gui.layout_style(.Row, grow=1), text_style=TEXT_TITLE)
 			git_diff_toolbar_controls(app, ui)
 		}
 		return
 	}
 	if gui.column(ui, label="git-diff-toolbar", height=FIT, gap=6) {
-		gui.text(ui, label, text_style=TEXT_HEADING)
+		gui.text(ui, label, text_style=TEXT_TITLE)
 		if gui.row(ui, label="git-diff-toolbar-controls", height=scaled(ui, 34), gap=10, align=.Center) {
 			git_diff_toolbar_controls(app, ui)
 		}
@@ -170,18 +170,18 @@ git_diff_toolbar :: proc(app: ^App, ui: ^gui.UI) {
 git_diff_toolbar_controls :: proc(app: ^App, ui: ^gui.UI) {
 	rt := gui.runtime_of(ui)
 	state := &app.backend.state.git
-	if button_named(ui, gui.button(ui, "‹", key="git-diff-previous-hunk", width=scaled(ui, 30), height=scaled(ui, 30),
+	if button_named(ui, gui.button(ui, "‹", key="git-diff-previous-hunk", width=scaled(ui, 30), height=scaled(ui, 28), text_style=TEXT_BODY,
 		state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk == 0}, variant=.Toolbar), "Previous change", alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk == 0}) {
 		git_diff_navigate_hunk(app, rt, -1)
 	}
 	hunk_label := "No hunks"
 	if len(app.git.diff.hunks) > 0 { hunk_label = fmt.tprintf("%d / %d", app.git.diff.selected_hunk+1, len(app.git.diff.hunks)) }
-	gui.text(ui, hunk_label, style=gui.layout_style(.Row, width=scaled(ui, 68), align=.Center), text_style=alicorn.Text_Style{font_size=11})
-	if button_named(ui, gui.button(ui, "›", key="git-diff-next-hunk", width=scaled(ui, 30), height=scaled(ui, 30),
+	gui.text(ui, hunk_label, style=gui.layout_style(.Row, width=scaled(ui, 68), align=.Center), text_style=TEXT_SMALL, color=gui.style_color(ui, .Muted_Text))
+	if button_named(ui, gui.button(ui, "›", key="git-diff-next-hunk", width=scaled(ui, 30), height=scaled(ui, 28), text_style=TEXT_BODY,
 		state=alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk >= len(app.git.diff.hunks)-1}, variant=.Toolbar), "Next change", alicorn.Button_State{disabled=len(app.git.diff.hunks) == 0 || app.git.diff.selected_hunk >= len(app.git.diff.hunks)-1}) {
 		git_diff_navigate_hunk(app, rt, 1)
 	}
-	if button_named(ui, gui.button(ui, "Open Beside", key="git-diff-open-beside", width=scaled(ui, 116), height=scaled(ui, 30), variant=.Toolbar), "Open diff in another pane") {
+	if button_named(ui, gui.button(ui, "Open Beside", key="git-diff-open-beside", width=scaled(ui, 116), height=scaled(ui, 28), text_style=TEXT_BODY, variant=.Toolbar), "Open diff in another pane") {
 		git_defer_open_diff(app, state.diff_kind, state.diff_path, state.diff_revision,
 			untracked=app.git.diff.untracked, beside=true)
 	}
@@ -203,7 +203,7 @@ git_diff_build :: proc(app: ^App, ui: ^gui.UI) {
 	content_width := app.git.diff.content_width*text_scale(ui)
 	lines, _ := gui.virtual_list_begin(ui, len(app.git.diff.lines), row_height,
 		key=gui.key_string("git-diff-content"),
-		style=gui.layout_style(grow=1, padding=8, clip=true),
+		style=gui.layout_style(grow=1, clip=true),
 		content_width=content_width, line_width=32,
 		label="Read-only Git diff", axes=.Both, axis_behavior=.Auto_Lock)
 	app.git.diff.scroll_node = lines.scroll.id

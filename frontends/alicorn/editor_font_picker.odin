@@ -165,7 +165,7 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 			}
 		}
 	}
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-editor-font-picker-overlay"), gui.layout_style(.Column, grow=1, padding=24, align=.Center, justify=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-editor-font-picker-overlay"), gui.layout_style(.Column, grow=1, padding=picker_inset(rt), align=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
 		app.editor_font_picker_overlay_node = gui.current_container(ui)
 		_ = gui.interaction_scope(ui, app.editor_font_picker_overlay_node, rawptr(app), gui.Interaction_Scope_Options{
@@ -185,25 +185,24 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 		panel_sizing := gui.sizing(
 			width=gui.percent(1),
 			min_width=gui.logical(1),
-			max_width=gui.logical(900),
+			max_width=gui.logical(PICKER_WIDTH),
 			max_height=gui.logical(min(700, max(viewport.h-48, 1))),
 		)
 		if gui.panel(
 			ui,
 			key=gui.key_string("scratchpad-editor-font-picker-panel"),
-			padding=16,
+			padding=PICKER_PADDING,
 			gap=8,
 			clip=true,
 			sizing=panel_sizing,
-			shape=scratchpad_surface_shape(app, 7),
+			shape=scratchpad_surface_shape(app, PANEL_RADIUS), stroke=gui.border(1, gui.style_color(ui, .Border)),
 			material=scratchpad_surface_material(app, app.floating_surface_material),
 			physical_height=scratchpad_surface_height(app, 1),
 			fill=scratchpad_modal_panel_fill(app, ui),
 			backdrop_effect=scratchpad_modal_backdrop_effect(app, ui),
 			label="scratchpad-editor-font-picker-panel",
 		) {
-			gui.text(ui, "Choose editor font", style=gui.layout_style(.Row, height=28), text_style=alicorn.Text_Style{font_size=20, font_weight=alicorn.FONT_WEIGHT_SEMIBOLD})
-			app.editor_font_picker_query_node = scratchpad_text_field(ui, "Filter fonts", &app.editor_font_picker_query, gui.key_string("scratchpad-editor-font-picker-query"), gui.layout_style(.Row, height=44), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			app.editor_font_picker_query_node = picker_query(ui, "Filter fonts", &app.editor_font_picker_query, gui.key_string("scratchpad-editor-font-picker-query"))
 			_ = gui.initial_focus(ui, app.editor_font_picker_query_node)
 			monospaced_count := 0
 			for catalog_index in results {
@@ -212,14 +211,19 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 			proportional_count := len(results)-monospaced_count
 			default_label := "Atkinson Hyperlegible Mono · Monospaced · bundled default"
 			if app.editor_font_family == "" { default_label = fmt.tprintf("✓  %s", default_label) }
-			if gui.button(ui, default_label, key="scratchpad-editor-font-picker-default", height=EDITOR_FONT_PICKER_ROW_HEIGHT, state=alicorn.Button_State{selected=app.editor_font_family == ""}, variant=.Quiet, text_style=alicorn.Text_Style{overflow=.Ellipsis}, content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4)) {
+			default_row, default_open := picker_row_begin(ui, default_label, gui.key_string("scratchpad-editor-font-picker-default"), EDITOR_FONT_PICKER_ROW_HEIGHT, app.editor_font_family == "")
+			if default_open {
+				picker_row_content(ui, .Check if app.editor_font_family == "" else .None, "Atkinson Hyperlegible Mono", "Bundled default", trailing="Monospaced")
+				gui.button_end(ui, default_row)
+			}
+			if default_row.activated {
 				_ = scratchpad_editor_font_picker_choose_default(app)
 			}
 			if !app.editor_font_catalog_ready {
 				if app.editor_font_catalog_error != "" { gui.text(ui, app.editor_font_catalog_error, style=gui.layout_style(.Row, height=42), text_style=alicorn.Text_Style{overflow=.Wrap})
-				} else { gui.text(ui, "Loading system fonts…", style=gui.layout_style(.Row, height=24)) }
+				} else { picker_message(ui, "Loading system fonts…") }
 			} else if len(results) == 0 {
-				gui.text(ui, "No matching fonts", style=gui.layout_style(.Row, height=24))
+				picker_message(ui, "No matching fonts")
 			} else {
 				list, _ := gui.virtual_list_begin(ui, len(results), EDITOR_FONT_PICKER_ROW_HEIGHT, key=gui.key_string("scratchpad-editor-font-picker-results"), style=gui.layout_style(height=alicorn.LAYOUT_SIZE_FIT_CONTENT, max_height=f32(EDITOR_FONT_PICKER_MAX_VISIBLE_ROWS-1)*EDITOR_FONT_PICKER_ROW_HEIGHT, grow=1, clip=true), label="scratchpad-editor-font-picker-results",
 					current=gui.current_row(app.editor_font_picker_selected, app.editor_font_picker_query.text))
@@ -232,14 +236,18 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 					if family.unsupported_reason != "" { label = fmt.tprintf("%s\nUnavailable: %s", label, family.unsupported_reason) }
 					is_current := family.family == app.editor_font_family && app.editor_font_family != ""
 					if is_current { label = fmt.tprintf("✓  %s", label) }
-					if gui.button(ui, label, key=family.family, height=EDITOR_FONT_PICKER_ROW_HEIGHT, state=alicorn.Button_State{selected=index == app.editor_font_picker_selected, disabled=family.unsupported_reason != ""}, variant=.Quiet, text_style=alicorn.Text_Style{overflow=.Wrap}, content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4)) {
+					row, open := picker_row_begin(ui, label, gui.key_string(family.family), EDITOR_FONT_PICKER_ROW_HEIGHT, index == app.editor_font_picker_selected, family.unsupported_reason != "")
+					if !open { continue }
+					picker_row_content(ui, .Check if is_current else .None, family.family, family.unsupported_reason, trailing=category, disabled=family.unsupported_reason != "")
+					gui.button_end(ui, row)
+					if row.activated {
 						app.editor_font_picker_selected = index
 						_ = scratchpad_editor_font_picker_choose(app, catalog_index)
 					}
 				}
 				gui.virtual_list_end(ui, list)
 			}
-			gui.text(ui, fmt.tprintf("%d monospaced · %d proportional  ·  ↑/↓ navigate  ·  Enter select  ·  Esc close", monospaced_count, proportional_count), style=gui.layout_style(.Row, height=20), text_style=alicorn.Text_Style{overflow=.Ellipsis})
+			picker_footer(ui, fmt.tprintf("%d monospaced, %d proportional", monospaced_count, proportional_count), "choose")
 		}
 	}
 }

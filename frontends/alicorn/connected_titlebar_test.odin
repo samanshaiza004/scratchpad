@@ -135,7 +135,7 @@ test_find_panel_attaches_to_editor_with_only_outer_corners_rounded :: proc(t: ^t
 		editor_bounds, editor_bounds_found := alicorn.node_info(&rt, editor_id)
 		status_bounds, status_bounds_found := alicorn.node_info(&rt, status_id)
 		expected_find := alicorn.surface_shape_rounded_corners(alicorn.Surface_Corner_Radii{
-			top_left=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
+			top_left=0 if app.connected_tab_first else SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 			top_right=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 		})
 		expected_status := alicorn.surface_shape_rounded_corners(alicorn.Surface_Corner_Radii{
@@ -143,7 +143,7 @@ test_find_panel_attaches_to_editor_with_only_outer_corners_rounded :: proc(t: ^t
 			bottom_left=SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS,
 		})
 		testing.expect(t, find_found && find.shape == expected_find,
-			"the attached Find header should round only its exposed top corners")
+			"the attached Find header should round only the top corners a tab does not cover")
 		testing.expect(t, editor_found && editor.shape == alicorn.Surface_Shape{kind=.Rectangle},
 			"the editor body should keep a square edge where it joins Find and the status bar")
 		testing.expect(t, status_found && status.shape == expected_status,
@@ -208,7 +208,7 @@ test_connected_titlebar_tracks_shared_split_in_retained_layout :: proc(t: ^testi
 }
 
 @(test)
-test_connected_titlebar_resolves_editor_theme_and_disconnects_for_find :: proc(t: ^testing.T) {
+test_connected_titlebar_resolves_editor_theme_and_joins_find :: proc(t: ^testing.T) {
 	when !CUSTOM_TITLEBAR { return }
 	rt := alicorn.new_runtime({0, 0, 1000, 680})
 	defer alicorn.destroy_runtime(&rt)
@@ -246,10 +246,17 @@ test_connected_titlebar_resolves_editor_theme_and_disconnects_for_find :: proc(t
 			"a selected preview tab keeps italic intent but uses readable paper ink without a workbench-muted color span")
 	}
 	app.find_open = true
-	alicorn.invalidate_root(&rt, "find interrupts the paper join")
+	alicorn.invalidate_root(&rt, "find opens at the head of the sheet")
 	_ = build_app(rawptr(&app), &rt, 1000, 680, 1)
-	testing.expect(t, app.document_connected_tab_node == 0,
-		"Find inserts another surface, so the tab must not advertise a direct connection to paper")
+	paper, _ := alicorn.style_extension_color(&rt, app.editor_theme, scratchpad_editor_paper_surface_role())
+	find_paper := false
+	if find, found := rt.nodes[connected_titlebar_test_node(&rt, "scratchpad-find-panel")]; found {
+		for command in find.paint {
+			if surface, ok := command.payload.(alicorn.Surface_Paint); ok && surface.fill == paper { find_paper = true }
+		}
+	}
+	testing.expect(t, app.document_connected_tab_node != 0 && find_paper,
+		"Find is the head of the sheet, so the tab joins it on the same paper")
 }
 
 connected_titlebar_test_semantic_selection_matches :: proc(

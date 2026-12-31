@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 import "core:os"
 import "core:strings"
+import "alicorn:testui/capture"
 
 main :: proc() {
 	// Before anything, the logs included, is written to a profile.
@@ -147,6 +148,10 @@ main :: proc() {
 		app.appearance_fixture_pinned = fixture == "1" || fixture == "true"
 	}
 	scene_fixture_initialize(&app)
+	if capture_requested() {
+		app.capture_chrome = true
+		if capture.command_line(&app, scratchpad_program(&app), 1200, 760) { return }
+	}
 	run_scratchpad_application(&app)
 	if app.smoke {
 		session_passed := len(app.smoke_session_mode) == 0 || app.smoke_session_passed
@@ -157,6 +162,11 @@ main :: proc() {
 		}
 		if !passed { os.exit(1) }
 	}
+}
+
+capture_requested :: proc() -> bool {
+	for argument in os.args { if argument == "--capture" { return true } }
+	return false
 }
 
 // application_create gives a zeroed App its lists, defaults and menus. Saved

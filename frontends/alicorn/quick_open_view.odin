@@ -15,7 +15,7 @@ import gui "alicorn:ui"
 QUICK_OPEN_MAX_VISIBLE_ROWS :: 10
 QUICK_OPEN_ROW_HEIGHT :: f32(36)
 QUICK_OPEN_RESULTS_HEIGHT :: f32(QUICK_OPEN_MAX_VISIBLE_ROWS) * QUICK_OPEN_ROW_HEIGHT
-QUICK_OPEN_PANEL_HEIGHT_BASE :: f32(496)
+QUICK_OPEN_PANEL_HEIGHT_BASE :: f32(462)
 
 // The panel grows with the text size until the window stops it; the result list
 // takes whatever the fixed rows leave.
@@ -27,15 +27,14 @@ quick_open_build :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil || !app.quick_open.open { return }
 	rt := gui.runtime_of(ui)
 	modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-quick-open-overlay"),
-		gui.layout_style(.Column, grow=1, padding=24, align=.Center, clip=true),
+		gui.layout_style(.Column, grow=1, padding=picker_inset(rt), align=.Center, clip=true),
 		backdrop_color=scratchpad_modal_overlay_color(app, ui))
 	if !modal_ok { return }
 	defer gui.modal_end(ui, modal)
 	app.quick_open.overlay_node = gui.current_container(ui)
 
 	panel, panel_ok := scratchpad_modal_surface_begin(ui, app, gui.key_string("scratchpad-quick-open-panel"), "scratchpad-quick-open-panel",
-		gui.layout_style(.Column, width=-1, max_width=760, height=quick_open_panel_height(rt), padding=12, gap=8, clip=true),
-		radius=7)
+		gui.layout_style(.Column, width=-1, max_width=PICKER_WIDTH, height=quick_open_panel_height(rt), padding=PICKER_PADDING, gap=8, clip=true))
 	if !panel_ok { return }
 	defer gui.surface_end(ui, panel)
 	app.quick_open.panel_node = gui.current_container(ui)
@@ -46,12 +45,7 @@ quick_open_build :: proc(app: ^App, ui: ^gui.UI) {
 	// Read after input: a key above may have moved the selection.
 	results, _ := quick_open_results_get(app)
 
-	if gui.layout(ui, gui.layout_style(.Row, height=scaled(ui, 28), justify=.Space_Between, align=.Center), label="quick-open-heading") {
-		gui.text(ui, "Quick Open", style=gui.layout_style(.Row, grow=1))
-	}
-	app.quick_open.query_node = scratchpad_text_field(ui, "Find a file", &app.quick_open.query,
-		gui.key_string("scratchpad-quick-open-query"), gui.layout_style(.Row, height=scaled(ui, 40)),
-		SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+	app.quick_open.query_node = picker_query(ui, "Find a file", &app.quick_open.query, gui.key_string("scratchpad-quick-open-query"))
 	_ = gui.initial_focus(ui, app.quick_open.query_node)
 	quick_open_results_view(app, ui, results)
 	quick_open_footer(app, ui, len(results))
@@ -90,7 +84,7 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, results: []Quick_Open_Re
 	case len(results) == 0:              message = "No matching files"
 	}
 	if message != "" {
-		gui.text(ui, message)
+		picker_message(ui, message)
 		return
 	}
 
@@ -115,13 +109,14 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, results: []Quick_Open_Re
 	for index := list.first; index < list.last; index += 1 {
 		result := results[index]
 		// Keyed by path, so a row keeps its identity as ranking moves it.
-		clicked := gui.button(ui, result.path, key=result.path, height=scaled(ui, QUICK_OPEN_ROW_HEIGHT),
-			state=alicorn.Button_State{selected=index == state.selected}, variant=.Quiet,
-			text_style=alicorn.Text_Style{overflow=.Ellipsis},
-			content_style=gui.button_content_style(.Start, padding_x=9, padding_y=4))
+		row, open := picker_row_begin(ui, result.path, gui.key_string(result.path), scaled(ui, QUICK_OPEN_ROW_HEIGHT), index == state.selected)
+		if !open { continue }
 		list_option(ui, collection, index, list_semantic_id(QUICK_OPEN_SEMANTIC_NAMESPACE, result.path),
 			result.path, index == state.selected)
-		if clicked {
+		name, folder := path_split(result.path)
+		picker_row_content(ui, .File, name, folder)
+		gui.button_end(ui, row)
+		if row.activated {
 			state.selected = index
 			_ = quick_open_execute(app, rt, result.path)
 		}
@@ -129,7 +124,7 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, results: []Quick_Open_Re
 }
 
 quick_open_footer :: proc(app: ^App, ui: ^gui.UI, count: int) {
-	footer := fmt.tprintf("%d files  ·  ↑/↓ navigate  ·  Enter open  ·  Esc close", count)
-	if app.quick_open.truncated { footer = fmt.tprintf("%s  ·  index capped at 5,000 files", footer) }
-	gui.text(ui, footer, style=gui.layout_style(.Row, height=scaled(ui, 20)))
+	summary := counted(count, "file", "files")
+	if app.quick_open.truncated { summary = fmt.tprintf("%s, from the first 5,000", summary) }
+	picker_footer(ui, summary, "open")
 }

@@ -21,6 +21,12 @@ int tv_terminal_write(TVTerminal *terminal, const uint8_t *bytes, size_t len);
 int tv_terminal_resize(TVTerminal *terminal, uint16_t cols, uint16_t rows);
 int tv_terminal_resize_cells(TVTerminal *terminal, uint16_t cols, uint16_t rows,
                              uint16_t cell_width_px, uint16_t cell_height_px);
+/* Sets the colours a program gets when it does not choose its own. foreground,
+ * background and cursor are three sRGB bytes each; ansi is the sixteen named
+ * colours, 48 bytes. Indexes 16 to 255 keep their standard values. */
+int tv_terminal_set_colors(TVTerminal *terminal, const uint8_t *foreground,
+                           const uint8_t *background, const uint8_t *cursor,
+                           const uint8_t *ansi);
 int tv_terminal_snapshot(TVTerminal *terminal, uint8_t *out, size_t cap, size_t *len);
 int tv_terminal_snapshot_styled(TVTerminal *terminal, uint8_t *out, size_t cap, size_t *len);
 int tv_terminal_memory_bytes(TVTerminal *terminal, uint64_t *out);

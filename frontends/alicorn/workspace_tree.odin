@@ -11,7 +11,7 @@ import alikit_tree "alikit:tree_view"
 import bridge "./bridge"
 
 TREE_SEMANTIC_NAMESPACE :: u64(0x5343524154434850)
-TREE_ROW_HEIGHT :: 26
+TREE_ROW_HEIGHT :: 28
 TREE_INDENT_WIDTH :: f32(16)
 TREE_CHEVRON_SIZE :: f32(12)
 TREE_TYPE_ICON_SIZE :: f32(16)
@@ -149,6 +149,7 @@ workspace_tree_options :: proc(callback_data: rawptr, restore: alicorn.Scroll_Re
 		label_paint_proc=workspace_tree_label_paint_proc,
 		callback_data=callback_data,
 		chevron_size=TREE_CHEVRON_SIZE,
+		label_font_size=TEXT_BODY.font_size,
 		selection_enabled=true,
 		select_on_focus=true,
 		context_menu_enabled=true,
@@ -197,7 +198,8 @@ workspace_tree_tint :: proc(ctx: ^gui.UI, role: alicorn.Style_Color_Role, amount
 workspace_tree_row_fill :: proc(ctx: ^gui.UI, key: string, fill: alicorn.Color, stroke := gui.Border{}, hover_only := false) {
 	row := gui.current_container(ctx)
 	fill_node: alicorn.Node_ID
-	if gui.surface(ctx, gui.layout_style(.Row, height=TREE_ROW_HEIGHT), key=gui.key_string(key), fill=fill, stroke=stroke, label=key) {
+	if gui.surface(ctx, gui.layout_style(.Row, height=TREE_ROW_HEIGHT), key=gui.key_string(key), fill=fill, stroke=stroke, label=key,
+		shape={kind=.Rounded_Rectangle, corner_radius=ROW_RADIUS}) {
 		fill_node = gui.current_container(ctx)
 	}
 	if fill_node == 0 { return }

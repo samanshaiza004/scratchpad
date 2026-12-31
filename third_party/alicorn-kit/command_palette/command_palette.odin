@@ -63,6 +63,15 @@ Options :: struct {
 	query_height:          f32,
 	query_text_style:      alicorn.Text_Style,
 	appearance:            Appearance,
+	// The application may draw the parts it wants to look its own way. Each
+	// receives callback_data. AliKit keeps focus, selection and accessibility.
+	callback_data:         rawptr,
+	// query_proc describes the query field and returns it.
+	query_proc:            proc(data: rawptr, ctx: ^ui.UI, buffer: ^ui.Text_Buffer, key: ui.UI_Key, label: string, height: f32) -> alicorn.Node_ID,
+	// row_proc describes what is inside a result's button.
+	row_proc:              proc(data: rawptr, ctx: ^ui.UI, item: Item),
+	row_look:              alicorn.Button_Look,
+	footer_proc:           proc(data: rawptr, ctx: ^ui.UI, count: int),
 }
 
 // Appearance is an optional set of surface-level overrides. Components that
@@ -74,6 +83,8 @@ Appearance :: struct {
 	panel_gap:        f32,
 	backdrop_color:   alicorn.Color,
 	panel_shape:      alicorn.Surface_Shape,
+	panel_stroke:     alicorn.Paint_Stroke,
+	panel_shadow:     alicorn.Surface_Shadow,
 	panel_material:   alicorn.Material_ID,
 	physical_height:  f32,
 	panel_fill:       alicorn.Color,
@@ -391,13 +402,20 @@ build :: proc(
 		physical_height=panel_height,
 		fill=panel_fill,
 		backdrop_effect=backdrop_effect,
+		stroke=appearance.panel_stroke,
+		stroke_placement=.Inside,
+		shadow=appearance.panel_shadow,
 		label="alikit-command-palette-panel",
 	)
 	if state.panel_node != 0 {
 		if !resolved_options.hide_title {
 			_ = ui.text(ctx, resolved_options.title, key=alicorn.key_string("alikit-command-palette-title"), size=20)
 		}
-		if ui.row(ctx, key=alicorn.key_string("alikit-command-palette-query-row"), height=resolved_options.query_height, gap=4, align=.Center) {
+		query_key := alicorn.key_string("alikit-command-palette-query")
+		if resolved_options.query_proc != nil {
+			state.query_node = resolved_options.query_proc(resolved_options.callback_data, ctx, &state.query,
+				query_key, resolved_options.query_accessible_name, resolved_options.query_height)
+		} else if ui.row(ctx, key=alicorn.key_string("alikit-command-palette-query-row"), height=resolved_options.query_height, gap=4, align=.Center) {
 			if resolved_options.query_prefix != "" {
 				_ = ui.text(ctx, resolved_options.query_prefix,
 					key=alicorn.key_string("alikit-command-palette-prefix"),
@@ -407,7 +425,7 @@ build :: proc(
 			query := alicorn.text_field_controlled(
 				ctx,
 				&state.query,
-				key=alicorn.key_string("alikit-command-palette-query"),
+				key=query_key,
 				style=ui.layout_style(.Row, grow=1, height=resolved_options.query_height-4),
 				text_style=resolved_options.query_text_style,
 			)
@@ -442,16 +460,31 @@ build :: proc(
 					item := items[match.item_index]
 					label := item.title
 					if item.description != "" { label = fmt.tprintf("%s  ·  %s", item.title, item.description) }
-					if ui.button(
-						ctx,
-						label,
-						key=ui.key_pair(0xA11C_0001, palette.item_id_value(item.id)),
-						style=ui.layout_style(.Row, height=resolved_options.row_height),
-						state=ui.Button_State{selected=item.id == state.selection.id, disabled=item.disabled},
-						text_style=alicorn.Text_Style{overflow=.Ellipsis},
-						content_style=alicorn.button_content_style(horizontal=.Start, vertical=.Center, padding_x=10, padding_y=4),
-						variant=.Quiet,
-					) {
+					row_key := ui.key_pair(0xA11C_0001, palette.item_id_value(item.id))
+					row_state := ui.Button_State{selected=item.id == state.selection.id, disabled=item.disabled}
+					activated: bool
+					if resolved_options.row_proc != nil {
+						row, open := ui.button_begin(ctx, label, key=row_key,
+							style=ui.layout_style(.Row, height=resolved_options.row_height, padding=10, gap=10, align=.Center, clip=true),
+							state=row_state, presentation=.Surface, look=resolved_options.row_look)
+						if open {
+							resolved_options.row_proc(resolved_options.callback_data, ctx, item)
+							ui.button_end(ctx, row)
+						}
+						activated = row.activated
+					} else {
+						activated = ui.button(
+							ctx,
+							label,
+							key=row_key,
+							style=ui.layout_style(.Row, height=resolved_options.row_height),
+							state=row_state,
+							text_style=alicorn.Text_Style{overflow=.Ellipsis},
+							content_style=alicorn.button_content_style(horizontal=.Start, vertical=.Center, padding_x=10, padding_y=4),
+							variant=.Quiet,
+						)
+					}
+					if activated {
 						state.selection.id = item.id
 						state.open = false
 						state.focus_pending = false
@@ -466,8 +499,9 @@ build :: proc(
 				alicorn.virtual_list_end(ctx, list)
 			}
 		}
-		_ = ui.text(ctx, fmt.tprintf("%d %s", state.match_count, resolved_options.footer_label),
-			key=alicorn.key_string("alikit-command-palette-help"), size=13)
+		if resolved_options.footer_proc != nil { resolved_options.footer_proc(resolved_options.callback_data, ctx, state.match_count) }
+		else { _ = ui.text(ctx, fmt.tprintf("%d %s", state.match_count, resolved_options.footer_label),
+			key=alicorn.key_string("alikit-command-palette-help"), size=13) }
 		alicorn.surface_end(ctx)
 	}
 	alicorn.modal_overlay_end(ctx)

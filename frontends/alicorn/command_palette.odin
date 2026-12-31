@@ -509,6 +509,26 @@ command_palette_capture_initial_text :: proc(app: ^App, rt: ^alicorn.Runtime, te
 	return true
 }
 
+command_palette_query_draw :: proc(_: rawptr, ui: ^gui.UI, buffer: ^gui.Text_Buffer, key: gui.UI_Key, label: string, height: f32) -> alicorn.Node_ID {
+	return picker_query(ui, label, buffer, key, height)
+}
+
+command_palette_row_draw :: proc(data: rawptr, ui: ^gui.UI, item: alikit.Item) {
+	results := cast(^[dynamic]Command_Palette_Result)data
+	result, found := command_palette_find_result(results[:], item.id)
+	if !found { return }
+	category := result.category
+	if category != "" && category[0] >= 'a' && category[0] <= 'z' {
+		category = fmt.tprintf("%c%s", rune(category[0]-'a'+'A'), category[1:])
+	}
+	picker_row_content(ui, .None, result.title, category, trailing="" if result.enabled else "Unavailable here",
+		shortcut=shortcut_label(command_palette_binding_label(result.shortcut)), disabled=!result.enabled)
+}
+
+command_palette_footer_draw :: proc(_: rawptr, ui: ^gui.UI, count: int) {
+	picker_footer(ui, counted(count, "command", "commands"), "run")
+}
+
 command_palette_build :: proc(app: ^App, ui: ^gui.UI) {
 	if app == nil || ui == nil || !app.command_palette_open || !app.command_palette_component.initialized { return }
 	rt := gui.runtime_of(ui)
@@ -525,22 +545,25 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI) {
 		alikit.Options{
 			hide_title=true,
 			query_accessible_name="Search commands",
-			// AliKit gives the prefix a fixed width, which large text outgrows.
-			query_prefix=">" if text_scale(ui) <= 1.1 else "",
-			query_height=scaled(ui, 44),
-			query_text_style=SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE,
+			query_height=40,
+			callback_data=rawptr(&filtered),
+			query_proc=command_palette_query_draw,
+			row_proc=command_palette_row_draw,
+			row_look=look_row(),
+			footer_proc=command_palette_footer_draw,
 			empty_message="No matching commands",
-			footer_label="commands  ·  ↑/↓ navigate  ·  Enter run  ·  Esc close",
-			panel_max_width=760,
+			panel_max_width=PICKER_WIDTH,
 			list_max_height=scaled(ui, COMMAND_PALETTE_MAX_LIST_HEIGHT),
 			row_height=scaled(ui, COMMAND_PALETTE_ROW_HEIGHT),
 			appearance=alikit.Appearance{
 				enabled=true,
-				overlay_padding=48,
-				panel_padding=12,
+				overlay_padding=picker_inset(rt),
+				panel_padding=PICKER_PADDING,
 				panel_gap=8,
 				backdrop_color=scratchpad_modal_overlay_color(app, ui),
-				panel_shape=scratchpad_surface_shape(app, 7),
+				panel_shape=scratchpad_surface_shape(app, PANEL_RADIUS),
+				panel_stroke={color=alicorn.style_theme_color(rt, app.workbench_theme, .Border), width=1},
+				panel_shadow=scratchpad_shadow(app, PANEL_SHADOW),
 				panel_material=scratchpad_surface_material(app, app.floating_surface_material),
 				physical_height=scratchpad_surface_height(app, 1),
 				panel_fill=scratchpad_modal_panel_fill(app, ui),

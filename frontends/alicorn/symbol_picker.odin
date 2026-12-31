@@ -88,11 +88,11 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 	defer delete(filtered)
 	if len(filtered) == 0 { app.symbol_picker_selected_index = 0
 	} else { app.symbol_picker_selected_index = clamp(app.symbol_picker_selected_index, 0, len(filtered)-1) }
-	panel_height := f32(140)+f32(clamp(len(filtered), 1, 10))*SYMBOL_PICKER_ROW_HEIGHT
-	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-symbol-picker-overlay"), gui.layout_style(.Column, grow=1, padding=32, align=.Center, justify=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
+	panel_height := f32(100)+f32(clamp(len(filtered), 1, 10))*SYMBOL_PICKER_ROW_HEIGHT
+	if modal, modal_ok := gui.modal_begin(ui, gui.key_string("scratchpad-symbol-picker-overlay"), gui.layout_style(.Column, grow=1, padding=picker_inset(rt), align=.Center, clip=true), backdrop_color=scratchpad_modal_overlay_color(app, ui)); modal_ok {
 		defer gui.modal_end(ui, modal)
 		app.symbol_picker_overlay_node = gui.current_container(ui)
-		if gui.surface(ui, gui.layout_style(.Column, width=760, max_width=760, max_height=520, height=panel_height, padding=14, gap=8, clip=true), role=.Surface, key=gui.key_string("scratchpad-symbol-picker-panel"), label="scratchpad-symbol-picker-panel", shape=scratchpad_surface_shape(app, 7), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, ui), backdrop_effect=scratchpad_modal_backdrop_effect(app, ui)) {
+		if gui.surface(ui, gui.layout_style(.Column, width=-1, max_width=PICKER_WIDTH, max_height=520, height=panel_height, padding=PICKER_PADDING, gap=8, clip=true), role=.Surface, key=gui.key_string("scratchpad-symbol-picker-panel"), label="scratchpad-symbol-picker-panel", shape=scratchpad_surface_shape(app, PANEL_RADIUS), stroke=gui.border(1, gui.style_color(ui, .Border)), material=scratchpad_surface_material(app, app.floating_surface_material), physical_height=scratchpad_surface_height(app, 1), fill=scratchpad_modal_panel_fill(app, ui), backdrop_effect=scratchpad_modal_backdrop_effect(app, ui)) {
 			app.symbol_picker_panel_node = gui.current_container(ui)
 			_ = gui.interaction_scope(ui, app.symbol_picker_panel_node, rawptr(app), gui.Interaction_Scope_Options{
 				// Return remains on the application-key path because selecting a symbol
@@ -109,29 +109,20 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 			if !app.symbol_picker_open {
 				return
 			}
-			gui.text(ui, "Go to Symbol", style=gui.layout_style(.Row, height=24),
-				text_style=alicorn.Text_Style{font_size=17, font_weight=alicorn.FONT_WEIGHT_MEDIUM})
-			app.symbol_picker_query_node = scratchpad_text_field(ui, "Filter document symbols", &app.symbol_picker_query,
-				gui.key_string("scratchpad-symbol-picker-query"),
-				gui.layout_style(.Row, height=40), SCRATCHPAD_PROMINENT_INPUT_TEXT_STYLE).node
+			app.symbol_picker_query_node = picker_query(ui, "Filter document symbols", &app.symbol_picker_query, gui.key_string("scratchpad-symbol-picker-query"))
 			_ = gui.initial_focus(ui, app.symbol_picker_query_node)
 
 			active, has_active := find_document(&app.backend.state, app.backend.state.active)
 			if !has_active || active.path == "" || active.view_kind == "image" || active.view_kind == "unsupported" {
-				gui.text(ui, "Open a text document to search its symbols.", style=gui.layout_style(.Row, height=24),
-					color=gui.style_color(ui, .Muted_Text))
+				picker_message(ui, "Open a text document to search its symbols.")
 			} else if app.structural_view_error != "" {
-				gui.text(ui, app.structural_view_error, style=gui.layout_style(.Row, height=24),
-					color=gui.style_color(ui, .Muted_Text))
+				picker_message(ui, app.structural_view_error)
 			} else if !app.structural_view_owned || !app.structural_view_window.ready {
-				gui.text(ui, "Loading symbols…", style=gui.layout_style(.Row, height=24),
-					color=gui.style_color(ui, .Muted_Text))
+				picker_message(ui, "Loading symbols…")
 			} else if !app.structural_view_window.supported {
-				gui.text(ui, "This document does not provide a symbol projection.", style=gui.layout_style(.Row, height=24),
-					color=gui.style_color(ui, .Muted_Text))
+				picker_message(ui, "This document does not provide a symbol projection.")
 			} else if len(filtered) == 0 {
-				gui.text(ui, "No symbols match this query on the current page.", style=gui.layout_style(.Row, height=24),
-					color=gui.style_color(ui, .Muted_Text))
+				picker_message(ui, "No symbols match this query on the current page.")
 			} else {
 				list, _ := gui.virtual_list_begin(
 					ui,
@@ -151,28 +142,20 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 						label = fmt.tprintf("%s  ·  %s", segment.label, segment.section_context)
 					}
 					if label == "" { label = segment.label }
-					if gui.row(ui, key=gui.key_pair(segment.generation, u64(segment.ordinal)),
-						label="symbol-picker-row", height=SYMBOL_PICKER_ROW_HEIGHT-2, gap=8, align=.Center) {
-						if gui.button(ui, label,
-							key=gui.key_pair(segment.generation, u64(segment.ordinal)+0x10000000),
-							grow=1, height=SYMBOL_PICKER_ROW_HEIGHT-2,
-							state=alicorn.Button_State{selected=result_index == app.symbol_picker_selected_index},
-							variant=.Quiet,
-							text_style=alicorn.Text_Style{overflow=.Ellipsis},
-							content_style=gui.button_content_style(.Start, padding_x=8, padding_y=4),
-						) {
-							app.symbol_picker_selected_index = result_index
-							if projection_sidebar_navigate(app, rt, segment, false) {
-								app.workspace_search_mode = false
-								app.workspace_projection_mode = false
-								symbol_picker_close_surface(app, false)
-							}
+					row, open := picker_row_begin(ui, label, gui.key_pair(segment.generation, u64(segment.ordinal)+0x10000000),
+						SYMBOL_PICKER_ROW_HEIGHT, result_index == app.symbol_picker_selected_index)
+					if !open { continue }
+					name, detail := label, ""
+					if segment.section_context != "" && segment.label != "heading" { name, detail = segment.label, segment.section_context }
+					picker_row_content(ui, .None, name, detail, trailing=fmt.tprintf("%d", segment.source_start_line))
+					gui.button_end(ui, row)
+					if row.activated {
+						app.symbol_picker_selected_index = result_index
+						if projection_sidebar_navigate(app, rt, segment, false) {
+							app.workspace_search_mode = false
+							app.workspace_projection_mode = false
+							symbol_picker_close_surface(app, false)
 						}
-						gui.text(ui, fmt.tprintf("%d", segment.source_start_line),
-							style=gui.layout_style(.Row, width=48),
-							color=gui.style_color(ui, .Muted_Text),
-							text_style=alicorn.Text_Style{font_size=12},
-						)
 					}
 				}
 				gui.virtual_list_end(ui, list)
@@ -186,12 +169,13 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 				first := window.first+1
 				last := window.first+len(window.segments)
 				if len(window.segments) == 0 { first = 0; last = 0 }
-				hint := fmt.tprintf("%d symbols  ·  ↑↓ select  ·  Enter open  ·  Esc close", len(filtered))
-				if window.total > page_count { hint = fmt.tprintf("%d–%d of %d  ·  PgUp/PgDn pages  ·  Esc close", first, last, window.total) }
+				hint, keys := counted(len(filtered), "symbol", "symbols"), "↑↓ select    Enter open    Esc close"
+				if window.total > page_count { hint, keys = fmt.tprintf("%d–%d of %d", first, last, window.total), "PgUp/PgDn pages    Esc close" }
 				gui.text(ui, hint,
 					style=gui.layout_style(.Row, grow=1),
 					color=gui.style_color(ui, .Muted_Text),
-					text_style=alicorn.Text_Style{font_size=12, overflow=.Ellipsis})
+					text_style=TEXT_SMALL)
+				gui.text(ui, keys, style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=TEXT_SMALL, color=gui.style_color(ui, .Muted_Text))
 				if window.total > page_count && button_named(ui, gui.button(ui, "‹", key="symbol-picker-previous-page", width=28, height=24,
 					state=alicorn.Button_State{disabled=!previous_enabled}, variant=.Toolbar), "Previous page of symbols", alicorn.Button_State{disabled=!previous_enabled}) {
 					app.symbol_picker_page_first = max(window.first-page_count, 0)

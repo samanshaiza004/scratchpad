@@ -4,7 +4,7 @@ import "core:fmt"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 
-SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS :: f32(8)
+SCRATCHPAD_FIND_EDITOR_JOIN_RADIUS :: SHEET_RADIUS
 
 // The Find panel only forms a continuous vertical stack when one editor owns
 // the workbench. Other layouts keep their ordinary independent surface
@@ -67,7 +67,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 	group_id: Pane_Group_ID,
 	width, height: f32,
 	compact, show_empty: bool,
-) {
+) -> (selected_tab: alicorn.Node_ID) {
 	if app == nil || ui == nil { return }
 	rt := gui.runtime_of(ui)
 	window := app_workbench_window(app)
@@ -80,6 +80,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 	defer delete(items)
 	group_index := workbench_group_find(window, group_id)
 	if group_index < 0 { return }
+	group_count := app_workbench_group_count(app)
 	// Search takes the place of the focused group's view without closing it.
 	search_in_front := app.workspace_search_mode && window.focused_group_id == group_id
 	for view_id in ordered {
@@ -161,13 +162,11 @@ scratchpad_workbench_group_tabs_build :: proc(
 		options.max_tab_width = scaled(ui, SCRATCHPAD_TAB_MAX_WIDTH)
 		options.gap = 0
 		options.presentation = .Compact
-		if !app.find_open {
-			if paper, found := alicorn.style_extension_color(rt, app.editor_theme, scratchpad_editor_paper_surface_role()); found {
-				options.appearance = .Connected
-				options.selected_fill = paper
-				options.selected_text = alicorn.style_theme_color(rt, app.editor_theme, .Text)
-				options.selected_fill_set = true
-			}
+		if paper, found := alicorn.style_extension_color(rt, app.editor_theme, scratchpad_editor_paper_surface_role()); found {
+			options.appearance = .Connected
+			options.selected_fill = paper
+			options.selected_text = alicorn.style_theme_color(rt, app.editor_theme, .Text)
+			options.selected_fill_set = true
 		}
 	}
 	style := gui.layout_style(.Row, grow=1, height=height, clip=true)
@@ -177,7 +176,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		gui.key_string(fmt.tprintf("workbench-group-tabs-%d", u64(group_id))),
 		items[:], options, style,
 	)
-	if compact && len(entries) == len(ordered) && len(result.item_nodes) == len(entries) {
+	if compact && group_count == 1 && len(entries) == len(ordered) && len(result.item_nodes) == len(entries) {
 		all_editors := true
 		document_indices := make([dynamic]int, 0, len(entries), allocator=context.temp_allocator)
 		defer delete(document_indices)
@@ -198,7 +197,11 @@ scratchpad_workbench_group_tabs_build :: proc(
 			)
 		}
 	}
-	if compact && !app.find_open { app.document_connected_tab_node = result.selected_tab }
+	if compact {
+		selected_tab = result.selected_tab
+		app.connected_tab_first = items[0].selected
+		if group_count == 1 { app.document_connected_tab_node = result.selected_tab }
+	}
 	if result.action == .None || result.item_index < 0 || result.item_index >= len(entries) { return }
 	entry := entries[result.item_index]
 	if entry.search {
@@ -228,6 +231,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 		set_error(app, "Could not activate the selected workbench view.")
 		return
 	}
+	return
 }
 
 workbench_pane_render_node :: proc(
@@ -256,7 +260,7 @@ workbench_pane_render_node :: proc(
 		initial=initial,
 		min_first=minimum,
 		min_second=minimum,
-		style=gui.layout_style(.Row, grow=1, gap=2, clip=true),
+		style=gui.layout_style(.Row, grow=1, gap=SHEET_MARGIN),
 		label="Scratchpad workbench pane split",
 	)
 	if split.position > 0 && dimension > 0 {
@@ -268,19 +272,64 @@ workbench_pane_render_node :: proc(
 	second_width, second_height := width, height
 	if node.axis == .Horizontal {
 		first_width = split.position
-		second_width = max(width-split.position-2, 1)
+		second_width = max(width-split.position-SHEET_MARGIN, 1)
 	} else {
 		first_height = split.position
-		second_height = max(height-split.position-2, 1)
+		second_height = max(height-split.position-SHEET_MARGIN, 1)
 	}
 	if gui.split_first(ui, split) {
 		workbench_pane_render_node(app, ui, dpi_scale, first_width, first_height, node.first_child_id)
 	}
-	gui.split_divider(ui, split)
+	gui.split_divider(ui, split, role=.Window_Background)
 	if gui.split_second(ui, split) {
 		workbench_pane_render_node(app, ui, dpi_scale, second_width, second_height, node.second_child_id)
 	}
 	gui.split_end(ui, split)
+}
+
+// workbench_sheet_begin opens the paper a group's view lies on. The tab in front
+// is part of the sheet, so the corner under it is square when it is the first.
+workbench_sheet_begin :: proc(app: ^App, ui: ^gui.UI, group_id: Pane_Group_ID, paper: alicorn.Color, connected_tab: alicorn.Node_ID, joined_above: bool) -> (gui.Scope, bool) {
+	return sheet_begin(ui, gui.layout_style(.Column, grow=1, gap=0),
+		key=gui.key_string(fmt.tprintf("workbench-sheet-%d", u64(group_id))), label="workbench-sheet",
+		fill=paper, shape=workbench_sheet_shape(app, true, connected_tab, joined_above), shadow=scratchpad_shadow(app, SHEET_SHADOW))
+}
+
+workbench_sheet_shape :: proc(app: ^App, foot: bool, connected_tab: alicorn.Node_ID, joined_above: bool) -> alicorn.Surface_Shape {
+	radii := gui.Surface_Corner_Radii{top_right=SHEET_RADIUS, top_left=SHEET_RADIUS}
+	if connected_tab != 0 && app.connected_tab_first { radii.top_left = 0 }
+	if joined_above { radii = {} }
+	if foot { radii.bottom_left, radii.bottom_right = SHEET_RADIUS, SHEET_RADIUS }
+	if radii == {} { return {kind=.Rectangle} }
+	return alicorn.surface_shape_rounded_corners(radii)
+}
+
+// empty_workspace_build is the sheet with nothing on it: the mark, and the few
+// things worth doing from here.
+empty_workspace_build :: proc(app: ^App, ui: ^gui.UI) {
+	rt := gui.runtime_of(ui)
+	if gui.layout(ui, gui.layout_style(.Column, width=scaled(ui, 300), height=FIT, gap=2), label="empty-editor") {
+		if app.brand_mark != 0 {
+			if gui.row(ui, label="empty-editor-mark", height=64, justify=.Center) {
+				_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
+					key=gui.key_string("scratchpad-brand-mark"),
+					style=gui.layout_style(.Row, width=56, height=56))
+			}
+		}
+		centered_text(ui, "No document open", TEXT_TITLE)
+		if gui.column(ui, label="empty-editor-spacer", width=1, height=14) {}
+		if action_row(ui, "Quick Open…", .Search, shortcut_label("Ctrl/Cmd+P"), "empty-editor-quick-open", drawn=Glyph.Search) {
+			quick_open_open_surface(app, rt)
+		}
+		if action_row(ui, "Command Palette…", .More_Horizontal, shortcut_label("Ctrl/Cmd+Shift+P"), "empty-editor-commands") {
+			command_palette_open_surface(app, rt)
+		}
+		when SCRATCHPAD_TERMINAL_ENABLED {
+			if action_row(ui, "Open Terminal", .Terminal, "", "empty-editor-open-terminal") {
+				scratchpad_terminal_open_beside(app, rt)
+			}
+		}
+	}
 }
 
 workbench_group_render :: proc(
@@ -297,53 +346,44 @@ workbench_group_render :: proc(
 	group := window.groups[group_index]
 	key := gui.key_string(fmt.tprintf("workbench-group-%d", u64(group_id)))
 	node: alicorn.Node_ID
-	if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0, clip=true), key=key, label=fmt.tprintf("workbench-pane-group-%d", u64(group_id))) {
+	paper := gui.style_color(ui, .Editor_Background)
+	if value, found := alicorn.style_extension_color(rt, app.editor_theme, scratchpad_editor_paper_surface_role()); found { paper = value }
+	if gui.layout(ui, gui.layout_style(.Column, grow=1, gap=0), key=key, label=fmt.tprintf("workbench-pane-group-%d", u64(group_id))) {
 		node = gui.current_container(ui)
 		_ = node
 		_ = gui.semantic_bind(ui, workbench_group_semantic_id(group_id))
 		_ = gui.drop_target(ui, SCRATCHPAD_DRAG_TABS, workbench_group_semantic_id(group_id), .On)
-		if app_workbench_group_count(app) > 1 {
-			if gui.surface(ui, gui.layout_style(.Row, height=scaled(ui, 34), gap=1, padding=2, clip=true), role=.Subtle_Surface, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface", material=scratchpad_surface_material(app, app.raised_surface_material), physical_height=scratchpad_surface_height(app, 0.55)) {
-				scratchpad_workbench_group_tabs_build(app, ui, group_id, width, scaled(ui, 30), false, true)
+		// Alone, a group keeps its tabs in the title bar. Beside others it has its
+		// own strip above its own sheet, joined in the same way.
+		group_count := app_workbench_group_count(app)
+		connected_tab := app.document_connected_tab_node if group_count == 1 else 0
+		if group_count > 1 {
+			if gui.row(ui, height=scaled(ui, 34), clip=true, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface") {
+				connected_tab = scratchpad_workbench_group_tabs_build(app, ui, group_id, 0, scaled(ui, 34), true, true)
 			}
 		}
+		joined_above := app.find_open && group_count == 1
+		sheet, sheet_open := workbench_sheet_begin(app, ui, group_id, paper, connected_tab, joined_above)
+		if !sheet_open { return }
+		defer gui.surface_end(ui, sheet)
 		if app.workspace_search_mode && window.focused_group_id == group_id {
-			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=.Surface, key=gui.key_string(fmt.tprintf("workbench-content-%d", u64(group_id))), label="workbench-view-content", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
+			if gui.layout(ui, gui.layout_style(.Column, grow=1, padding=12, gap=4, clip=true), key=gui.key_string(fmt.tprintf("workbench-content-%d", u64(group_id))), label="workbench-view-content") {
 				workspace_search_editor_build(app, ui)
 			}
 			return
 		}
-		group_count := app_workbench_group_count(app)
 		view_index := workbench_view_find(window, group.active_view_id)
 		if view_index < 0 {
 			// The editor theme's ink needs the editor's paper under it: straight on
 			// the workbench it can be dark text on a dark surface.
-			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string(fmt.tprintf("workbench-empty-surface-%d", u64(group_id))), label="workbench-empty-surface", material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75)) {
+			if gui.surface(ui, gui.layout_style(.Column, grow=1, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=gui.key_string(fmt.tprintf("workbench-empty-surface-%d", u64(group_id))), label="workbench-empty-surface", shape=workbench_sheet_shape(app, true, connected_tab, joined_above)) {
 				if gui.column(ui, label=fmt.tprintf("workbench-empty-group-%d", u64(group_id)), height=-1, grow=1, align=.Center, justify=.Center, gap=6) {
 					// This pane has no active view. The backend's document registry can
 					// contain resources that are not currently open in the workbench.
 					if group_count == 1 {
-						if app.brand_mark != 0 {
-							_ = gui.image(ui, app.brand_mark, alt_text="Scratchpad mark",
-								key=gui.key_string("scratchpad-brand-mark"),
-								style=gui.layout_style(.Row, width=56, height=56))
-						}
-						centered_text(ui, "No document open", TEXT_TITLE)
-						centered_text(ui, "Open a file from this workspace to begin editing.", muted=true)
-						if gui.column(ui, label="empty-editor-spacer", width=1, height=6) {}
-						if gui.button(ui, "Quick Open…", key="empty-editor-quick-open", width=scaled(ui, 160), height=scaled(ui, 36), variant=.Primary) {
-							quick_open_open_surface(app, rt)
-						}
-						when SCRATCHPAD_TERMINAL_ENABLED {
-							if gui.button(ui, "Open Terminal", key="empty-editor-open-terminal", width=scaled(ui, 160), height=scaled(ui, 36), variant=.Quiet) {
-								scratchpad_terminal_open_beside(app, rt)
-							}
-						}
-						shortcut := "Ctrl+P"
-						when ODIN_OS == .Darwin { shortcut = "⌘P" }
-						centered_text(ui, shortcut, TEXT_SMALL, muted=true)
+						empty_workspace_build(app, ui)
 					} else {
-						centered_text(ui, "This pane has no view.", muted=true)
+						centered_text(ui, "This pane has no view.", TEXT_BODY, muted=true)
 					}
 				}
 			}
@@ -354,7 +394,7 @@ workbench_group_render :: proc(
 		content_label := "workbench-view-content"
 		if view.kind == .Editor { content_label = "document-surface" }
 		content: alicorn.Node_ID
-		if gui.surface(ui, gui.layout_style(.Column, grow=1, align=.Start, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=content_key, label=content_label, material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75), open_top_edge=app.document_connected_tab_node if group_count == 1 else 0) {
+		if gui.surface(ui, gui.layout_style(.Column, grow=1, align=.Start, clip=true), role=gui.surface_role(scratchpad_editor_paper_surface_role()), key=content_key, label=content_label, material=scratchpad_surface_material(app, app.paper_surface_material), physical_height=scratchpad_surface_height(app, -0.75), shape=workbench_sheet_shape(app, view.kind != .Editor, connected_tab, joined_above), open_top_edge=connected_tab) {
 			content = gui.current_container(ui)
 			_ = content
 			if window.focused_group_id == group_id { build_startup_notice(app, ui) }
@@ -396,9 +436,13 @@ workbench_group_render :: proc(
 			case .History:
 				app.git.history.graph.node = 0
 				app.git.history.list_node = 0
-				git_history_build(app, ui, dpi_scale, width)
+				if gui.column(ui, label="git-history-view", grow=1, height=-1, padding=12, gap=8) {
+					git_history_build(app, ui, dpi_scale, width-24)
+				}
 			case .Diff:
-				git_diff_build(app, ui)
+				if gui.column(ui, label="git-diff-view", grow=1, height=-1, padding=12, gap=8) {
+					git_diff_build(app, ui)
+				}
 			case .Terminal:
 				terminal_workbench_build(app, ui, width, height)
 			}

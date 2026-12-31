@@ -166,11 +166,11 @@ test_quick_open_blur_keeps_a_stable_viewport_and_preserves_focus :: proc(t: ^tes
 	testing.expect(t, overlay_ok && overlay != nil, "the modal overlay should be retained")
 	testing.expect(t, blur_style_ok && blur_style.backdrop_effect.kind == .Blur && blur_style.backdrop_effect.sigma == 6,
 		"Quick Open should request the supported six-pixel Gaussian backdrop blur")
-	testing.expect(t, blur_style_ok && blur_style.fill_override_set && blur_style.fill_override.a == 0.70,
-		"Quick Open should keep a readable 70% foreground panel tint")
+	testing.expect(t, blur_style_ok && blur_style.fill_override_set && blur_style.fill_override.a == SCRATCHPAD_MODAL_PANEL_OPACITY,
+		"Quick Open should keep a panel tint that reads over any workspace")
 	if overlay != nil {
-		testing.expect(t, overlay.color.a == 0.50,
-			"Quick Open should use the selected 50% workspace dim")
+		testing.expect(t, overlay.color.a == SCRATCHPAD_MODAL_SCRIM_OPACITY,
+			"Quick Open should use the shared workspace dim")
 	}
 
 	short_paths := [?]string{"README.md", "src/main.odin", "docs/guide.md"}
