@@ -14,5 +14,6 @@ These notes capture design questions, implementation options, and evidence gathe
 - [Release performance baseline](release-performance-baseline.md) — key-to-present latency, scrolling, idle CPU and reopening memory in the release build, against targets.
 - [Program API port](program-api-port/README.md) — authoring tasks, acceptance tests and benchmark used to compare Alicorn's old and new application API.
 - [Issue #292 memory attribution](issue-292-memory-attribution.md) — live vs cumulative vs committed memory matrix, top allocators, and the temp-arena/Runa-cache findings for Alicorn #292.
+- [AliKit editor and terminal feasibility](alikit-editor-terminal-feasibility.md) — Scratchpad editor extraction boundaries, staged AliKit slices, terminal emulator comparison, and cross-platform acceptance gates.
 
 For what is implemented now, use the [roadmap](../PLAN.md), [Alicorn coverage](../frontends/alicorn/PARITY.md), and [changelog](../../CHANGELOG.md). Earlier experiments and superseded proposals are indexed in [engineering history](../history/README.md).
