@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -90,6 +91,7 @@ func run(args []string, controls io.ReadCloser, output io.Writer) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cmd := terminal.CommandContext(ctx, args[2], args[3:]...)
+	cmd.Env = terminalChildEnvironment(os.Environ())
 	if err := cmd.Start(); err != nil {
 		_ = terminal.Close()
 		return emitError(output, "start PTY child: "+err.Error())
@@ -143,6 +145,28 @@ func run(args []string, controls io.ReadCloser, output io.Writer) error {
 	writeErr := frames.write(terminalpty.Frame{Type: terminalpty.FrameExit, Payload: payload})
 	_ = controls.Close() // the worker has published its terminal exit frame
 	return writeErr
+}
+
+func terminalChildEnvironment(parent []string) []string {
+	result := make([]string, 0, len(parent)+1)
+	termFound := false
+	for _, entry := range parent {
+		key, value, hasValue := strings.Cut(entry, "=")
+		if key != "TERM" {
+			result = append(result, entry)
+			continue
+		}
+		termFound = true
+		if !hasValue || value == "" || value == "dumb" {
+			result = append(result, "TERM=xterm-256color")
+		} else {
+			result = append(result, entry)
+		}
+	}
+	if !termFound {
+		result = append(result, "TERM=xterm-256color")
+	}
+	return result
 }
 
 func streamPTY(ctx context.Context, terminal pty.Pty, cancel context.CancelFunc, frames *frameWriter) error {

@@ -6,12 +6,53 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	terminalpty "scratchpad/experiments/terminal-pty"
 )
+
+func TestWorkerInteractiveShellStartsWithDumbParentTerm(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh is not installed")
+	}
+	t.Setenv("TERM", "dumb")
+	controlReader, controlWriter := io.Pipe()
+	outputReader, outputWriter := io.Pipe()
+	defer controlWriter.Close()
+	defer outputReader.Close()
+	done := make(chan error, 1)
+	go func() {
+		done <- run([]string{"80", "24", zsh, "-f", "-i"}, controlReader, outputWriter)
+	}()
+	timeout := time.AfterFunc(5*time.Second, func() { _ = outputReader.CloseWithError(io.ErrNoProgress) })
+	defer timeout.Stop()
+	frame, err := terminalpty.ReadFrame(outputReader)
+	if err != nil {
+		t.Fatalf("read initial interactive shell output: %v", err)
+	}
+	if frame.Type != terminalpty.FrameOutput || len(frame.Payload) == 0 {
+		t.Fatalf("initial interactive shell frame = type %d payload %q", frame.Type, frame.Payload)
+	}
+	if err := terminalpty.WriteFrame(controlWriter, terminalpty.Frame{Type: terminalpty.FrameCancel}); err != nil {
+		t.Fatalf("cancel interactive shell: %v", err)
+	}
+	for {
+		frame, err = terminalpty.ReadFrame(outputReader)
+		if err != nil {
+			t.Fatalf("read interactive shell exit: %v", err)
+		}
+		if frame.Type == terminalpty.FrameExit {
+			break
+		}
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("worker returned error after cancel: %v", err)
+	}
+}
 
 func TestWorkerLiveInputResizeOutputBurstAndExit(t *testing.T) {
 	controlReader, controlWriter := io.Pipe()

@@ -32,7 +32,9 @@ Odin host. Frames have a 64 KiB maximum payload; PTY output is coalesced over a
 between the PTY reader and frame writer applies backpressure during bursts.
 The command handles input, resize, and cancel controls, and reports output,
 resize acknowledgements, child exit, and startup/runtime errors. It does not
-parse a shell command string.
+parse a shell command string. When launching an interactive shell, it supplies
+`TERM=xterm-256color` if the parent environment leaves `TERM` unset or sets it
+to `dumb`, so shells still emit their prompt and use the PTY's capabilities.
 
 `go test ./...` includes the Windows-only `CONOUT$` assertion on Windows. The
 repository CI matrix runs this module's Go tests on Windows, macOS, and Linux.

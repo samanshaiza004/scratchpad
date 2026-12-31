@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,37 @@ import (
 	pty "github.com/aymanbagabas/go-pty"
 	terminalpty "scratchpad/experiments/terminal-pty"
 )
+
+func TestTerminalChildEnvironmentProvidesUsableTerm(t *testing.T) {
+	tests := []struct {
+		name   string
+		parent []string
+		want   []string
+	}{
+		{
+			name:   "missing TERM",
+			parent: []string{"PATH=/bin", "LANG=en_US.UTF-8"},
+			want:   []string{"PATH=/bin", "LANG=en_US.UTF-8", "TERM=xterm-256color"},
+		},
+		{
+			name:   "dumb TERM",
+			parent: []string{"TERM=dumb", "PATH=/bin"},
+			want:   []string{"TERM=xterm-256color", "PATH=/bin"},
+		},
+		{
+			name:   "usable TERM preserved",
+			parent: []string{"TERM=screen-256color", "PATH=/bin"},
+			want:   []string{"TERM=screen-256color", "PATH=/bin"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := terminalChildEnvironment(test.parent); !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("terminalChildEnvironment() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
 
 type regressionPTY struct {
 	chunks        [][]byte
