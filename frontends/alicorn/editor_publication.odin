@@ -46,8 +46,14 @@ editor_metadata_result_should_suppress_retry :: proc(
 }
 
 editor_capture_source_anchor_before_publication :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil || !app.editor_window_ready || app.editor_scroll_owner == 0 { return }
+	if app == nil || rt == nil || app.editor_scroll_owner == 0 { return }
 	window := &app.editor_window
+	if !app.editor_window_ready || window.document_id != app.backend.state.active {
+		// A pane that is not current keeps its text only in its view.
+		source_index := editor_view_find(app.editor_views[:], app.backend.state.active)
+		if source_index < 0 || !app.editor_views[source_index].source_window_ready { return }
+		window = &app.editor_views[source_index].source_window
+	}
 	if window.document_id == "" || window.document_id != app.backend.state.active { return }
 	document, found := find_document(&app.backend.state, window.document_id)
 	if !found || document.editor_revision == window.editor_revision { return }
@@ -150,6 +156,8 @@ application_install_view_visible_window :: proc(
 			}
 			if view.authoritative_revision != 0 && view.authoritative_revision != window.editor_revision {
 				editor_wrap_heights_reset(view, int(document.line_count), editor_text_scale_effective(app))
+				// The text changed under a view that did not change it.
+				if !view.focused { view.position_reconcile_pending = true }
 			}
 			view.authoritative_revision = window.editor_revision
 			editor_window_destroy(&view.source_window)

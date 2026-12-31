@@ -117,6 +117,8 @@ command_palette_aliases :: proc(action_id: string) -> string {
 	case ACTION_VIEW_THEME_FLAT: return "appearance theme flat"
 	case ACTION_VIEW_THEME_RELIEF: return "appearance theme relief depth experimental"
 	case ACTION_VIEW_THEME_CHARCOAL_INK: return "appearance theme dark charcoal ink"
+	case ACTION_PANE_SPLIT_RIGHT, ACTION_PANE_SPLIT_DOWN: return "divide side by side vertical horizontal tmux"
+	case ACTION_PANE_ZOOM: return "maximize fullscreen"
 	case "file.save": return "write"
 	case "edit.select_all": return "select everything"
 	case:
@@ -223,6 +225,12 @@ command_palette_menu_binding :: proc(shortcut: alicorn.Menu_Shortcut) -> string 
 	if alicorn.Menu_Modifier.Shift in shortcut.modifiers { binding = command_palette_binding_append(binding, "shift") }
 	if alicorn.Menu_Modifier.Alt in shortcut.modifiers { binding = command_palette_binding_append(binding, "alt") }
 	if alicorn.Menu_Modifier.Super in shortcut.modifiers { binding = command_palette_binding_append(binding, "super") }
+	switch shortcut.key {
+	case PANE_KEY_LEFT:  return command_palette_binding_append(binding, "left")
+	case PANE_KEY_RIGHT: return command_palette_binding_append(binding, "right")
+	case PANE_KEY_UP:    return command_palette_binding_append(binding, "up")
+	case PANE_KEY_DOWN:  return command_palette_binding_append(binding, "down")
+	}
 	if len(binding) > 0 { return fmt.tprintf("%s+%c", binding, command_palette_ascii_lower(u8(shortcut.key))) }
 	return fmt.tprintf("%c", command_palette_ascii_lower(u8(shortcut.key)))
 }
@@ -262,6 +270,7 @@ command_palette_menu_action_name :: proc(app: ^App, id: alicorn.Action_ID) -> st
 			if action_id_for(action.id) == id { return action.id }
 		}
 	}
+	for command in PANE_COMMANDS { if command.id != "" && action_id_for(command.id) == id { return command.id } }
 	switch id {
 	case action_id_for(ACTION_SEMANTIC_MORE): return ACTION_SEMANTIC_MORE
 	case action_id_for(ACTION_SEMANTIC_LESS): return ACTION_SEMANTIC_LESS

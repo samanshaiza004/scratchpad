@@ -72,30 +72,18 @@ app_workbench_active_content_kind :: proc(app: ^App) -> Workbench_Content_Kind {
 	return .Document
 }
 
-app_workbench_view_move_allowed :: proc(
-	window: ^Workbench_State,
-	source_view_id: View_ID,
-	target_group_id: Pane_Group_ID,
-) -> bool {
-	if window == nil { return false }
-	source_index := workbench_view_find(window, source_view_id)
-	target_index := workbench_group_find(window, target_group_id)
-	if source_index < 0 || target_index < 0 { return false }
-	source := window.views[source_index]
-	if source.group_id == target_group_id || source.kind != .Editor { return true }
-	for view in window.views {
-		if view.kind != .Editor { continue }
-		if view.group_id == target_group_id { return false }
-		if view.group_id == source.group_id && view.id != source_view_id { return false }
-	}
-	return true
+// app_workbench_group_shown says whether a pane's view is on screen. Search and a
+// zoomed pane cover others.
+app_workbench_group_shown :: proc(app: ^App, window: ^Workbench_State, group_id: Pane_Group_ID) -> bool {
+	if app.workspace_search_mode && group_id == window.focused_group_id { return false }
+	return window.zoomed_group_id == 0 || window.zoomed_group_id == group_id
 }
 
 app_workbench_view_kind_rendered :: proc(app: ^App, kind: Workbench_View_Kind) -> bool {
 	window := app_workbench_window(app)
 	if window == nil { return false }
 	for group in window.groups {
-		if app.workspace_search_mode && group.id == window.focused_group_id { continue }
+		if !app_workbench_group_shown(app, window, group.id) { continue }
 		view_index := workbench_view_find(window, group.active_view_id)
 		if view_index >= 0 && window.views[view_index].kind == kind { return true }
 	}
@@ -105,22 +93,20 @@ app_workbench_view_kind_rendered :: proc(app: ^App, kind: Workbench_View_Kind) -
 app_workbench_editor_rendered :: proc(app: ^App) -> bool {
 	window := app_workbench_window(app)
 	if window == nil { return false }
-	for group in window.groups {
-		if app.workspace_search_mode && group.id == window.focused_group_id { continue }
-		view_index := workbench_view_find(window, group.active_view_id)
-		if view_index < 0 { continue }
-		view := window.views[view_index]
-		if view.kind == .Editor && view.resource.id == app.backend.state.active &&
-		   !floating_window_contains(app, view.resource.id) {
-			return true
-		}
-	}
-	return false
+	view, found := app_workbench_current_editor(app)
+	if !found || view.resource.id != app.backend.state.active || floating_window_contains(app, view.resource.id) { return false }
+	return app_workbench_group_shown(app, window, view.group_id)
 }
 
-app_workbench_view_scroll_capture_hidden :: proc(app: ^App, rt: ^alicorn.Runtime) {
+// app_workbench_views_remount remembers where the Git views are scrolled before
+// their panes are nested differently and their nodes replaced.
+app_workbench_views_remount :: proc(app: ^App, rt: ^alicorn.Runtime) {
+	app_workbench_view_scroll_capture_hidden(app, rt, true)
+}
+
+app_workbench_view_scroll_capture_hidden :: proc(app: ^App, rt: ^alicorn.Runtime, all := false) {
 	if app == nil || rt == nil { return }
-	if !app_workbench_view_kind_rendered(app, .History) {
+	if all || !app_workbench_view_kind_rendered(app, .History) {
 		if app.git.history.list_node != 0 {
 			state := alicorn.scroll_region_state(rt, app.git.history.list_node)
 			if state.id != 0 {
@@ -133,7 +119,7 @@ app_workbench_view_scroll_capture_hidden :: proc(app: ^App, rt: ^alicorn.Runtime
 		app.git.history.graph.first = 0
 		app.git.history.graph.last = 0
 	}
-	if !app_workbench_view_kind_rendered(app, .Diff) {
+	if all || !app_workbench_view_kind_rendered(app, .Diff) {
 		if app.git.diff.scroll_node != 0 {
 			state := alicorn.scroll_region_state(rt, app.git.diff.scroll_node)
 			if state.id != 0 {
@@ -286,20 +272,17 @@ app_workbench_open_kind_beside :: proc(
 	return opened
 }
 
-app_workbench_view_close_pending_apply :: proc(app: ^App) {
+app_workbench_view_close_pending_apply :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || app.workbench_pending_close_view_id == 0 { return }
 	view_id := app.workbench_pending_close_view_id
 	app.workbench_pending_close_view_id = {}
 	window := app_workbench_window(app)
 	if window == nil { return }
 	view_index := workbench_view_find(window, view_id)
-	if view_index < 0 || window.views[view_index].kind == .Editor { return }
-	closing_kind := window.views[view_index].kind
-	_ = workbench_model_view_close(&app.workbench_model, view_id)
-	if closing_kind == .Terminal { scratchpad_terminal_stop(&app.terminal) }
-	if active, found := app_workbench_active_view(app); found {
-		app.workbench_pending_view_focus_id = active.id
-	}
+	if view_index < 0 { return }
+	view := window.views[view_index]
+	app_workbench_view_close(app, rt, view_id)
+	if view.kind == .Terminal { scratchpad_terminal_hidden(app, view.resource.instance_id) }
 }
 
 app_workbench_view_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -328,7 +311,7 @@ app_workbench_view_focus_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			app.workbench_pending_view_focus_id = {}
 		}
 	case .Terminal:
-		if app.terminal.viewer.scroll_node != 0 && alicorn.focus(rt, app.terminal.viewer.scroll_node) {
+		if state := scratchpad_terminal_find(app, view.resource.instance_id); state != nil && state.viewer.scroll_node != 0 && alicorn.focus(rt, state.viewer.scroll_node) {
 			app.workbench_pending_view_focus_id = {}
 		}
 	}

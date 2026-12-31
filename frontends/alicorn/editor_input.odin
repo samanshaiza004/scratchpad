@@ -29,6 +29,7 @@ editor_edit_selection_snapshot :: proc(
 
 Editor_Edit_Intent :: struct {
 	sequence:          u64,
+	view_id:           u64, // the view it was typed in
 	document_id:       string,
 	document_instance_id: u64,
 	pinned_edit:       bool,

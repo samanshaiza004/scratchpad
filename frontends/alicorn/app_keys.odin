@@ -122,14 +122,13 @@ application_key :: proc(app: ^App, host: gui.Application_Context, key: alicorn.A
 			// history routing so the active result list keeps precedence.
 		}
 	}
-	if app.terminal.started && !terminal_state_finished(&app.terminal) &&
-	   app.terminal.viewer.scroll_node != 0 && alicorn.focused_node(rt) == app.terminal.viewer.scroll_node {
+	if state := scratchpad_terminal_for_node(app, alicorn.focused_node(rt)); state != nil && state.started && !terminal_state_finished(state) {
 		#partial switch key {
 		case .Return:
-			_ = terminal_send_text(&app.terminal, "\r")
+			_ = terminal_send_text(state, "\r")
 			return true
 		case .Escape:
-			_ = terminal_send_text(&app.terminal, "\x1b")
+			_ = terminal_send_text(state, "\x1b")
 			return true
 		case:
 		}

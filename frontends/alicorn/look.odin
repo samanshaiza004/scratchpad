@@ -90,7 +90,7 @@ look_row :: proc() -> alicorn.Button_Look {
 
 // Glyph is a symbol Alicorn's icon set does not have. Each is a few strokes on a
 // 16-unit grid, drawn at the weight of the built-in icons.
-Glyph :: enum { Plus, Minus, Refresh, History, Split, Branch, Trash, Diff, Search }
+Glyph :: enum { Plus, Minus, Refresh, History, Split, Branch, Trash, Diff, Search, Zoom, Restore }
 
 glyph :: proc(ui: ^gui.UI, id: Glyph, color: alicorn.Color, size: f32 = 16) {
 	p :: proc(x, y: f32) -> gui.Canvas_Point { return {x/16, y/16} }
@@ -125,6 +125,16 @@ glyph :: proc(ui: ^gui.UI, id: Glyph, color: alicorn.Color, size: f32 = 16) {
 		case .Search:
 			gui.ring(&c, p(7, 7), 4.2*s, color, w)
 			gui.line(&c, p(10.2, 10.2), p(13.4, 13.4), color, w)
+		case .Zoom:
+			gui.polyline(&c, {p(9.5, 3.2), p(12.8, 3.2), p(12.8, 6.5)}, color, w)
+			gui.polyline(&c, {p(6.5, 12.8), p(3.2, 12.8), p(3.2, 9.5)}, color, w)
+			gui.line(&c, p(9, 7), p(12.5, 3.5), color, w)
+			gui.line(&c, p(7, 9), p(3.5, 12.5), color, w)
+		case .Restore:
+			gui.polyline(&c, {p(9.2, 3.5), p(9.2, 6.8), p(12.5, 6.8)}, color, w)
+			gui.polyline(&c, {p(3.5, 9.2), p(6.8, 9.2), p(6.8, 12.5)}, color, w)
+			gui.line(&c, p(9.5, 6.5), p(13, 3), color, w)
+			gui.line(&c, p(6.5, 9.5), p(3, 13), color, w)
 		case .Diff:
 			gui.line(&c, p(8, 2.8), p(8, 8.8), color, w)
 			gui.line(&c, p(5, 5.8), p(11, 5.8), color, w)

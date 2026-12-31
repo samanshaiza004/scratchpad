@@ -1,5 +1,6 @@
 package main
 
+import "core:fmt"
 import "core:strings"
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
@@ -108,6 +109,13 @@ editor_accessibility_build_semantics :: proc(
 	rt := gui.runtime_of(ui)
 	if view.authoritative_revision == 0 && len(app.editor_edits) == 0 {
 		view.authoritative_revision = document.editor_revision
+	}
+	if app.editor_drawn_view_id != 0 {
+		// The text is read out where it is edited. This pane says what it holds
+		// and takes the focus, which makes it that place.
+		_ = gui.semantic_describe(ui, .Text_Area, fmt.tprintf("%s editor", document_title(document.path)),
+			description="Focus this pane to read and edit", states={.Read_Only}, actions={.Focus})
+		return
 	}
 	area_id := editor_accessibility_area_id(document.id, document.instance_id)
 	area_changed := app.accessibility_semantic_area_id != area_id

@@ -143,7 +143,6 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 application_start :: proc(app: ^App, host: gui.Application_Context) {
 	waker := gui.waker(host)
 	app.waker = waker
-	app.terminal.waker = waker
 	app.theme_compiler.waker = waker
 	start_backend(app)
 	if app.selected_theme_id == SCRATCHPAD_THEME_BUILTIN_MOCHA {
@@ -200,7 +199,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 	previous_temp := context.temp_allocator
 	context.temp_allocator = scratchpad_runtime_scratch_allocator(rt)
 	defer context.temp_allocator = previous_temp
-	if terminal_snapshot_adopt(&app.terminal) { alicorn.invalidate_root(rt, "Terminal output") }
+	for state in app.terminals { if terminal_snapshot_adopt(state) { alicorn.invalidate_root(rt, "Terminal output") } }
 	if !app.backend.started { return }
 	app.smoke_wake_observed = true
 	if candidate, found := scratchpad_theme_compiler_take(&app.theme_compiler); found {
@@ -289,6 +288,7 @@ application_wake :: proc(app: ^App, host: gui.Application_Context) {
 				}
 			}
 			editor_capture_source_anchor_before_publication(app, rt)
+			editor_panes_before_publication(app, rt)
 			if floating := app.floating_window; floating != nil {
 				floating_app, floating_scope := floating_editor_scope_enter(floating, floating.runtime)
 				if floating_app != nil {
@@ -393,7 +393,7 @@ set_startup_error :: proc(app: ^App, message: string) {
 }
 
 application_stop :: proc(app: ^App) {
-	scratchpad_terminal_stop(&app.terminal)
+	scratchpad_terminals_destroy(app)
 	scratchpad_theme_compiler_stop(&app.theme_compiler)
 	scratchpad_live_theme_stop(&app.live_theme)
 	editor_row_trace_finish(&app.editor_row_trace)
@@ -433,6 +433,9 @@ application_stop :: proc(app: ^App) {
 		delete(app.workbench_last_active_document_id, app.workbench_model.allocator)
 	}
 	app.workbench_last_active_document_id = ""
+	editor_panes_destroy(app)
+	workbench_layout_history_destroy(&app.workbench_layouts)
+	for &layout in app.workbench_arrangements { workbench_layout_destroy(&layout) }
 	editor_window_destroy(&app.editor_window)
 	editor_views_destroy(&app.editor_views)
 	workbench_model_destroy(&app.workbench_model)

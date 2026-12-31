@@ -169,38 +169,24 @@ editor_wrap_viewport_size :: proc(
 }
 
 // Workbench owns view identity; editor state is keyed by that identity. New
-// documents join the existing editor group so the current single live editor
-// pipeline remains independent from History and Diff pane groups.
+// documents open in the group that was last edited in.
 app_workbench_document_view_ensure :: proc(
 	app: ^App,
 	document_id: string,
 	instance_id: u64 = 0,
 ) -> (view_id: View_ID, ok: bool) {
 	if app == nil || document_id == "" || !app.workbench_model_ready { return {}, false }
-	for &window in app.workbench_model.windows {
-		for &view in window.views {
-			if view.kind != .Editor || view.resource.kind != .Document || view.resource.id != document_id { continue }
-			if instance_id != 0 && view.resource.instance_id != instance_id {
-				view.resource.instance_id = instance_id
-				view.lifecycle_generation += 1
-				if view.lifecycle_generation == 0 { view.lifecycle_generation = 1 }
-			}
-			return view.id, true
+	if existing, found := app_workbench_document_view(app, document_id); found {
+		window := app_workbench_window(app)
+		view := &window.views[workbench_view_find(window, existing.id)]
+		if instance_id != 0 && view.resource.instance_id != instance_id {
+			view.resource.instance_id = instance_id
+			view.lifecycle_generation += 1
+			if view.lifecycle_generation == 0 { view.lifecycle_generation = 1 }
 		}
+		return view.id, true
 	}
-	target_group_id := app.primary_workbench_group_id
-	if window_index := workbench_model_window_find(&app.workbench_model, app.primary_workbench_window_id); window_index >= 0 {
-		window := &app.workbench_model.windows[window_index]
-		for view in window.views {
-			if view.kind == .Editor {
-				target_group_id = view.group_id
-				break
-			}
-		}
-		if workbench_group_find(window, target_group_id) < 0 && workbench_group_find(window, window.focused_group_id) >= 0 {
-			target_group_id = window.focused_group_id
-		}
-	}
+	target_group_id := app_workbench_editor_group(app)
 	view_id, ok = workbench_model_view_add(
 		&app.workbench_model,
 		app.primary_workbench_window_id,
@@ -336,13 +322,16 @@ app_editor_view_ensure :: proc(app: ^App, document_id: string) -> (index: int, o
 
 build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Document) {
 	rt := gui.runtime_of(ui)
-	view_created := editor_view_find(app.editor_views[:], document.id) < 0
+	views_before := len(app.editor_views)
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
 	if !view_ok {
 		gui.text(ui, "Could not retain this document's view state.")
 		return
 	}
+	view_created := len(app.editor_views) > views_before
 	view := &app.editor_views[view_index]
+	_ = editor_view_set_focused(app.editor_views[:], view.view_id)
+	background := app.editor_drawn_view_id != 0
 	previous_document_instance_id := view.document_instance_id
 	if view_created {
 		view.document_instance_id = document.instance_id
@@ -464,6 +453,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 	// a formattable table.
 	format_table_enabled := document.language == "markdown"
 	for &item in app.document_items {
+		if background { break }
 		if item.kind == .Command && item.command == action_id_for(ACTION_DOCUMENT_FORMAT) {
 			item.state.enabled = format_table_enabled
 		}

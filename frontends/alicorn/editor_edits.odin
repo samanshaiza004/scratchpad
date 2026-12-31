@@ -8,6 +8,15 @@ import bridge "./bridge"
 
 // Optimistic edits and their ordered delivery to the backend.
 
+// editor_edit_view_index finds the view an edit was typed in. Another view of the
+// same document may be the current one by the time the edit is acknowledged.
+editor_edit_view_index :: proc(app: ^App, intent: Editor_Edit_Intent) -> int {
+	if index := editor_view_find_by_id(app.editor_views[:], intent.view_id); index >= 0 && app.editor_views[index].document_id == intent.document_id {
+		return index
+	}
+	return editor_view_find(app.editor_views[:], intent.document_id)
+}
+
 editor_pending_replacement_bytes :: proc(app: ^App) -> int {
 	if app == nil { return 0 }
 	count := 0
@@ -223,6 +232,7 @@ editor_apply_local_replace_with_wire :: proc(
 		view.optimistic_line_delta += i64(editor_count_line_breaks(replacement))-i64(removed_line_breaks)
 	}
 	append(&app.editor_edits, Editor_Edit_Intent{
+		view_id=view.view_id,
 		sequence=app.editor_edit_sequence,
 		document_id=owned_document_id,
 		document_instance_id=document.instance_id,
@@ -366,9 +376,8 @@ editor_discard_matching_document_intents :: proc(
 
 editor_discard_document_edits :: proc(app: ^App, document_id: string) {
 	if app == nil { return }
-	view_index := editor_view_find(app.editor_views[:], document_id)
-	if view_index >= 0 {
-		view := &app.editor_views[view_index]
+	for &view in app.editor_views {
+		if view.document_id != document_id { continue }
 		view.optimistic_pending_edits = 0
 		view.optimistic_line_delta = 0
 		view.position_reconcile_pending = true
@@ -378,14 +387,14 @@ editor_discard_document_edits :: proc(app: ^App, document_id: string) {
 		}
 		if document, found := find_document(&app.backend.state, document_id); found {
 			view.authoritative_revision = document.editor_revision
-			editor_wrap_heights_reset(view, int(document.line_count), editor_text_scale_effective(app))
+			editor_wrap_heights_reset(&view, int(document.line_count), editor_text_scale_effective(app))
 		}
 	}
 	if app.editor_window_ready && app.editor_window.document_id == document_id {
 		if document, found := find_document(&app.backend.state, document_id); !found || document.editor_revision != app.editor_window.editor_revision {
 			editor_window_destroy(&app.editor_window)
 			app.editor_window_ready = false
-		} else if view_index >= 0 {
+		} else if view_index := editor_view_find(app.editor_views[:], document_id); view_index >= 0 {
 			_ = editor_view_reconcile_positions(&app.editor_views[view_index], &app.editor_window)
 		}
 	}
@@ -402,9 +411,8 @@ editor_discard_document_instance_edits :: proc(app: ^App, document_id: string, i
 			editor_view_request_rejection_clear(&view)
 		}
 	}
-	if view_index := editor_view_find(app.editor_views[:], document_id); view_index >= 0 {
-		view := &app.editor_views[view_index]
-		if view.document_instance_id == 0 || view.document_instance_id == instance_id {
+	for &view in app.editor_views {
+		if view.document_id == document_id && (view.document_instance_id == 0 || view.document_instance_id == instance_id) {
 			view.optimistic_pending_edits = 0
 			view.optimistic_line_delta = 0
 			view.position_reconcile_pending = true
@@ -414,7 +422,7 @@ editor_discard_document_instance_edits :: proc(app: ^App, document_id: string, i
 			}
 			if document, found := find_document(&app.backend.state, document_id); found && document.instance_id == instance_id {
 				view.authoritative_revision = document.editor_revision
-				editor_wrap_heights_reset(view, int(document.line_count), editor_text_scale_effective(app))
+				editor_wrap_heights_reset(&view, int(document.line_count), editor_text_scale_effective(app))
 			}
 		}
 	}
@@ -439,7 +447,7 @@ editor_preserve_rejected_ime_intent :: proc(
 	force_copy_only := false,
 ) -> bool {
 	if app == nil || failed == nil || !failed.recoverable_ime_commit || len(failed.replacement) == 0 { return false }
-	view_index := editor_view_find(app.editor_views[:], failed.document_id)
+	view_index := editor_edit_view_index(app, failed^)
 	if view_index < 0 { return false }
 	view := &app.editor_views[view_index]
 	if view.preedit_recoverable {
@@ -676,7 +684,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 	}
 	if intent.pinned_edit && result.command.ok && result.command.command_outcome=="no_op" {
 		if result.command.pinned_owned {pinned_edit_snapshot_take(app,&result.command)} else {app.pinned.force_refresh=true}
-		if view_index:=editor_view_find(app.editor_views[:],intent.document_id);view_index>=0 {
+		if view_index:=editor_edit_view_index(app, intent);view_index>=0 {
 			view:=&app.editor_views[view_index]
 			if app.pinned.editing && result.command.editor_selection.document_id==intent.document_id {
 				view.selection_anchor=result.command.editor_selection.anchor_byte
@@ -713,7 +721,9 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			if run_deferred && len(app.editor_edits) == 0 { deferred_actions_run(app, rt) }
 			return
 		}
-		if view_index := editor_view_find(app.editor_views[:], intent.document_id); view_index >= 0 {
+		editor_other_views_apply_edit(app, intent.view_id, intent.document_id,
+			result.command.edit.start_byte, result.command.edit.old_end_byte, result.command.edit.new_end_byte)
+		if view_index := editor_edit_view_index(app, intent); view_index >= 0 {
 			view := &app.editor_views[view_index]
 			if intent.optimistic_projection && len(result.command.edit.applied_replacement) > 0 &&
 			   !editor_reconcile_applied_replacement(app, view, &app.editor_edits[0], result.command.edit.applied_replacement) {
@@ -759,7 +769,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			pinned_edit_rebase_saved_selection(app,intent.document_id,result.command.edit.start_byte,result.command.edit.old_end_byte,result.command.edit.new_end_byte)
 			if !pinned_edit_snapshot_take(app,&result.command) {app.pinned.force_refresh=true}
 			pinned_edit_selection_sync(app)
-			if view_index:=editor_view_find(app.editor_views[:],intent.document_id);view_index>=0 {
+			if view_index:=editor_edit_view_index(app, intent);view_index>=0 {
 				view:=&app.editor_views[view_index]
 				if app.pinned.editing && result.command.editor_selection.document_id==intent.document_id && view.optimistic_window_ready {
 					if line,line_found:=editor_line_for_source(&view.optimistic_window,view.caret_byte);line_found {
@@ -785,7 +795,7 @@ editor_handle_edit_result :: proc(app: ^App, rt: ^alicorn.Runtime, result: ^brid
 			if !intent.optimistic_projection && len(app.editor_edits) == 0 && app.pinned.editing && rt != nil {
 				if !stable_document_id_owned {
 					app.pinned.force_refresh = true
-				} else if view_index := editor_view_find(app.editor_views[:], stable_document_id); view_index >= 0 {
+				} else if view_index := editor_edit_view_index(app, {view_id=intent.view_id, document_id=stable_document_id}); view_index >= 0 {
 					view := &app.editor_views[view_index]
 					if view.optimistic_window_ready {
 						editor_window_destroy(&view.optimistic_window)

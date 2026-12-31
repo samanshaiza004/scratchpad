@@ -109,11 +109,11 @@ scratchpad_workbench_group_tabs_build :: proc(
 			label, tooltip = "Diff", "Read-only Git Diff"
 			if app.backend.state.git.diff_path != "" { label = fmt.tprintf("Diff · %s", app.backend.state.git.diff_path) }
 		case .Terminal:
-			label, tooltip = "Terminal", "Experimental workspace terminal"
+			label, tooltip = terminal_tab_title(app, view)
 		}
 		append(&entries, Workbench_Tab_Entry{view_id=view_id})
 		semantic_id := workbench_view_semantic_id(view.id)
-		if view.kind == .Editor { semantic_id = document_tab_semantic_id(view.resource.id) }
+		if view.kind == .Editor && app_workbench_document_view_count(app, view.resource.id) == 1 { semantic_id = document_tab_semantic_id(view.resource.id) }
 		append(&items, alicorn.Tab_Bar_Item{
 			key=gui.key_string(fmt.tprintf("workbench-view-%d", u64(view.id))),
 			label=label,
@@ -213,7 +213,7 @@ scratchpad_workbench_group_tabs_build :: proc(
 	if view_index < 0 { return }
 	view := window.views[view_index]
 	if result.action == .Close {
-		if view.kind == .Editor {
+		if view.kind == .Editor && app_workbench_document_view_count(app, view.resource.id) < 2 {
 			if !frame_deferred_action_schedule(app, .Close_Document, view.resource.id) {
 				set_error(app, "Could not queue the document close until the current frame is complete.")
 			}
@@ -245,6 +245,10 @@ workbench_pane_render_node :: proc(
 	node_index := workbench_node_find(window, node_id)
 	if node_index < 0 { return }
 	node := window.nodes[node_index]
+	if window.zoomed_group_id != 0 && node_id == window.root_node_id {
+		workbench_group_render(app, ui, dpi_scale, width, height, window.zoomed_group_id)
+		return
+	}
 	if node.kind == .Group {
 		workbench_group_render(app, ui, dpi_scale, width, height, node.group_id)
 		return
@@ -262,6 +266,7 @@ workbench_pane_render_node :: proc(
 		min_second=minimum,
 		style=gui.layout_style(.Row, grow=1, gap=SHEET_MARGIN),
 		label="Scratchpad workbench pane split",
+		restore={token=alicorn.Restore_Token(node.position_token), preferred_position=initial},
 	)
 	if split.position > 0 && dimension > 0 {
 		if current_index := workbench_node_find(window, node.id); current_index >= 0 {
@@ -358,10 +363,88 @@ workbench_group_render :: proc(
 		group_count := app_workbench_group_count(app)
 		connected_tab := app.document_connected_tab_node if group_count == 1 else 0
 		if group_count > 1 {
-			if gui.row(ui, height=scaled(ui, 34), clip=true, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface") {
+			if gui.row(ui, height=scaled(ui, 34), clip=true, align=.Center, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface") {
 				connected_tab = scratchpad_workbench_group_tabs_build(app, ui, group_id, 0, scaled(ui, 34), true, true)
+				if window.focused_group_id == group_id { workbench_pane_buttons_build(app, ui, window) }
 			}
 		}
+		workbench_group_sheet_build(app, ui, dpi_scale, width, height, group, paper, connected_tab)
+		if app.workspace_drag_kind == .Tabs { workbench_drop_edges_build(app, ui, group_id, width, height, scaled(ui, 34) if group_count > 1 else 0) }
+	}
+}
+
+// workbench_pane_buttons_build puts what is done to panes beside the tabs of the
+// pane it is done to.
+workbench_pane_buttons_build :: proc(app: ^App, ui: ^gui.UI, window: ^Workbench_State) {
+	zoomed := window.zoomed_group_id != 0
+	if !zoomed && glyph_button(ui, "Split Right", .Split, "workbench-pane-split-right", 26, tooltip=pane_command_tooltip(ACTION_PANE_SPLIT_RIGHT)) {
+		_ = frame_deferred_action_schedule(app, .Menu_Command, source_start=u64(action_id_for(ACTION_PANE_SPLIT_RIGHT)))
+	}
+	if glyph_button(ui, "Show All Panes" if zoomed else "Zoom Pane", .Restore if zoomed else .Zoom, "workbench-pane-zoom", 26, tooltip=pane_command_tooltip(ACTION_PANE_ZOOM, "Show All Panes" if zoomed else "")) {
+		_ = frame_deferred_action_schedule(app, .Menu_Command, source_start=u64(action_id_for(ACTION_PANE_ZOOM)))
+	}
+}
+
+// workbench_drop_edges_build lies over a pane while a tab is dragged. Each side
+// is a target that splits the pane there, and the half the tab would get is
+// tinted. The middle stays the pane's own target.
+workbench_drop_edges_build :: proc(app: ^App, ui: ^gui.UI, group_id: Pane_Group_ID, width, height, top: f32) {
+	body := max(height-top, 1)
+	if app.workspace_drag_target.namespace == WORKBENCH_GROUP_SEMANTIC_NAMESPACE && app.workspace_drag_target.value == u64(group_id) {
+		workbench_drop_tint(ui, "workbench-drop-tint", 0, top, width, body)
+	}
+	for direction in Pane_Direction {
+		id := workbench_edge_semantic_id(group_id, direction)
+		if app.workspace_drag_target == id {
+			x, y, w, h := f32(0), top, width, body
+			switch direction {
+			case .Left:  w = width*0.5
+			case .Right: x, w = width*0.5, width*0.5
+			case .Up:    h = body*0.5
+			case .Down:  y, h = top+body*0.5, body*0.5
+			}
+			workbench_drop_tint(ui, "workbench-drop-tint", x, y, w, h)
+		}
+	}
+	for direction in Pane_Direction {
+		x, y, w, h := f32(0), top, width*0.25, body
+		switch direction {
+		case .Left:
+		case .Right: x = width*0.75
+		case .Up:    x, w, h = width*0.25, width*0.5, body*0.25
+		case .Down:  x, y, w, h = width*0.25, top+body*0.75, width*0.5, body*0.25
+		}
+		zone: alicorn.Node_ID
+		if gui.layout(ui, gui.layout_style(.Column, width=w, height=h), key=gui.key_u64(u64(direction)+1), label="workbench-drop-edge") {
+			zone = gui.current_container(ui)
+			_ = gui.drop_target(ui, SCRATCHPAD_DRAG_TABS, workbench_edge_semantic_id(group_id, direction), .On)
+		}
+		_ = alicorn.position_child(ui, zone, alicorn.positioned(x, y))
+	}
+}
+
+workbench_drop_tint :: proc(ui: ^gui.UI, key: string, x, y, w, h: f32) {
+	accent := gui.style_color(ui, .Accent)
+	accent.a = 0.18
+	node: alicorn.Node_ID
+	if gui.surface(ui, gui.layout_style(.Column, width=w, height=h), fill=accent, key=gui.key_string(key), label="workbench-drop-tint", shape=alicorn.surface_shape_rounded_corners({SHEET_RADIUS, SHEET_RADIUS, SHEET_RADIUS, SHEET_RADIUS})) {
+		node = gui.current_container(ui)
+	}
+	_ = alicorn.position_child(ui, node, alicorn.positioned(x, y))
+}
+
+workbench_group_sheet_build :: proc(
+	app: ^App, ui: ^gui.UI,
+	dpi_scale, width, height: f32,
+	group: Workbench_Pane_Group,
+	paper: alicorn.Color,
+	connected_tab: alicorn.Node_ID,
+) {
+	rt := gui.runtime_of(ui)
+	window := app_workbench_window(app)
+	group_id := group.id
+	group_count := len(window.groups)
+	{
 		joined_above := app.find_open && group_count == 1
 		sheet, sheet_open := workbench_sheet_begin(app, ui, group_id, paper, connected_tab, joined_above)
 		if !sheet_open { return }
@@ -408,13 +491,15 @@ workbench_group_render :: proc(
 								floating_window_return_to_tabs(app, rt)
 							}
 						}
-					} else if app.backend.state.active != document.id {
-						if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
-							centered_text(ui, document_title(document.path), TEXT_TITLE)
-							centered_text(ui, "This editor is not active in the shared editing session.", muted=true)
-							if gui.button(ui, "Activate Editor", key=fmt.tprintf("activate-editor-view-%d", u64(view.id)), width=150, height=32, variant=.Toolbar) {
-								_ = app_workbench_activate_view(app, view.id)
+					} else if !editor_view_is_current(app, view) {
+						if document.view_kind == "image" || document.view_kind == "unsupported" {
+							// One picture is decoded at a time, for the current editor.
+							if gui.column(ui, label="inactive-workbench-editor", height=-1, grow=1, align=.Center, justify=.Center, gap=8) {
+								centered_text(ui, document_title(document.path), TEXT_TITLE)
+								centered_text(ui, "Select this pane to show the file.", muted=true)
 							}
+						} else if gui.key_scope(ui, gui.key_u64(u64(view.id))) {
+							editor_pane_build(app, ui, view, document)
 						}
 					} else if gui.key_scope(ui, gui.key_u64(u64(view.id))) {
 						// By view and not by document id, which Save As changes:
@@ -444,12 +529,13 @@ workbench_group_render :: proc(
 					git_diff_build(app, ui)
 				}
 			case .Terminal:
-				terminal_workbench_build(app, ui, width, height)
+				terminal_workbench_build(app, ui, view, width, height)
 			}
 		}
 		if view.kind == .Editor {
 			if document, found := find_document(&app.backend.state, view.resource.id); found && !floating_window_contains(app, document.id) {
-				build_document_status(app, ui, document)
+				if editor_view_is_current(app, view) { build_document_status(app, ui, document) }
+				else { editor_pane_status_build(app, ui, view, document) }
 			}
 		}
 	}
@@ -466,7 +552,7 @@ workbench_group_activate_from_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, e
 			if !info_found { continue }
 			if event.x >= info.bounds.x && event.x < info.bounds.x+info.bounds.w &&
 			   event.y >= info.bounds.y && event.y < info.bounds.y+info.bounds.h {
-				window.focused_group_id = group.id
+				_ = app_workbench_group_focus(app, rt, group.id)
 				return
 			}
 		}
@@ -489,7 +575,7 @@ workbench_group_activate_from_focus :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			info, info_found := alicorn.node_info(rt, node)
 			if info_found && x >= info.bounds.x && x < info.bounds.x+info.bounds.w &&
 			   y >= info.bounds.y && y < info.bounds.y+info.bounds.h {
-				window.focused_group_id = group.id
+				_ = app_workbench_group_focus(app, rt, group.id)
 				return
 			}
 		}

@@ -14,23 +14,7 @@ Floating_Window_State :: struct {
 	runtime: ^alicorn.Runtime,
 	document_id: string,
 	visible_window_lane: bridge.Visible_Window_Lane,
-	editor_window: Editor_Window,
-	editor_window_ready: bool,
-	editor_row_targets: [dynamic]Editor_Row_Target,
-	editor_scroll_owner: alicorn.Node_ID,
-	editor_restore_scroll: bool,
-	editor_restore_vertical: bool,
-	editor_restore_horizontal: bool,
-	editor_restore_x, editor_restore_y: f32,
-	editor_presented_document_id: string,
-	editor_input_anchor_node: alicorn.Node_ID,
-	editor_input_anchor_byte: int,
-	editor_input_anchor_affinity: alicorn.Text_Affinity,
-	editor_window_error: string,
-	editor_window_rejected_request: bridge.Visible_Window_Request,
-	editor_window_request_rejected: bool,
-	editor_request_generation: u64,
-	editor_focus_pending: bool,
+	using editor_surface: Editor_Surface,
 	style_theme_runtime: ^alicorn.Runtime,
 	workbench_theme, editor_theme: alicorn.Style_Theme_ID,
 	live_theme_applied_theme_id: alicorn.Style_Theme_ID,
@@ -75,21 +59,7 @@ Floating_Window_Scope :: struct {
 	accessibility_semantic_has_runs: bool,
 	accessibility_semantic_run_count: int,
 	visible_window_lane_override: ^bridge.Visible_Window_Lane,
-	editor_window: Editor_Window,
-	editor_window_ready: bool,
-	editor_row_targets: [dynamic]Editor_Row_Target,
-	editor_scroll_owner: alicorn.Node_ID,
-	editor_restore_scroll, editor_restore_vertical, editor_restore_horizontal: bool,
-	editor_restore_x, editor_restore_y: f32,
-	editor_presented_document_id: string,
-	editor_input_anchor_node: alicorn.Node_ID,
-	editor_input_anchor_byte: int,
-	editor_input_anchor_affinity: alicorn.Text_Affinity,
-	editor_window_error: string,
-	editor_window_rejected_request: bridge.Visible_Window_Request,
-	editor_window_request_rejected: bool,
-	editor_request_generation: u64,
-	editor_focus_pending: bool,
+	using editor_surface: Editor_Surface,
 	style_theme_runtime: ^alicorn.Runtime,
 	workbench_theme, editor_theme: alicorn.Style_Theme_ID,
 	warm_workbench_theme, warm_editor_theme: alicorn.Style_Theme_ID,
@@ -173,24 +143,6 @@ floating_editor_scope_enter :: proc(state: ^Floating_Window_State, rt: ^alicorn.
 		accessibility_semantic_has_runs=app.accessibility_semantic_has_runs,
 		accessibility_semantic_run_count=app.accessibility_semantic_run_count,
 		visible_window_lane_override=app.editor_visible_window_lane_override,
-		editor_window=app.editor_window,
-		editor_window_ready=app.editor_window_ready,
-		editor_row_targets=app.editor_row_targets,
-		editor_scroll_owner=app.editor_scroll_owner,
-		editor_restore_scroll=app.editor_restore_scroll,
-		editor_restore_vertical=app.editor_restore_vertical,
-		editor_restore_horizontal=app.editor_restore_horizontal,
-		editor_restore_x=app.editor_restore_x,
-		editor_restore_y=app.editor_restore_y,
-		editor_presented_document_id=app.editor_presented_document_id,
-		editor_input_anchor_node=app.editor_input_anchor_node,
-		editor_input_anchor_byte=app.editor_input_anchor_byte,
-		editor_input_anchor_affinity=app.editor_input_anchor_affinity,
-		editor_window_error=app.editor_window_error,
-		editor_window_rejected_request=app.editor_window_rejected_request,
-		editor_window_request_rejected=app.editor_window_request_rejected,
-		editor_request_generation=app.editor_request_generation,
-		editor_focus_pending=app.editor_focus_pending,
 		style_theme_runtime=app.style_theme_runtime,
 		workbench_theme=app.workbench_theme,
 		editor_theme=app.editor_theme,
@@ -205,6 +157,7 @@ floating_editor_scope_enter :: proc(state: ^Floating_Window_State, rt: ^alicorn.
 		raised_surface_material=app.raised_surface_material,
 		floating_surface_material=app.floating_surface_material,
 		relief_materials=app.relief_materials,
+		editor_surface=app.editor_surface,
 	}
 	// Transfer the primary active-ID allocation into scope. The temporary child
 	// ID belongs to the envelope, so a backend refresh can dispose it safely.
@@ -221,26 +174,8 @@ floating_editor_scope_enter :: proc(state: ^Floating_Window_State, rt: ^alicorn.
 	app.accessibility_semantic_has_runs = state.accessibility_semantic_has_runs
 	app.accessibility_semantic_run_count = state.accessibility_semantic_run_count
 	app.editor_visible_window_lane_override = &state.visible_window_lane
-	app.editor_window = state.editor_window
-	state.editor_window = {}
-	app.editor_window_ready = state.editor_window_ready
-	app.editor_row_targets = state.editor_row_targets
-	state.editor_row_targets = {}
-	app.editor_scroll_owner = state.editor_scroll_owner
-	app.editor_restore_scroll = state.editor_restore_scroll
-	app.editor_restore_vertical = state.editor_restore_vertical
-	app.editor_restore_horizontal = state.editor_restore_horizontal
-	app.editor_restore_x = state.editor_restore_x
-	app.editor_restore_y = state.editor_restore_y
-	app.editor_presented_document_id = state.editor_presented_document_id
-	app.editor_input_anchor_node = state.editor_input_anchor_node
-	app.editor_input_anchor_byte = state.editor_input_anchor_byte
-	app.editor_input_anchor_affinity = state.editor_input_anchor_affinity
-	app.editor_window_error = state.editor_window_error
-	app.editor_window_rejected_request = state.editor_window_rejected_request
-	app.editor_window_request_rejected = state.editor_window_request_rejected
-	app.editor_request_generation = state.editor_request_generation
-	app.editor_focus_pending = state.editor_focus_pending
+	app.editor_surface = state.editor_surface
+	state.editor_surface = {}
 	app.style_theme_runtime = state.style_theme_runtime
 	app.workbench_theme = state.workbench_theme
 	app.editor_theme = state.editor_theme
@@ -260,24 +195,7 @@ floating_editor_scope_enter :: proc(state: ^Floating_Window_State, rt: ^alicorn.
 
 floating_editor_scope_leave :: proc(state: ^Floating_Window_State, app: ^App, scope: ^Floating_Window_Scope) {
 	if state == nil || app == nil || scope == nil { return }
-	state.editor_window = app.editor_window
-	state.editor_window_ready = app.editor_window_ready
-	state.editor_row_targets = app.editor_row_targets
-	state.editor_scroll_owner = app.editor_scroll_owner
-	state.editor_restore_scroll = app.editor_restore_scroll
-	state.editor_restore_vertical = app.editor_restore_vertical
-	state.editor_restore_horizontal = app.editor_restore_horizontal
-	state.editor_restore_x = app.editor_restore_x
-	state.editor_restore_y = app.editor_restore_y
-	state.editor_presented_document_id = app.editor_presented_document_id
-	state.editor_input_anchor_node = app.editor_input_anchor_node
-	state.editor_input_anchor_byte = app.editor_input_anchor_byte
-	state.editor_input_anchor_affinity = app.editor_input_anchor_affinity
-	state.editor_window_error = app.editor_window_error
-	state.editor_window_rejected_request = app.editor_window_rejected_request
-	state.editor_window_request_rejected = app.editor_window_request_rejected
-	state.editor_request_generation = app.editor_request_generation
-	state.editor_focus_pending = app.editor_focus_pending
+	state.editor_surface = app.editor_surface
 	state.style_theme_runtime = app.style_theme_runtime
 	state.workbench_theme = app.workbench_theme
 	state.editor_theme = app.editor_theme
@@ -301,19 +219,7 @@ floating_editor_scope_leave :: proc(state: ^Floating_Window_State, app: ^App, sc
 	state.accessibility_semantic_revision = app.accessibility_semantic_revision
 	state.accessibility_semantic_has_runs = app.accessibility_semantic_has_runs
 	state.accessibility_semantic_run_count = app.accessibility_semantic_run_count
-	if scope.active_document == "" || document_is_open(&app.backend.state, scope.active_document) {
-		if app.backend.state_allocator.procedure == scope.active_allocator.procedure && app.backend.state_allocator.data == scope.active_allocator.data {
-			delete(app.backend.state.active, app.backend.state_allocator)
-			app.backend.state.active = scope.active_document
-		} else {
-			restored, err := strings.clone(scope.active_document, app.backend.state_allocator)
-			if err == nil {
-				delete(app.backend.state.active, app.backend.state_allocator)
-				app.backend.state.active = restored
-			}
-			delete(scope.active_document, scope.active_allocator)
-		}
-	} else { delete(scope.active_document, scope.active_allocator) }
+	active_document_restore(app, scope.active_document, scope.active_allocator)
 	scope.active_document = ""
 	app.accessibility_source_lane_override = scope.accessibility_source_lane_override
 	app.accessibility_projection = scope.accessibility_projection
@@ -326,24 +232,7 @@ floating_editor_scope_leave :: proc(state: ^Floating_Window_State, app: ^App, sc
 	app.accessibility_semantic_has_runs = scope.accessibility_semantic_has_runs
 	app.accessibility_semantic_run_count = scope.accessibility_semantic_run_count
 	app.editor_visible_window_lane_override = scope.visible_window_lane_override
-	app.editor_window = scope.editor_window
-	app.editor_window_ready = scope.editor_window_ready
-	app.editor_row_targets = scope.editor_row_targets
-	app.editor_scroll_owner = scope.editor_scroll_owner
-	app.editor_restore_scroll = scope.editor_restore_scroll
-	app.editor_restore_vertical = scope.editor_restore_vertical
-	app.editor_restore_horizontal = scope.editor_restore_horizontal
-	app.editor_restore_x = scope.editor_restore_x
-	app.editor_restore_y = scope.editor_restore_y
-	app.editor_presented_document_id = scope.editor_presented_document_id
-	app.editor_input_anchor_node = scope.editor_input_anchor_node
-	app.editor_input_anchor_byte = scope.editor_input_anchor_byte
-	app.editor_input_anchor_affinity = scope.editor_input_anchor_affinity
-	app.editor_window_error = scope.editor_window_error
-	app.editor_window_rejected_request = scope.editor_window_rejected_request
-	app.editor_window_request_rejected = scope.editor_window_request_rejected
-	app.editor_request_generation = scope.editor_request_generation
-	app.editor_focus_pending = scope.editor_focus_pending
+	app.editor_surface = scope.editor_surface
 	app.style_theme_runtime = scope.style_theme_runtime
 	app.workbench_theme = scope.workbench_theme
 	app.editor_theme = scope.editor_theme
@@ -509,11 +398,7 @@ floating_window_state_destroy :: proc(window: ^Floating_Window_State) {
 	delete(window.accessibility_source_error, context.allocator)
 	delete(window.accessibility_source_error_document_id, context.allocator)
 	delete(window.caption_title, context.allocator)
-	editor_window_destroy(&window.editor_window)
-	delete(window.editor_row_targets)
-	if len(window.editor_presented_document_id) > 0 { delete(window.editor_presented_document_id, context.allocator) }
-	if len(window.editor_window_error) > 0 { delete(window.editor_window_error, context.allocator) }
-	if len(window.editor_window_rejected_request.document_id) > 0 { delete(window.editor_window_rejected_request.document_id, context.allocator) }
+	editor_surface_destroy(&window.editor_surface)
 	if len(window.document_id) > 0 { delete(window.document_id, context.allocator) }
 	free(window, allocator=context.allocator)
 }
@@ -593,13 +478,7 @@ floating_window_after_frame :: proc(state: rawptr, rt: ^alicorn.Runtime) {
 	if app.editor_focus_pending && app.editor_scroll_owner != 0 {
 		if alicorn.focus(rt, app.editor_scroll_owner) { app.editor_focus_pending = false }
 	}
-	if app.editor_restore_scroll && app.editor_scroll_owner != 0 {
-		if app.editor_restore_vertical { _ = alicorn.scroll_region_set_offset(rt, app.editor_scroll_owner, app.editor_restore_y, "restore floating document vertical view") }
-		if app.editor_restore_horizontal { _ = alicorn.scroll_region_set_offset_x(rt, app.editor_scroll_owner, app.editor_restore_x, "restore floating document horizontal view") }
-		app.editor_restore_scroll = false
-		app.editor_restore_vertical = false
-		app.editor_restore_horizontal = false
-	}
+	editor_scroll_restore_after_frame(app, rt)
 	if app.editor_input_anchor_node != 0 && app.editor_scroll_owner != 0 {
 		geometry := alicorn.text_node_caret_geometry(rt, app.editor_input_anchor_node, alicorn.Text_Position{byte=app.editor_input_anchor_byte, affinity=app.editor_input_anchor_affinity})
 		if geometry.valid {

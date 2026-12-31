@@ -62,7 +62,8 @@ workspace_drag_target_set :: proc(app: ^App, target: alicorn.Semantic_ID, positi
 	valid_tab_target := (target.namespace == WORKBENCH_TAB_SEMANTIC_NAMESPACE || target.namespace == TAB_SEMANTIC_NAMESPACE) &&
 		(position == .Before || position == .After)
 	valid_group_target := target.namespace == WORKBENCH_GROUP_SEMANTIC_NAMESPACE && position == .On
-	if !valid_tab_target && !valid_group_target {
+	valid_edge_target := target.namespace == WORKBENCH_EDGE_SEMANTIC_NAMESPACE && position == .On
+	if !valid_tab_target && !valid_group_target && !valid_edge_target {
 		app.workspace_drag_target = {}
 		app.workspace_drag_position = .None
 		return
@@ -155,12 +156,18 @@ workspace_drag_apply_drop :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicor
 		persist_document_order := false
 		if event.target.namespace == WORKBENCH_GROUP_SEMANTIC_NAMESPACE && event.position == .On {
 			group_id := Pane_Group_ID(event.target.value)
-			if app_workbench_view_move_allowed(window, app.workspace_drag_source_view_id, group_id) {
-				changed = workbench_model_view_move(
-					&app.workbench_model, app.workspace_drag_source_view_id,
-					app.primary_workbench_window_id, group_id,
-				)
+			if source_index := workbench_view_find(window, app.workspace_drag_source_view_id); source_index >= 0 && window.views[source_index].group_id != group_id {
+				workbench_layout_record(app)
+				changed = app_workbench_view_move(app, app.workspace_drag_source_view_id, group_id)
+				if !changed { workbench_layout_record_drop(app) }
 			}
+		} else if group_id, direction, edge := workbench_edge_from_semantic_id(event.target); edge {
+			workbench_layout_record(app)
+			_, changed = workbench_model_view_move_beside(
+				&app.workbench_model, app.primary_workbench_window_id,
+				app.workspace_drag_source_view_id, group_id, direction,
+			)
+			if !changed { workbench_layout_record_drop(app) }
 		} else if (event.target.namespace == WORKBENCH_TAB_SEMANTIC_NAMESPACE ||
 		          event.target.namespace == TAB_SEMANTIC_NAMESPACE) &&
 		         (event.position == .Before || event.position == .After) {
@@ -181,17 +188,22 @@ workspace_drag_apply_drop :: proc(app: ^App, rt: ^alicorn.Runtime, event: alicor
 					reorder_group_id = target_group_id
 					persist_document_order = true
 				}
-				if app_workbench_view_move_allowed(window, app.workspace_drag_source_view_id, target_group_id) {
+				workbench_layout_record(app)
+				if source_index >= 0 && app_workbench_group_twin(window, window.views[source_index], target_group_id) != 0 {
+					changed = app_workbench_view_move(app, app.workspace_drag_source_view_id, target_group_id)
+				} else {
 					changed = workbench_model_view_drop_relative(
 						&app.workbench_model, app.primary_workbench_window_id,
 						app.workspace_drag_source_view_id, target_view_id,
 						event.position == .After,
 					)
 				}
+				if !changed { workbench_layout_record_drop(app) }
 			}
 		}
 		if changed {
-			if source_was_active { app.workbench_pending_view_focus_id = app.workspace_drag_source_view_id }
+			_ = source_was_active
+			app_workbench_settle(app, rt)
 			if persist_document_order {
 				workbench_persist_editor_tab_order(app, rt, reorder_group_id)
 			}

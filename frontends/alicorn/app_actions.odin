@@ -62,6 +62,16 @@ application_menu_command :: proc(app: ^App, host: gui.Application_Context, comma
 	if command == action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK) { _ = scratchpad_theme_select(app, rt, .Charcoal_Ink); return }
 	if command == action_id_for(ACTION_VIEW_COMMAND_PALETTE) { command_palette_open_surface(app, rt); return }
 	if command == action_id_for(ACTION_VIEW_OPEN_TERMINAL) { scratchpad_terminal_open_beside(app, rt); return }
+	if pane_command_run(app, rt, command) { return }
+	if command == action_id_for(ACTION_DOCUMENT_CLOSE) {
+		// Close closes what has the focus: a Git view or a terminal as well.
+		if view, found := app_workbench_active_view(app); found && !floating_window_contains(app, view.resource.id) &&
+		   (view.kind != .Editor || app_workbench_document_view_count(app, view.resource.id) > 1) {
+			app.workbench_pending_close_view_id = view.id
+			alicorn.invalidate_root(rt, "Scratchpad view closing")
+			return
+		}
+	}
 	if command == action_id_for(ACTION_DOCUMENT_GO_TO_LINE) { go_to_line_open_surface(app); return }
 	if command == action_id_for(ACTION_DOCUMENT_TOGGLE_WRAP) { editor_toggle_wrap_mode(app); return }
 	if command == action_id_for(ACTION_WORKSPACE_NEW_FILE) { dispatch_action(app, rt, ACTION_WORKSPACE_NEW_FILE); return }
@@ -101,7 +111,7 @@ application_clipboard_paste :: proc(app: ^App, rt: ^alicorn.Runtime) {
 editor_command_focus_owned :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	if app == nil || rt == nil { return false }
 	if app.pinned.editing && app.pinned.owner != 0 && alicorn.focused_node(rt) == app.pinned.owner { return true }
-	return app.editor_scroll_owner != 0 && alicorn.focused_node(rt) == app.editor_scroll_owner
+	return editor_owner_is_active(app, alicorn.focused_node(rt))
 }
 
 editor_toggle_wrap_mode :: proc(app: ^App) {
@@ -772,7 +782,7 @@ init_menus :: proc(app: ^App) {
 		{kind=.Separator},
 		{kind=.Command, command=scratchpad_global_command_id(.Save), label="Save", shortcut=scratchpad_global_command_shortcut(.Save)},
 		{kind=.Command, command=scratchpad_global_command_id(.Save_As), label="Save As…", shortcut=scratchpad_global_command_shortcut(.Save_As)},
-		{kind=.Command, command=scratchpad_global_command_id(.Close_Document), label="Close Document", shortcut=scratchpad_global_command_shortcut(.Close_Document)},
+		{kind=.Command, command=scratchpad_global_command_id(.Close_Document), label="Close", shortcut=scratchpad_global_command_shortcut(.Close_Document)},
 	}
 	app.edit_items = edit_menu_items()
 	app.workspace_items = [10]alicorn.Menu_Item{
@@ -824,11 +834,16 @@ init_menus :: proc(app: ^App) {
 		{kind=.Command, command=action_id_for(ACTION_VIEW_THEME_CHARCOAL_INK), label="Use Charcoal & Ink Theme", state=alicorn.Action_State{enabled=true}},
 		{kind=.Command, command=action_id_for(ACTION_VIEW_OPEN_TERMINAL), label="Open Terminal", state=alicorn.Action_State{enabled=true}},
 	}
-	app.menus = [5]alicorn.Menu{
+	for command, index in PANE_COMMANDS {
+		app.pane_items[index] = {kind=.Command, command=action_id_for(command.id), label=command.label, state={enabled=true}, shortcut=command.shortcut}
+		if command.label == "" { app.pane_items[index] = {kind=.Separator} }
+	}
+	app.menus = [6]alicorn.Menu{
 		{label="File", items=app.file_items[:]},
 		{label="Edit", items=app.edit_items[:]},
 		{label="Workspace", items=app.workspace_items[:]},
 		{label="Document", items=app.document_items[:]},
 		{label="View", items=app.view_items[:]},
+		{label="Panes", items=app.pane_items[:]},
 	}
 }

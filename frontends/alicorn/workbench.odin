@@ -67,6 +67,7 @@ Workbench_Pane_Node :: struct {
 	second_child_id: Pane_Node_ID,
 	axis: Workbench_Split_Axis,
 	preferred_position: f32,
+	position_token: u64, // changes when something other than the divider moved it
 }
 
 Workbench_View_Reorder :: struct {
@@ -82,9 +83,11 @@ Workbench_State :: struct {
 	allocator: mem.Allocator,
 	root_node_id: Pane_Node_ID,
 	focused_group_id: Pane_Group_ID,
+	zoomed_group_id: Pane_Group_ID, // shown alone when it is not zero
 	next_view_id: u64,
 	next_group_id: u64,
 	next_node_id: u64,
+	next_position_token: u64,
 	views: [dynamic]Workbench_View,
 	groups: [dynamic]Workbench_Pane_Group,
 	nodes: [dynamic]Workbench_Pane_Node,
@@ -402,6 +405,7 @@ workbench_group_collapse_if_empty :: proc(state: ^Workbench_State, group_id: Pan
 		}
 	}
 	ordered_remove(&state.groups, group_index)
+	if state.zoomed_group_id == group_id { state.zoomed_group_id = {} }
 	if state.focused_group_id == group_id {
 		state.focused_group_id = sibling.group_id
 		if sibling.kind == .Split {

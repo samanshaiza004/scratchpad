@@ -67,6 +67,7 @@ scratchpad_build_prepare :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	session_ui_prepare(app, rt)
 	session_ui_expand_focus_ancestors(app)
 	app_workbench_sync_open_documents(app)
+	editor_panes_sync(app, rt)
 	app_workbench_view_scroll_capture_hidden(app, rt)
 	pinned_refresh(app,rt)
 	pinned_appearance_fixture_prepare(app,rt)
@@ -86,6 +87,7 @@ scratchpad_frame_adopt :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	git_workbench_sync_repository(app)
 	git_diff_sync(app)
 	terminal_frame_adopt(app)
+	pane_commands_state_update(app)
 	git_commit_sync(app)
 	quick_open_sync(app)
 	if active, found := find_document(&app.backend.state, app.backend.state.active); found &&
@@ -488,7 +490,7 @@ scratchpad_render_overlays :: proc(app: ^App, ctx: ^gui.UI) {
 
 // After runs only once end_frame has reconciled and laid out the described tree.
 scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	app_workbench_view_close_pending_apply(app)
+	app_workbench_view_close_pending_apply(app, rt)
 	scene_fixture_after_frame(app, rt)
 	app_workbench_view_scroll_restore_after_frame(app, rt)
 	app_workbench_view_focus_after_frame(app, rt)
@@ -540,17 +542,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			app.go_to_line_focus_pending = false
 		}
 	}
-	if app.editor_restore_scroll && app.editor_scroll_owner != 0 {
-		if app.editor_restore_vertical {
-			_ = alicorn.scroll_region_set_offset(rt, app.editor_scroll_owner, app.editor_restore_y, "restore per-document vertical view")
-		}
-		if app.editor_restore_horizontal {
-			_ = alicorn.scroll_region_set_offset_x(rt, app.editor_scroll_owner, app.editor_restore_x, "restore per-document horizontal view")
-		}
-		app.editor_restore_scroll = false
-		app.editor_restore_vertical = false
-		app.editor_restore_horizontal = false
-	}
+	editor_scroll_restore_after_frame(app, rt)
 	input_area_owner := app.editor_scroll_owner
 	if app.pinned.editing && app.pinned.owner != 0 && alicorn.focused_node(rt) == app.pinned.owner {
 		input_area_owner = app.pinned.owner
@@ -570,6 +562,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		}
 	}
 	editor_reveal_after_frame(app, rt)
+	editor_panes_after_frame(app, rt)
 	pinned_after_frame(app,rt)
 	editor_focus_cue_after_frame(app, rt)
 	if app.smoke && app.backend.started && app.backend.state.revision > 0 { app.smoke_rendered = true }
@@ -787,6 +780,10 @@ scratchpad_document_titlebar_build :: proc(app: ^App, ui: ^gui.UI, logical_width
 				scratchpad_content_titlebar_region_add(app, tabs, .Interactive)
 				scratchpad_document_tabs_build(app, ui, width=0, height=metrics.header.h, compact=true, show_empty=false)
 			}
+		}
+		if scratchpad_terminal_hidden_count(app) > 0 {
+			if gui.row(ui, label="scratchpad-titlebar-gap", grow=1, height=1) {}
+			scratchpad_content_titlebar_region_add(app, terminal_hidden_chip_build(app, ui), .Interactive)
 		}
 		// The native controls retain their host-owned rectangles. Reserving their
 		// measured width here also leaves a usable blank drag target beside tabs.

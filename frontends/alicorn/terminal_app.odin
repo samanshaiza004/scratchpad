@@ -94,8 +94,10 @@ Scratchpad_Terminal :: struct {
 	// colors is guarded by mutex. The reader thread applies it, and
 	// requested_colors is what it was last asked to apply.
 	colors, requested_colors: Terminal_Colors,
-	opened: bool,
-	symbol_font_loaded: bool,
+	session_id: u64, // what views refer to; it outlives them
+	number: int, // the name people see
+	workspace: string, // where the shell started
+	hidden: bool, // no view shows it, and its shell runs on
 	started: bool,
 	finished: bool,
 	start_requested: bool,
@@ -271,9 +273,8 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 	}
 }
 
-	terminal_start_worker :: proc(app: ^App) -> bool {
-		if app == nil { return false }
-		state := &app.terminal
+	terminal_start_worker :: proc(app: ^App, state: ^Scratchpad_Terminal) -> bool {
+		if app == nil || state == nil { return false }
 		if state.started || state.reader != nil { return false }
 		worker := os.get_env("SCRATCHPAD_TERMINAL_WORKER_PATH", context.temp_allocator)
 		if worker == "" {
@@ -294,6 +295,10 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 			return false
 		}
 		workspace := terminal_workspace(app)
+		if owned, clone_error := strings.clone(workspace, context.allocator); clone_error == nil {
+			delete(state.workspace, context.allocator)
+			state.workspace = owned
+		}
 		control_read, control_write, control_error := os.pipe()
 		if control_error != nil {
 			terminal_record_error(state, "Could not create the terminal control pipe")
@@ -471,13 +476,15 @@ terminal_stop :: proc(state: ^Scratchpad_Terminal) {
 // window for output only while a terminal is shown, so one that has just come
 // into view first takes what it missed. Everything later arrives through a wake.
 terminal_frame_adopt :: proc(app: ^App) {
-	state := &app.terminal
-	shown := app_workbench_view_kind_rendered(app, .Terminal)
-	sync.mutex_lock(&state.mutex)
-	appeared := shown && !state.notify_ui
-	state.notify_ui = shown
-	sync.mutex_unlock(&state.mutex)
-	if appeared { _ = terminal_snapshot_adopt(state) }
+	for state in app.terminals {
+		shown := scratchpad_terminal_shown(app, state.session_id)
+		if !shown { state.viewer.scroll_node = 0 }
+		sync.mutex_lock(&state.mutex)
+		appeared := shown && !state.notify_ui
+		state.notify_ui = shown
+		sync.mutex_unlock(&state.mutex)
+		if appeared { _ = terminal_snapshot_adopt(state) }
+	}
 }
 
 // terminal_snapshot_adopt takes the newest snapshot, and reports whether there
@@ -556,14 +563,13 @@ terminal_font_size :: proc(app: ^App) -> f32 {
 
 // terminal_session_bar_build says which shell this is and where it runs, with
 // what can be done to it on the right.
-terminal_session_bar_build :: proc(app: ^App, ui: ^gui.UI, running: bool) {
-	state := &app.terminal
+terminal_session_bar_build :: proc(app: ^App, ui: ^gui.UI, state: ^Scratchpad_Terminal, running: bool) {
 	muted := gui.style_color(ui, .Muted_Text)
 	if gui.row(ui, label="terminal-workbench-toolbar", width=-1, height=scaled(ui, 38), padding=6, gap=8, align=.Center) {
 		if gui.column(ui, label="terminal-toolbar-space", width=2, height=1) {}
 		_ = gui.icon(ui, .Terminal, size=16)
 		gui.text(ui, "zsh", style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=TEXT_STRONG, color=gui.style_color(ui, .Text))
-		gui.text(ui, path_home_relative(terminal_workspace(app)), style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_SMALL, color=muted)
+		gui.text(ui, path_home_relative(state.workspace if state.workspace != "" else terminal_workspace(app)), style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_SMALL, color=muted)
 		if running {
 			if glyph_button(ui, "Restart Shell", .Refresh, gui.key_string("terminal-restart")) {
 				state.start_requested = true
@@ -586,10 +592,9 @@ terminal_workspace :: proc(app: ^App) -> string {
 	return app.workspace_path if app.workspace_path != "" else "."
 }
 
-terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
+terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, view: Workbench_View, width, height: f32) {
 	if app == nil || ui == nil { return }
 	rt := gui.runtime_of(ui)
-	state := &app.terminal
 	when !SCRATCHPAD_TERMINAL_ENABLED {
 		if gui.column(ui, label="terminal-experimental-disabled", height=-1, grow=1, align=.Center, justify=.Center, gap=12) {
 			centered_text(ui, "Terminal · Experimental", TEXT_TITLE)
@@ -598,15 +603,11 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 		}
 		return
 	} else {
-		// A shell starts the first time someone opens a terminal, not with the
-		// window. One that was ended stays ended until it is started again.
-		if !state.opened {
-			state.opened = true
-			state.start_requested = true
-		}
+		state := scratchpad_terminal_find(app, view.resource.instance_id)
+		if state == nil { gui.text(ui, "This terminal is gone."); return }
 		running := state.started && !terminal_state_finished(state)
 		if gui.column(ui, label="terminal-workbench", width=-1, height=-1, grow=1, gap=0) {
-			terminal_session_bar_build(app, ui, running)
+			terminal_session_bar_build(app, ui, state, running)
 			if message := terminal_status_copy(state); message != "" {
 				defer delete(message, context.temp_allocator)
 				if gui.row(ui, label="terminal-workbench-error-row", height=FIT, padding=TERMINAL_INSET) {
@@ -616,7 +617,7 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 			if snapshot, decode_error := terminal_snapshot_current(state); decode_error == .None {
 				terminal_metrics_update(state, rt, terminal_font_size(app))
 				if gui.column(ui, label="terminal-screen-inset", width=-1, height=-1, grow=1, padding=TERMINAL_INSET) {
-					_ = terminal_view.build(ui, &state.viewer, snapshot, gui.key_string("scratchpad-live-terminal"),
+					_ = terminal_view.build(ui, &state.viewer, snapshot, gui.key_string(fmt.tprintf("scratchpad-live-terminal-%d", state.session_id)),
 						terminal_view.Options{
 							accessible_label="Scratchpad terminal",
 							row_height=state.cell_height,
@@ -639,28 +640,20 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 	_ = height
 }
 
-scratchpad_terminal_open_beside :: proc(app: ^App, rt: ^alicorn.Runtime) {
+scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	if app == nil || rt == nil { return }
-	if alicorn.description_is_open(rt) {
-		_ = frame_deferred_action_schedule(app, .Workbench_Open_Beside, workbench_content_kind=.Terminal)
-		return
-	}
-	if window := app_workbench_window(app); window != nil {
-		for view in window.views {
-			if view.kind == .Terminal {
-				_ = app_workbench_activate_view(app, view.id)
-				return
-			}
-		}
-	}
-	if !app_workbench_open_kind_beside(app, .Terminal) {
-		set_error(app, "Could not open the experimental terminal pane.")
+	if app.capture_chrome { terminal_symbol_font_load(app, rt) }
+	for state in app.terminals { terminal_session_after_frame(app, rt, state) }
+	// A shell that no view shows is kept only while it runs.
+	for index := len(app.terminals)-1; index >= 0; index -= 1 {
+		state := app.terminals[index]
+		if !state.hidden || state.start_requested || (state.started && !terminal_state_finished(state)) { continue }
+		scratchpad_terminal_destroy(app, index)
+		alicorn.invalidate_root(rt, "Scratchpad hidden terminal ended")
 	}
 }
 
-scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil { return }
-	state := &app.terminal
+terminal_session_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime, state: ^Scratchpad_Terminal) {
 	if state.stop_requested {
 		state.stop_requested = false
 		terminal_stop(state)
@@ -670,7 +663,7 @@ scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		state.start_requested = false
 		if state.started { terminal_stop(state) }
 		when SCRATCHPAD_TERMINAL_ENABLED {
-			if terminal_start_worker(app) { alicorn.invalidate_root(rt, "Scratchpad terminal started") }
+			if terminal_start_worker(app, state) { alicorn.invalidate_root(rt, "Scratchpad terminal started") }
 			else { alicorn.invalidate_root(rt, "Scratchpad terminal could not start") }
 		} else {
 			terminal_record_error(state, "The terminal was not included in this Scratchpad build.")
@@ -678,8 +671,8 @@ scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			alicorn.invalidate_root(rt, "Scratchpad terminal is disabled")
 		}
 	}
-	if state.started || app.capture_chrome { terminal_symbol_font_load(app, rt) }
 	if !state.started { return }
+	terminal_symbol_font_load(app, rt)
 
 	colors := terminal_colors(app, rt)
 	sync.mutex_lock(&state.mutex)
@@ -763,9 +756,8 @@ TERMINAL_SYMBOL_FONT_PATH :: "/System/Library/Fonts/Menlo.ttc"
 // use arrows and marks, such as ➜ and ❯, that neither the bundled font nor SF
 // Mono has.
 terminal_symbol_font_load :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	state := &app.terminal
-	if state.symbol_font_loaded { return }
-	state.symbol_font_loaded = true
+	if app.terminal_symbol_font_loaded { return }
+	app.terminal_symbol_font_loaded = true
 	when ODIN_OS == .Darwin {
 		data, read_error := os.read_entire_file(TERMINAL_SYMBOL_FONT_PATH, context.temp_allocator)
 		if read_error != nil { return }
@@ -778,10 +770,6 @@ terminal_symbol_font_load :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		// A capture has no system fonts, so the key hints borrow it too.
 		if app.capture_chrome && !alicorn.font_face_has_fallback(rt, .UI, face) { _ = alicorn.font_face_add_fallback(rt, .UI, face) }
 	}
-}
-
-scratchpad_terminal_stop :: proc(state: ^Scratchpad_Terminal) {
-	terminal_stop(state)
 }
 
 terminal_copy_selection :: proc(rt: ^alicorn.Runtime, state: ^Scratchpad_Terminal, snapshot: terminal_view.Snapshot) -> bool {
@@ -822,11 +810,9 @@ terminal_copy_selection :: proc(rt: ^alicorn.Runtime, state: ^Scratchpad_Termina
 }
 
 scratchpad_terminal_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Action_ID) -> bool {
-	if app == nil || rt == nil || app.terminal.viewer.scroll_node == 0 ||
-	   alicorn.focused_node(rt) != app.terminal.viewer.scroll_node {
-		return false
-	}
-	state := &app.terminal
+	if app == nil || rt == nil { return false }
+	state := scratchpad_terminal_for_node(app, alicorn.focused_node(rt))
+	if state == nil { return false }
 	if command == action_id_for(ACTION_EDIT_COPY) || command == action_id_for(ACTION_EDIT_CUT) {
 		if snapshot, err := terminal_snapshot_current(state); err == .None {
 			_ = terminal_copy_selection(rt, state, snapshot)
@@ -858,8 +844,8 @@ scratchpad_terminal_clipboard_command :: proc(app: ^App, rt: ^alicorn.Runtime, c
 }
 
 scratchpad_terminal_text_key :: proc(app: ^App, host: gui.Application_Context, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
-	if app == nil || owner == 0 || owner != app.terminal.viewer.scroll_node { return false }
-	state := &app.terminal
+	state := scratchpad_terminal_for_node(app, owner)
+	if state == nil { return false }
 	if !state.started || terminal_state_finished(state) { return true }
 	rt := gui.runtime_of(host)
 	if snapshot, err := terminal_snapshot_current(state); err == .None {
@@ -927,24 +913,17 @@ scratchpad_terminal_text_key :: proc(app: ^App, host: gui.Application_Context, o
 	return terminal_send_text(state, sequence)
 }
 
-scratchpad_terminal_text_input :: proc(app: ^App, host: gui.Application_Context, owner: alicorn.Node_ID, event: alicorn.Hosted_Text_Input_Event) {
-	if app == nil || owner == 0 || owner != app.terminal.viewer.scroll_node { editor_text_input(app, host, owner, event); return }
-	if event.kind == .Commit && app.terminal.started && !terminal_state_finished(&app.terminal) {
-		_ = terminal_send_text(&app.terminal, event.text)
-	}
-}
-
 scratchpad_text_key :: proc(app: ^App, host: gui.Application_Context, owner: alicorn.Node_ID, event: alicorn.Application_Text_Key_Event) -> bool {
-	if app != nil && owner != 0 && owner == app.terminal.viewer.scroll_node {
-		return scratchpad_terminal_text_key(app, host, owner, event)
-	}
+	if scratchpad_terminal_for_node(app, owner) != nil { return scratchpad_terminal_text_key(app, host, owner, event) }
+	if app != nil && owner == app.editor_scroll_owner && !editor_owner_is_active(app, owner) { return true }
 	return editor_text_key(app, host, owner, event)
 }
 
 scratchpad_text_input :: proc(app: ^App, host: gui.Application_Context, owner: alicorn.Node_ID, event: alicorn.Hosted_Text_Input_Event) {
-	if app != nil && owner != 0 && owner == app.terminal.viewer.scroll_node {
-		scratchpad_terminal_text_input(app, host, owner, event)
+	if state := scratchpad_terminal_for_node(app, owner); state != nil {
+		if event.kind == .Commit { _ = terminal_send_text(state, event.text) }
 		return
 	}
+	if app != nil && owner == app.editor_scroll_owner && !editor_owner_is_active(app, owner) { return }
 	editor_text_input(app, host, owner, event)
 }
