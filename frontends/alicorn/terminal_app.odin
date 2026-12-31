@@ -558,6 +558,8 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 						interactive_input=true,
 					})
 			}
+		} else if state.presented_length > 0 {
+			gui.text(ui, fmt.tprintf("Cannot display terminal snapshot %d (%v)", state.presented_revision, decode_error), color=gui.style_color(ui, .Danger))
 		} else if state.started {
 			gui.text(ui, "Waiting for terminal output…", color=gui.style_color(ui, .Muted_Text))
 		}
