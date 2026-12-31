@@ -19,7 +19,10 @@ int tv_terminal_new(TVTerminal **out, uint16_t cols, uint16_t rows);
 void tv_terminal_free(TVTerminal *terminal);
 int tv_terminal_write(TVTerminal *terminal, const uint8_t *bytes, size_t len);
 int tv_terminal_resize(TVTerminal *terminal, uint16_t cols, uint16_t rows);
+int tv_terminal_resize_cells(TVTerminal *terminal, uint16_t cols, uint16_t rows,
+                             uint16_t cell_width_px, uint16_t cell_height_px);
 int tv_terminal_snapshot(TVTerminal *terminal, uint8_t *out, size_t cap, size_t *len);
+int tv_terminal_snapshot_styled(TVTerminal *terminal, uint8_t *out, size_t cap, size_t *len);
 int tv_terminal_memory_bytes(TVTerminal *terminal, uint64_t *out);
 
 int tv_caliber_new(TVCaliber **out);

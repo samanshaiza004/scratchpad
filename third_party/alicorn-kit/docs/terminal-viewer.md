@@ -1,9 +1,9 @@
 # Terminal View
 
 `alikit:terminal_view` presents caller-owned or recorded terminal snapshots.
-It renders viewport rows, supports scrollable layout and text selection, shows
-cursor metadata, and reports changed rows between snapshots. It does not own a
-process or interpret terminal protocol bytes.
+It renders a fixed-cell viewport, ANSI cell styling and the terminal cursor for
+TVS2, with scrollable layout and text selection. It also accepts older TVS1
+text snapshots. It does not own a process or interpret terminal protocol bytes.
 
 ## Boundary and data contract
 
@@ -11,7 +11,7 @@ The component depends on the pinned Alicorn runtime and UI only. It has no
 Ghostty, cvt, Go, PTY, Caliber, or emulator dependency. The production source
 closure is [`terminal_view.odin`](../terminal_view/terminal_view.odin).
 
-T2 consumes the TVS1 envelope used by recorded T0 snapshots:
+TVS1 is the text-only envelope used by the recorded T0 snapshots:
 
 | Bytes | Value |
 | --- | --- |
@@ -29,16 +29,33 @@ T2 consumes the TVS1 envelope used by recorded T0 snapshots:
 `decode_tvs1` checks the header, exact payload length, UTF-8 validity, and that
 the represented text lines fit the declared viewport. Its `Snapshot.text` is a
 borrowed view into the input bytes; keep those bytes alive and unchanged for as
-long as the snapshot is used. Cursor coordinates and unknown flag bits are
-preserved as reported.
+long as the snapshot is used. TVS1 cursor coordinates and unknown flag bits
+remain available as metadata, but the text view does not paint an estimated
+cursor or color the whole cursor row.
 
 TVS1 does not carry cell widths, colors, text attributes, or historical
-scrollback contents. The view therefore displays ordinary shaped UTF-8 text in
-stable row nodes, without claiming a terminal cell grid. It marks the cursor's
-row and reports its 1-based column and row in the status line. It cannot place
-an exact glyph caret at the cursor column because the snapshot has no mapping
-from terminal columns to UTF-8 glyph positions. The scrollback row count is
-shown as metadata; TVS1 does not provide those historical lines for rendering.
+scrollback contents. It displays ordinary shaped UTF-8 text in stable row
+nodes, without claiming a terminal cell grid.
+
+The live terminal adapter uses TVS2. Its 40-byte header contains `TVS2`, the
+viewport and cursor coordinates, cursor/screen flags and shape, scrollback row
+count, cell count, glyph-byte count, and cursor/default foreground/background
+colors. It is followed by `cell_count` 16-byte row-major records and the UTF-8
+glyph blob. Each cell record contains a glyph byte range, display width (zero
+for a wide-glyph tail, otherwise one or two), SGR attributes, and foreground
+and background colors. The decoder checks payload length, UTF-8, cell widths,
+wide-glyph pairs, tail styles, and cursor bounds. Cell and glyph data borrow
+from the source frame, so keep it alive and unchanged while the snapshot is in
+use.
+
+TVS2 renders every row from the same measured cell width and height. The canvas
+paints background runs, selection and the block/underline/bar cursor at cell
+coordinates; one retained monospace text node per row carries foreground,
+underline, strike, bold and italic styling. Rows start at a shared left edge and
+do not inherit a full-row cursor highlight or a separate text-selection caret.
+`Options.cell_width` and `cell_height` should come from the same monospace font
+and size used by `Options.font_size`. The scrollback count remains metadata;
+neither TVS1 nor TVS2 includes historical scrollback rows.
 
 ## Use
 
@@ -56,8 +73,9 @@ if decode_error == .None {
 
 `State` is caller-owned and has no allocator or destroy step. Keep it at a
 stable address while its view is active. `build` emits one keyed text node per
-viewport row inside Alicorn's retained virtual list. It uses the active theme's
-monospaced font and `Subtle_Surface` role to mark a visible cursor row.
+viewport row inside Alicorn's retained virtual list. TVS1 uses the active
+theme's monospace font. TVS2 also emits a described canvas for each visible row
+so its cell backgrounds and cursor use the same grid geometry.
 
 The virtual list scrolls when the available layout is shorter than the
 snapshot's viewport. Its one focusable `Scroll_View` handles Left/Right by one
@@ -95,11 +113,14 @@ does not make the pilot a live terminal component.
 ## Incremental row updates
 
 `diff_rows(previous, next, destination)` compares same-sized viewport rows by
-index and writes only changed row numbers and their new text. A dimension
-change sets `full_refresh`; cursor, flags, or scrollback-count changes set
-`metadata_changed`. The returned update strings borrow from `next.text`.
-`build` also keys each retained text node by its viewport row, so Alicorn can
-reuse unchanged rows when the caller describes a complete new snapshot.
+index and writes changed row numbers with their new text. TVS2 compares the
+cell glyphs, widths, attributes and colors, so style-only changes are reported
+even when row text is unchanged. A format or dimension change sets
+`full_refresh`; cursor, flags, shape/color, defaults or scrollback-count changes
+set `metadata_changed`. The returned update strings borrow from the next
+snapshot. `build` also keys each retained text node by its viewport row, so
+Alicorn can reuse unchanged rows when the caller describes a complete new
+snapshot.
 
 The example replays two checked-in fixtures:
 
@@ -108,12 +129,12 @@ The example replays two checked-in fixtures:
 - [`terminal_viewer` consumer](../examples/terminal_viewer/main.odin)
 - [`terminal_view` tests](../terminal_view/terminal_view_test.odin)
 
-The deterministic tests cover valid and malformed TVS1 data, omitted empty
-rows, row diffs and resize invalidation, cursor coordinate and row-paint
-changes across recorded frames, wheel scrolling in a constrained viewport,
-pointer selection over UTF-8 text, non-activating row semantics, and retained
-identity/paint for unchanged rows while changed text updates in place. They
-also verify the default arrow-key selection mode, the interactive generic
+The deterministic tests cover valid and malformed TVS1 and TVS2 data, omitted
+empty rows, row diffs and resize invalidation, fixed-cell row/canvas geometry,
+ANSI paint spans, cursor cell/shape mapping, wheel scrolling in a constrained
+viewport, pointer selection over UTF-8 text, non-activating row semantics, and
+retained identity/paint for unchanged rows while changed text updates in place.
+They also verify the default arrow-key selection mode, the interactive generic
 text-input target, key pass-through, and pointer selection while interactive
 input is enabled.
 

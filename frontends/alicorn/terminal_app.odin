@@ -20,7 +20,7 @@ TERMINAL_MAX_SNAPSHOT_BYTES :: 1 * 1024 * 1024
 TERMINAL_INITIAL_COLS :: u16(80)
 TERMINAL_INITIAL_ROWS :: u16(24)
 TERMINAL_FONT_SIZE :: f32(13)
-TERMINAL_ROW_HEIGHT :: f32(22)
+TERMINAL_INSET :: f32(10)
 
 TERMINAL_FRAME_OUTPUT :: u8(1)
 TERMINAL_FRAME_EXIT :: u8(2)
@@ -58,8 +58,8 @@ when SCRATCHPAD_TERMINAL_ENABLED {
 		tv_terminal_new :: proc "c" (out: ^rawptr, cols: u16, rows: u16) -> i32 ---
 		tv_terminal_free :: proc "c" (terminal: rawptr) ---
 		tv_terminal_write :: proc "c" (terminal: rawptr, bytes: ^u8, len: uintptr) -> i32 ---
-		tv_terminal_resize :: proc "c" (terminal: rawptr, cols: u16, rows: u16) -> i32 ---
-		tv_terminal_snapshot :: proc "c" (terminal: rawptr, out: ^u8, cap: uintptr, len: ^uintptr) -> i32 ---
+		tv_terminal_resize_cells :: proc "c" (terminal: rawptr, cols: u16, rows: u16, cell_width_px: u16, cell_height_px: u16) -> i32 ---
+		tv_terminal_snapshot_styled :: proc "c" (terminal: rawptr, out: ^u8, cap: uintptr, len: ^uintptr) -> i32 ---
 	}
 }
 
@@ -80,6 +80,9 @@ Scratchpad_Terminal :: struct {
 	shared_revision: u64,
 	presented_revision: u64,
 	requested_cols, requested_rows: u16,
+	requested_cell_width_px, requested_cell_height_px: u16,
+	cell_width, cell_height: f32,
+	metric_font_generation: u64,
 	started: bool,
 	finished: bool,
 	start_requested: bool,
@@ -111,14 +114,19 @@ terminal_record_error :: proc(state: ^Scratchpad_Terminal, message: string) {
 when SCRATCHPAD_TERMINAL_ENABLED {
 terminal_publish_snapshot :: proc(state: ^Scratchpad_Terminal, terminal: rawptr, scratch: []u8) -> bool {
 	length: uintptr
-	if terminal == nil || len(scratch) < terminal_view.TVS1_HEADER_SIZE ||
-	   tv_terminal_snapshot(terminal, &scratch[0], uintptr(len(scratch)), &length) != 0 ||
-	   length < uintptr(terminal_view.TVS1_HEADER_SIZE) || length > uintptr(len(scratch)) {
+	if terminal == nil || len(scratch) < terminal_view.TVS2_HEADER_SIZE ||
+	   tv_terminal_snapshot_styled(terminal, &scratch[0], uintptr(len(scratch)), &length) != 0 ||
+	   length < uintptr(terminal_view.TVS2_HEADER_SIZE) || length > uintptr(len(scratch)) {
 		return false
 	}
 	bytes := scratch[:int(length)]
-	if bytes[0] != 'T' || bytes[1] != 'V' || bytes[2] != 'S' || bytes[3] != '1' ||
-	   u64(terminal_get_u32le(bytes[20:24])) != u64(len(bytes)-terminal_view.TVS1_HEADER_SIZE) {
+	if bytes[0] != 'T' || bytes[1] != 'V' || bytes[2] != 'S' || bytes[3] != '2' {
+		return false
+	}
+	cell_count := u64(terminal_get_u32le(bytes[20:24]))
+	glyph_len := u64(terminal_get_u32le(bytes[24:28]))
+	expected_len := u64(terminal_view.TVS2_HEADER_SIZE) + cell_count*u64(terminal_view.TVS2_CELL_RECORD_SIZE) + glyph_len
+	if expected_len != u64(len(bytes)) {
 		return false
 	}
 
@@ -138,26 +146,6 @@ terminal_publish_snapshot :: proc(state: ^Scratchpad_Terminal, terminal: rawptr,
 	}
 	sync.mutex_unlock(&state.mutex)
 	if should_wake { gui.wake(state.waker) }
-	return true
-}
-
-terminal_publish_empty_snapshot :: proc(state: ^Scratchpad_Terminal, cols, rows: u16) -> bool {
-	if state == nil || len(state.shared_bytes) < terminal_view.TVS1_HEADER_SIZE { return false }
-	header: [terminal_view.TVS1_HEADER_SIZE]u8
-	bytes := header[:]
-	bytes[0], bytes[1], bytes[2], bytes[3] = 'T', 'V', 'S', '1'
-	terminal_put_u16le(bytes[4:6], cols)
-	terminal_put_u16le(bytes[6:8], rows)
-	terminal_put_u16le(bytes[8:10], 0)
-	terminal_put_u16le(bytes[10:12], 0)
-	bytes[12], bytes[13], bytes[14], bytes[15] = 0, 0, 0, 0
-	terminal_put_u32le(bytes[16:20], 0)
-	terminal_put_u32le(bytes[20:24], 0)
-	sync.mutex_lock(&state.mutex)
-	mem.copy(rawptr(&state.shared_bytes[0]), rawptr(&header[0]), terminal_view.TVS1_HEADER_SIZE)
-	state.shared_length = terminal_view.TVS1_HEADER_SIZE
-	state.shared_revision = 1
-	sync.mutex_unlock(&state.mutex)
 	return true
 }
 
@@ -229,14 +217,17 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 				return
 			}
 		case TERMINAL_FRAME_RESIZE:
-			if payload_len != 4 {
+			if payload_len != 8 {
 				terminal_record_error(state, "The PTY worker sent an invalid resize acknowledgement")
 				terminal_thread_finish(state, -1)
 				return
 			}
 			cols := terminal_get_u16le(payload[0:2])
 			rows := terminal_get_u16le(payload[2:4])
-			if cols == 0 || rows == 0 || tv_terminal_resize(terminal, cols, rows) != 0 ||
+			cell_width_px := terminal_get_u16le(payload[4:6])
+			cell_height_px := terminal_get_u16le(payload[6:8])
+			if cols == 0 || rows == 0 || cell_width_px == 0 || cell_height_px == 0 ||
+			   tv_terminal_resize_cells(terminal, cols, rows, cell_width_px, cell_height_px) != 0 ||
 			   !terminal_publish_snapshot(state, terminal, state.thread_bytes) {
 				terminal_record_error(state, "Could not resize the Ghostty terminal viewport")
 				terminal_thread_finish(state, -1)
@@ -330,7 +321,6 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 		state.finished = false
 		state.error_length = 0
 		sync.mutex_unlock(&state.mutex)
-		terminal_publish_empty_snapshot(state, TERMINAL_INITIAL_COLS, TERMINAL_INITIAL_ROWS)
 		state.reader = thread.create(terminal_reader_thread, name="Scratchpad Ghostty terminal")
 		if state.reader == nil {
 			_ = os.process_kill(state.process)
@@ -465,7 +455,24 @@ terminal_snapshot_adopt :: proc(app: ^App) {
 
 terminal_snapshot_current :: proc(state: ^Scratchpad_Terminal) -> (terminal_view.Snapshot, terminal_view.Decode_Error) {
 	if state == nil || state.presented_length == 0 { return {}, .Header_Too_Short }
-	return terminal_view.decode_tvs1(state.presented_bytes[:state.presented_length])
+	bytes := state.presented_bytes[:state.presented_length]
+	if len(bytes) >= 4 && bytes[0] == 'T' && bytes[1] == 'V' && bytes[2] == 'S' && bytes[3] == '2' {
+		return terminal_view.decode_tvs2(bytes)
+	}
+	return terminal_view.decode_tvs1(bytes)
+}
+
+terminal_metrics_update :: proc(state: ^Scratchpad_Terminal, rt: ^alicorn.Runtime) {
+	if state == nil || rt == nil { return }
+	run, ok := alicorn.runtime_text_run_build(rt, "MMMMMMMM", size=TERMINAL_FONT_SIZE,
+		font=.Monospace, overflow=.Clip, allocator=context.temp_allocator, scratch_allocator=context.temp_allocator)
+	if !ok { return }
+	defer alicorn.text_run_destroy(&run)
+	if len(run.lines) == 0 || run.width <= 0 || run.lines[0].height <= 0 { return }
+	if state.metric_font_generation == run.font_generation && state.cell_width > 0 && state.cell_height > 0 { return }
+	state.cell_width = run.width/8
+	state.cell_height = run.lines[0].height
+	state.metric_font_generation = run.font_generation
 }
 
 terminal_state_finished :: proc(state: ^Scratchpad_Terminal) -> bool {
@@ -511,13 +518,7 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 		return
 	} else {
 		if gui.column(ui, label="terminal-workbench", width=-1, height=-1, grow=1, gap=0) {
-		if gui.row(ui, label="terminal-workbench-toolbar", width=-1, height=36, padding=6, gap=8, align=.Center) {
-			label := "Terminal · stopped"
-			if state.started && !terminal_state_finished(state) { label = "Terminal · running" }
-			if state.started && terminal_state_finished(state) && state.presented_revision != 0 {
-				label = fmt.tprintf("Terminal · exited (%d)", terminal_state_exit_code(state))
-			}
-			gui.text(ui, label, grow=1, color=gui.style_color(ui, .Muted_Text))
+		if gui.row(ui, label="terminal-workbench-toolbar", width=-1, height=36, padding=6, gap=8, align=.Center, justify=.End) {
 			if state.started && !terminal_state_finished(state) {
 				if gui.button(ui, "Stop", key="terminal-stop", width=72, height=26, variant=.Quiet) {
 					state.start_requested = false
@@ -532,13 +533,18 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 			gui.text(ui, message, key="terminal-workbench-error", size=12, color=gui.style_color(ui, .Danger))
 		}
 		if snapshot, decode_error := terminal_snapshot_current(state); decode_error == .None {
-			_ = terminal_view.build(ui, &state.viewer, snapshot, gui.key_string("scratchpad-live-terminal"),
-				terminal_view.Options{
-					accessible_label="Scratchpad terminal",
-					row_height=TERMINAL_ROW_HEIGHT,
-					font_size=TERMINAL_FONT_SIZE,
-					interactive_input=true,
-				})
+			terminal_metrics_update(state, rt)
+			if gui.column(ui, label="terminal-screen-inset", width=-1, height=-1, grow=1, padding=TERMINAL_INSET) {
+				_ = terminal_view.build(ui, &state.viewer, snapshot, gui.key_string("scratchpad-live-terminal"),
+					terminal_view.Options{
+						accessible_label="Scratchpad terminal",
+						row_height=state.cell_height,
+						font_size=TERMINAL_FONT_SIZE,
+						cell_width=state.cell_width,
+						cell_height=state.cell_height,
+						interactive_input=true,
+					})
+			}
 		} else if state.started {
 			gui.text(ui, "Waiting for terminal output…", color=gui.style_color(ui, .Muted_Text))
 		}
@@ -590,18 +596,26 @@ scratchpad_terminal_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	}
 	if !state.started || terminal_state_finished(state) || state.viewer.scroll_node == 0 { return }
 	info, found := alicorn.node_info(rt, state.viewer.scroll_node)
-	if !found || info.bounds.w <= 0 || info.bounds.h <= 0 { return }
-	cols := u16(max(1, int((info.bounds.w-8)/(TERMINAL_FONT_SIZE*0.60))))
-	rows := u16(max(1, int((info.bounds.h-6)/TERMINAL_ROW_HEIGHT)))
+	if !found || info.bounds.w <= 0 || info.bounds.h <= 0 || state.cell_width <= 0 || state.cell_height <= 0 { return }
+	cols := u16(max(1, int(info.bounds.w/state.cell_width)))
+	rows := u16(max(1, int(info.bounds.h/state.cell_height)))
 	cols = min(cols, 300)
 	rows = min(rows, 120)
-	if cols == state.requested_cols && rows == state.requested_rows { return }
-	payload: [4]u8
+	dpi_scale := max(alicorn.display_scale(rt), 1)
+	cell_width_px := u16(clamp(int(state.cell_width*dpi_scale+0.5), 1, 65535))
+	cell_height_px := u16(clamp(int(state.cell_height*dpi_scale+0.5), 1, 65535))
+	if cols == state.requested_cols && rows == state.requested_rows &&
+		cell_width_px == state.requested_cell_width_px && cell_height_px == state.requested_cell_height_px { return }
+	payload: [8]u8
 	terminal_put_u16le(payload[0:2], cols)
 	terminal_put_u16le(payload[2:4], rows)
+	terminal_put_u16le(payload[4:6], cell_width_px)
+	terminal_put_u16le(payload[6:8], cell_height_px)
 	if terminal_send_control(state, TERMINAL_FRAME_RESIZE_REQUEST, payload[:]) {
 		state.requested_cols = cols
 		state.requested_rows = rows
+		state.requested_cell_width_px = cell_width_px
+		state.requested_cell_height_px = cell_height_px
 	}
 }
 
