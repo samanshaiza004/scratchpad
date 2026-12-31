@@ -316,9 +316,8 @@ command_palette_collect_results :: proc(app: ^App, allocator: mem.Allocator) -> 
 			command_palette_add_or_enrich(&results, action_id, item.label, menu.label, binding, item.state.enabled)
 		}
 	}
-	// The terminal is an optional development capability. Keep it in the
-	// command palette even if the native menu adapter omits late menu rows;
-	// ordinary builds show the entry as unavailable instead of hiding it.
+	// Keep the terminal command in the palette even if the native menu adapter
+	// omits late menu rows; unsupported platform builds show it as unavailable.
 	command_palette_add_or_enrich(
 		&results,
 		ACTION_VIEW_OPEN_TERMINAL,

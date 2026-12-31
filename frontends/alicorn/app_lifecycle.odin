@@ -144,6 +144,11 @@ application_start :: proc(app: ^App, host: gui.Application_Context) {
 	waker := gui.waker(host)
 	app.waker = waker
 	app.terminal.waker = waker
+	when SCRATCHPAD_TERMINAL_ENABLED {
+		// Keep one shell session ready from application launch, so opening the
+		// Terminal view later does not require a separate worker-start action.
+		app.terminal.start_requested = true
+	}
 	app.theme_compiler.waker = waker
 	start_backend(app)
 	if app.selected_theme_id == SCRATCHPAD_THEME_BUILTIN_MOCHA {

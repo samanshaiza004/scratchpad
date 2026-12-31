@@ -72,7 +72,7 @@ func run(args []string) error {
 	staticSDL := flags.Bool("static-sdl", false, "package Windows with Alicorn's prepared static SDL recipe")
 	workspace := flags.String("workspace", "", "initial Scratchpad workspace directory; defaults to this checkout")
 	gpuBackend := flags.String("backend", "auto", "graphics API for run and smoke on Windows: d3d12, vulkan, or auto (WebGPU chooses)")
-	terminal := flags.Bool("terminal", false, "enable the experimental macOS Ghostty terminal build and stage its PTY worker (build/run only)")
+	terminal := flags.Bool("terminal", false, "enable the experimental macOS Ghostty terminal build (already enabled by default for macOS build/run)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -89,6 +89,7 @@ func run(args []string) error {
 	if err := validateTerminalOption(command, *terminal, runtime.GOOS); err != nil {
 		return err
 	}
+	terminalEnabled := terminalEnabledForCommand(command, *terminal, runtime.GOOS)
 	if err := validateMutationDiagnosticsOption(command, *mutationDiagnostics, *release); err != nil {
 		return err
 	}
@@ -208,7 +209,7 @@ func run(args []string) error {
 		return err
 	}
 	var terminalArtifacts terminalBuildArtifacts
-	if *terminal {
+	if terminalEnabled {
 		terminalArtifacts, err = buildTerminalArtifacts(root, out, goExe, caliberRoot, env)
 		if err != nil {
 			return err
@@ -221,7 +222,7 @@ func run(args []string) error {
 		ABIVersion:    1,
 		Artifacts:     []string{backendLibraryName(), filepath.Base(caliberLibrary)},
 	}
-	if *terminal {
+	if terminalEnabled {
 		manifest.Artifacts = append(manifest.Artifacts,
 			filepath.ToSlash(filepath.Join("terminal", filepath.Base(terminalArtifacts.WorkerPath))),
 			filepath.ToSlash(filepath.Join("terminal", "libghostty-vt.1.dylib")),
@@ -249,7 +250,7 @@ func run(args []string) error {
 		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
 		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
-			compilerArgs, true, *release, false, *terminal, frontendEnv)
+			compilerArgs, true, *release, false, terminalEnabled, frontendEnv)
 		if err != nil {
 			return err
 		}
@@ -315,7 +316,7 @@ func run(args []string) error {
 		compilerArgs := append(appMutationDiagnosticCompilerArgs(*mutationDiagnostics), skippedFrameVerificationCompilerArgs(verifySkippedFramesEnabled)...)
 		compilerArgs = append(compilerArgs, config.Odin.CheckArguments...)
 		exe, err := buildFrontendWithOptions(root, out, odinExe, config, config.Odin.LinkerFlags,
-			compilerArgs, true, *release, false, *terminal, frontendEnv)
+			compilerArgs, true, *release, false, terminalEnabled, frontendEnv)
 		if err != nil {
 			return err
 		}
@@ -328,8 +329,8 @@ func run(args []string) error {
 			workspacePath = root
 		}
 		launchEnv := setRuntimePath(frontendEnv, out)
-		launchEnv = terminalRuntimeEnvironment(launchEnv, *terminal, terminalArtifacts.WorkerPath)
-		if *terminal {
+		launchEnv = terminalRuntimeEnvironment(launchEnv, terminalEnabled, terminalArtifacts.WorkerPath)
+		if terminalEnabled {
 			launchEnv = setRuntimePath(launchEnv, filepath.Dir(terminalArtifacts.WorkerPath))
 		}
 		launchEnv = setEnv(launchEnv, "SCRATCHPAD_ALICORN_WORKSPACE", workspacePath)

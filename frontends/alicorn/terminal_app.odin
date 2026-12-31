@@ -11,8 +11,8 @@ import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
 import terminal_view "alikit:terminal_view"
 
-// The live adapter is deliberately opt-in. Ordinary Scratchpad builds do not
-// link Ghostty or the PTY worker; tools/alicorn.sh run --terminal enables it.
+// macOS developer builds link Ghostty and stage the PTY worker by default.
+// Other platforms retain the terminal-disabled build until their adapters land.
 SCRATCHPAD_TERMINAL_ENABLED :: #config(SCRATCHPAD_TERMINAL_ENABLED, false)
 
 TERMINAL_MAX_FRAME_BYTES :: 64 * 1024
@@ -257,7 +257,14 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 		if state.started || state.reader != nil { return false }
 		worker := os.get_env("SCRATCHPAD_TERMINAL_WORKER_PATH", context.temp_allocator)
 		if worker == "" {
-			terminal_record_error(state, "The terminal PTY worker was not staged. Start Scratchpad with tools/alicorn.sh run --terminal.")
+			executable_directory, directory_error := os.get_executable_directory(context.temp_allocator)
+			if directory_error == nil {
+				worker, _ = terminal_worker_path_for_directory(executable_directory, context.temp_allocator)
+				delete(executable_directory, context.temp_allocator)
+			}
+		}
+		if worker == "" {
+			terminal_record_error(state, "Could not locate terminal/terminal-pty-worker beside the Scratchpad executable")
 			terminal_state_finished_set(state, true)
 			return false
 		}
@@ -338,6 +345,12 @@ terminal_reader_thread :: proc(t: ^thread.Thread) {
 		thread.start(state.reader)
 		return true
 	}
+}
+
+terminal_worker_path_for_directory :: proc(executable_directory: string, allocator := context.temp_allocator) -> (path: string, ok: bool) {
+	if executable_directory == "" { return "", false }
+	joined_path, path_error := os.join_path({executable_directory, "terminal", "terminal-pty-worker"}, allocator)
+	return joined_path, path_error == nil
 }
 
 terminal_state_finished_set :: proc(state: ^Scratchpad_Terminal, finished: bool) {
@@ -513,7 +526,7 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, width, height: f32) {
 		if gui.column(ui, label="terminal-experimental-disabled", height=-1, grow=1, align=.Center, justify=.Center, gap=12) {
 			centered_text(ui, "Terminal · Experimental", TEXT_TITLE)
 			centered_text(ui, "This development build does not include the Ghostty adapter or PTY worker.", muted=true)
-			centered_text(ui, "Run tools/alicorn.sh run --terminal to build the macOS terminal pilot.", muted=true)
+			centered_text(ui, "Build the macOS executable with the terminal worker beside it.", muted=true)
 		}
 		return
 	} else {

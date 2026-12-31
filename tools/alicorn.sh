@@ -7,7 +7,7 @@ COMMAND=${1:-test}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$COMMAND" in
     build|test|smoke|run|package) ;;
-    *) printf 'Usage: sh tools/alicorn.sh [build|test|smoke|run|package] [alicorn-dev options]\n  build/run: --terminal enables the experimental macOS Ghostty development path\n' >&2; exit 2 ;;
+    *) printf 'Usage: sh tools/alicorn.sh [build|test|smoke|run|package] [alicorn-dev options]\n  build/run: the experimental Ghostty terminal is enabled by default on macOS\n' >&2; exit 2 ;;
 esac
 
 if [ "$COMMAND" = build ] || [ "$COMMAND" = run ]; then

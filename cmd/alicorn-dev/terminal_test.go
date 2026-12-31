@@ -39,6 +39,31 @@ func TestValidateTerminalOption(t *testing.T) {
 	}
 }
 
+func TestTerminalEnabledByDefaultForMacOSBuildAndRun(t *testing.T) {
+	tests := []struct {
+		name      string
+		command   string
+		requested bool
+		goos      string
+		want      bool
+	}{
+		{name: "macOS build", command: "build", goos: "darwin", want: true},
+		{name: "macOS run", command: "run", goos: "darwin", want: true},
+		{name: "explicit terminal on another host", command: "build", requested: true, goos: "linux", want: true},
+		{name: "macOS tests stay isolated", command: "test", goos: "darwin", want: false},
+		{name: "macOS package uses packager path", command: "package", goos: "darwin", want: false},
+		{name: "Linux build stays native", command: "build", goos: "linux", want: false},
+		{name: "Windows run stays native", command: "run", goos: "windows", want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := terminalEnabledForCommand(test.command, test.requested, test.goos); got != test.want {
+				t.Fatalf("terminalEnabledForCommand(%q, %t, %q) = %t, want %t", test.command, test.requested, test.goos, got, test.want)
+			}
+		})
+	}
+}
+
 func TestTerminalArtifactPathsKeepDirectoriesWithSpaces(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "Scratchpad Build Output")
 	if got, want := terminalWorkerPath(out, "darwin"), filepath.Join(out, "terminal", "terminal-pty-worker"); got != want {

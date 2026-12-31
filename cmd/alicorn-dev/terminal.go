@@ -33,6 +33,13 @@ func validateTerminalOption(command string, enabled bool, goos string) error {
 	return nil
 }
 
+func terminalEnabledForCommand(command string, requested bool, goos string) bool {
+	if requested {
+		return true
+	}
+	return goos == "darwin" && (command == "build" || command == "run")
+}
+
 func terminalUnsupportedHostError(goos string) error {
 	return fmt.Errorf("--terminal currently supports macOS only; the Ghostty development adapter has no %s build yet", goos)
 }
