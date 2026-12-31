@@ -74,3 +74,54 @@ Linux builds, full-screen application compatibility, and clean-machine packaged
 acceptance remain open. Keep `cvt` as a measured comparison/fallback until the
 real PTY integration answers those questions; keep both emulators optional to
 AliKit and Scratchpad's ordinary build.
+
+## T1 live PTY integration
+
+`run-live.sh` adds the bounded prototype justified by T0. On macOS it builds
+the nested Go PTY tests and worker, builds the local Caliber FFI if needed,
+compiles the Ghostty C adapter, builds the Odin host, and runs the live probe:
+
+```sh
+./experiments/terminal-vt/run-live.sh
+```
+
+Set `TERMINAL_VT_GHOSTTY_PREFIX` to use an existing libghostty-vt 1.0.0 build.
+Set `TERMINAL_VT_CALIBER_LIB` to use an existing Caliber library directory.
+All downloaded/build artifacts stay below `experiments/terminal-vt/.out/`.
+
+The Go worker owns the PTY and child process. Its control and output pipes use
+five-byte frame headers and reject payloads over 64 KiB. PTY reads are batched
+for up to a 2 ms quiet period, capped at 16 KiB per output frame, with a
+bounded eight-chunk handoff. Input is forwarded to the child; resize is applied
+to the PTY and acknowledged back to Odin; cancel kills the child through the
+Go context. Startup and stream errors have explicit error and exit frames.
+
+One Odin worker thread owns each Ghostty terminal. It blocks on the worker
+output pipe, applies output and resize events, creates the existing 24-byte
+little-endian TVS1 snapshot, and publishes it to Caliber. The Caliber context
+caps each publication at 1 MiB. The headless Odin presentation probe reads the
+latest publication through the C adapter, which copies from a Caliber lease
+and releases that lease before returning; Odin keeps only its own snapshot
+buffer. Publication signals a condition variable for the presentation probe,
+so there is no periodic pipe poll while the worker is idle. A hidden consumer
+can skip intermediate revisions and adopt the latest immutable snapshot.
+
+Teardown sends cancel when the child is still running, closes the control
+pipe, joins the Ghostty reader, waits for the Go worker (killing it on timeout),
+then frees Caliber and the Odin pipeline state. Ghostty's terminal and scratch
+snapshot buffer are released by the reader thread before its join completes.
+The live probe covers output and input, PTY/Ghostty resize, a 2,400-line burst,
+hidden presentation coalescing, cancel, child-start error, the Caliber size
+limit, and completion/teardown. A local run adopted the 2,400-line burst in 9
+TVS1 revisions; the hidden burst wrote 4 revisions and the consumer adopted
+one latest snapshot. Those counts describe one run and can vary with PTY read
+segmentation.
+
+The live Ghostty/Odin runner is currently macOS-only. The local environment
+has Go 1.27.2, Odin `dev-2026-12:709b1cf51`, Zig 0.17.0, Clang, and Cargo. It
+ran against libghostty-vt 1.0.0 and built Caliber from the local `.deps`
+checkout. The PTY Go tests and the `cvt` Go tests passed locally. Windows test
+binaries for both the PTY package and worker cross-compiled, but this host
+cannot run ConPTY, so the `CONOUT$` regression still needs the Windows CI job's
+native execution. Linux Go test binaries cross-compiled; the live Ghostty/Odin
+probe was not built or run on Linux.

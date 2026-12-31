@@ -14,7 +14,12 @@ struct TVCaliber {
 };
 
 int tv_caliber_new(TVCaliber **out) {
+	return tv_caliber_new_bounded(out, 16u * 1024u * 1024u);
+}
+
+int tv_caliber_new_bounded(TVCaliber **out, size_t max_publication_bytes) {
     if (out == NULL) return TV_INVALID;
+    if (max_publication_bytes == 0) return TV_INVALID;
     *out = NULL;
     const CaliberApiV1 *api = caliber_get_api(CALIBER_ABI_VERSION_1);
     if (api == NULL || api->abi_version != CALIBER_ABI_VERSION_1 ||
@@ -28,7 +33,7 @@ int tv_caliber_new(TVCaliber **out) {
     if (result == NULL) return TV_ENGINE_ERROR;
     CaliberContextConfig config = {0};
     config.struct_size = (uint32_t)sizeof(config);
-    config.max_publication_bytes = 16u * 1024u * 1024u;
+    config.max_publication_bytes = max_publication_bytes;
     config.max_resources = 8;
     if (api->context_create(&config, &result->context) != CALIBER_STATUS_OK) {
         free(result);
@@ -43,6 +48,51 @@ void tv_caliber_free(TVCaliber *caliber) {
     if (caliber == NULL) return;
     caliber->api->context_destroy(caliber->context);
     free(caliber);
+}
+
+int tv_caliber_publish_state(TVCaliber *caliber,
+                             uint32_t schema,
+                             const uint8_t *input,
+                             size_t input_len,
+                             uint64_t *revision) {
+    if (caliber == NULL || revision == NULL || (input_len != 0 && input == NULL)) return TV_INVALID;
+    *revision = 0;
+    uint64_t next_revision = 0;
+    CaliberStatus status = caliber->api->context_publish_state(
+        caliber->context, schema, input, input_len, &next_revision);
+    if (status == CALIBER_STATUS_LIMIT_EXCEEDED) return TV_BUFFER_TOO_SMALL;
+    if (status != CALIBER_STATUS_OK) return TV_ENGINE_ERROR;
+    *revision = next_revision;
+    return TV_OK;
+}
+
+int tv_caliber_read_latest_state(TVCaliber *caliber,
+                                 uint32_t schema,
+                                 uint8_t *output,
+                                 size_t output_cap,
+                                 size_t *output_len,
+                                 uint64_t *revision) {
+    if (caliber == NULL || output_len == NULL || revision == NULL ||
+        (output_cap != 0 && output == NULL)) return TV_INVALID;
+    *output_len = 0;
+    *revision = 0;
+    CaliberStatePublication publication = {0};
+    CaliberStatus status = caliber->api->context_read_latest_state(caliber->context, &publication);
+    if (status == CALIBER_STATUS_NOT_FOUND) return TV_NOT_FOUND;
+    if (status != CALIBER_STATUS_OK) return TV_ENGINE_ERROR;
+    if (publication.schema != schema) {
+        caliber->api->state_publication_release(&publication);
+        return TV_ENGINE_ERROR;
+    }
+    *output_len = publication.len;
+    if (output_cap < publication.len) {
+        caliber->api->state_publication_release(&publication);
+        return TV_BUFFER_TOO_SMALL;
+    }
+    if (publication.len != 0) memcpy(output, publication.data, publication.len);
+    *revision = publication.revision;
+    caliber->api->state_publication_release(&publication);
+    return TV_OK;
 }
 
 int tv_caliber_round_trip(TVCaliber *caliber,
