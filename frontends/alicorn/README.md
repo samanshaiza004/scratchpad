@@ -2,6 +2,8 @@
 
 Alicorn is Scratchpad's supported desktop frontend. The Odin/Runa frontend owns transient interaction and presentation; the Go application remains authoritative for document bytes, commands, workspace operations, saving, conflict handling, and crash recovery. The two run in one native process through the Caliber C ABI. The latest published release is v0.2.0; the current development line and its limits are summarized in [frontend coverage](../../docs/frontends/alicorn/PARITY.md).
 
+The E0 contract for sharing one editor implementation between caller-owned text and external revisioned documents, including the current parity gates and pre-implementation baseline, is in the [editor component contract](../../docs/frontends/alicorn/editor-component-contract.md).
+
 Ordinary production text, buttons, and simple layout scopes use Alicorn's public `alicorn:ui` helpers; advanced retained controls continue to use the runtime API where they need exact identity, scrolling, text-input, or native behavior. See the [UI API dogfood report](../../docs/frontends/alicorn/UI-API-DOGFOOD.md) for the migration scope, before/after source counts, retained-output comparison, and validation results.
 
 The workspace explorer uses AliKit's vendored `tree_model` and `tree_view` packages for row presentation, keyboard navigation, stable accessibility identities, and focus reveal. Scratchpad still supplies the expanded filesystem projection and owns loading, file activation, drag/drop policy, and context-menu actions. See the [Tree View integration guide](../../docs/TREE-VIEW.md).

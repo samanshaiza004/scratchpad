@@ -20,7 +20,24 @@ go test -count=1 -v ./...
 The tests cover input/output round-trip, PTY resize to 101×37, a child exit
 status of 23, context cancellation, and handle teardown. macOS and Linux use
 Unix PTYs; Windows uses ConPTY. The platform-specific child implementation
-checks the actual terminal dimensions through the platform console API.
+checks the actual terminal dimensions through the platform console API. The
+Windows check reopens `CONOUT$`, because ConPTY redirects `STD_OUTPUT_HANDLE`
+to its output pipe and that pipe cannot be queried for screen-buffer size. A
+Windows-only companion check exercises the same `CONOUT$` query at 79×31.
+
+The `worker/` command is the T1 PTY owner. It starts the requested executable
+with fixed argv, owns the Go PTY, and exchanges length-prefixed frames with the
+Odin host. Frames have a 64 KiB maximum payload; PTY output is coalesced over a
+2 ms quiet window into frames no larger than 16 KiB. An eight-entry handoff
+between the PTY reader and frame writer applies backpressure during bursts.
+The command handles input, resize, and cancel controls, and reports output,
+resize acknowledgements, child exit, and startup/runtime errors. It does not
+parse a shell command string.
+
+`go test ./...` includes the Windows-only `CONOUT$` assertion on Windows. The
+repository CI matrix runs this module's Go tests on Windows, macOS, and Linux.
+The worker's live PTY integration test currently runs on Unix; its Windows
+source cross-compiles, while the native ConPTY probe remains the platform gate.
 
 ## Dependency and platform review
 
@@ -28,9 +45,8 @@ The probe pins `github.com/aymanbagabas/go-pty` v0.2.3, published 2026-05-17
 and MIT-licensed. Its upstream repository and release metadata were checked
 for this probe. It supports Unix PTYs and Windows ConPTY;
 the Windows path requires a Windows version with ConPTY (Windows 10 version
-1809 or later). The module declares Go 1.25.0, compatible with this repository's
-Go 1.25.5 root module. This nested `go.mod` keeps every dependency out of the
-root module.
+1809 or later). The module declares Go 1.25.5. This nested `go.mod` keeps every
+dependency out of the root module.
 
 The pinned module graph includes `github.com/creack/pty` v1.1.24 (MIT),
 `github.com/u-root/u-root` v0.16.0 (Apache-2.0), `golang.org/x/crypto` v0.51.0
