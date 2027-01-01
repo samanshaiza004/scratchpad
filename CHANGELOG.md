@@ -55,6 +55,16 @@ as separate entries.
   `gui.Text_Buffer` fields, and `testui` screen tests. Updated the Alicorn pin.
 
 ### Added
+- Files, Git views and terminals can be arranged in panes: split, move, resize,
+  swap, merge, zoom and lock them from the new Panes menu, the command palette, or
+  by dragging tabs. One file can be open in several panes, each with its own caret,
+  selection and scroll position. Layout changes have their own undo. See
+  [Panes](docs/PANES.md).
+- Code, Git and Review arrangements, which keep the changes made to them. Panes
+  and arrangements come back after a restart.
+- Several terminals at once. Closing a terminal's tab hides it and leaves its shell
+  running; End Shell ends it.
+- Cmd-click (Ctrl-click elsewhere) a file name in a terminal to open it at its line.
 - Packages again, now with WebGPU, for Windows x64, Apple Silicon and, for the
   first time, Linux x64. They carry every library that is not part of the system,
   including the Visual C++ runtime on Windows, and the notices of the Go modules
@@ -94,6 +104,13 @@ as separate entries.
   editor-bearing group, and pane placement is not yet persisted.
 
 ### Fixed
+- Code blocks and quotes in Markdown files no longer show thin gaps between lines.
+- Rows in a Markdown file have their final height as soon as the file is parsed.
+  Code lines in a narrow pane no longer leave an empty row below them, and headings
+  have their spacing before the first edit. Line numbers stand beside the first line
+  of a tall row.
+- The quiet text on a chosen row of the command palette, Quick Open and the symbol
+  and font pickers is readable in every theme.
 - Code blocks and quotes in Markdown are one solid block, with no thin line of
   paper between their rows.
 - Tooltips follow the theme.

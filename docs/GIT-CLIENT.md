@@ -21,14 +21,9 @@ can be reordered or moved between groups. History and Diff can open beside the
 current view, while History's refs, commits, and detail columns can be resized
 independently.
 
-This is a first workbench slice, with deliberate limits. Scratchpad currently
-keeps all Editor tabs in one pane group because editing still uses one live
-editor, IME, and accessibility pipeline. A document can be moved as a view, but
-the app does not yet support two independently navigable editor views of the
-same document. History and Diff each have one shared view instance. Search
-remains an existing workspace surface rather than a generic workbench view.
-Pane layout is in-memory and is not restored across application restarts.
-Terminal sessions are not implemented.
+[Panes](PANES.md) describes splitting, arrangements and terminals. History and
+Diff each have one shared view, and Search is part of the sidebar rather than a
+view of its own.
 
 ## Ownership and safety
 
@@ -92,9 +87,8 @@ terminal or another application.
   commit details and diffs remain read-only.
 - Diffs include old/new line gutters, hunk navigation, horizontal scrolling,
   and explicit truncation when the bounded output limit is reached.
-- The pane tree is frontend presentation state. Document/session restoration
-  retains its existing document-oriented behavior and does not persist pane
-  groups, splits, or History/Diff placement.
+- The pane tree is frontend presentation state. Where History and Diff were comes
+  back after a restart; see [Session restoration](SESSION-RESTORATION.md).
 
 ## Standalone Alicorn History
 

@@ -27,16 +27,14 @@ integrated the retired Alicorn History application's useful Git surfaces:
 - The Go backend remains the shared owner of documents and repository state.
   Historical snapshots do not enter the editable document model. History and
   Diff restore their captured scroll positions when hidden and reopened.
-- Editor tabs remain in one pane group because the app still has one live
-  editing, IME, and accessibility pipeline. A second independently navigable
-  editor view of the same document is not supported.
-- Search is still an existing workspace surface rather than a generic view
-  kind. Pane placement is not persisted. Terminal sessions are not implemented.
+- Since 2026-12-31 a document can have several editor views, each with its own
+  caret, selection, scroll position and folds. Layouts are saved and can be undone,
+  and terminals are views of sessions. See [Panes](../PANES.md).
+- History and Diff still have one view each. Search is not a view kind.
 - The standalone Alicorn History repository has been archived after its bounded
   repository/history presentation was consolidated into Scratchpad.
 
-The implementation additions in this branch have not yet received a new
-validation run; the historical validation results below describe the earlier
+The historical validation results below describe the earlier
 foundation only, not native split interactions.
 
 ## Issue and product context

@@ -40,6 +40,7 @@ unreleased Git client has a Source Control sidebar for status, staging, and
 local commits, plus History and read-only Diff views. The workbench arranges
 Editor, History, and Diff views in recursive split groups; tabs can be reordered
 or moved between groups, and History/Diff can open beside the current view.
+Files and terminals can be split side by side too; see [Panes](docs/PANES.md).
 This work is not part of the v0.2.0 release package. Current capabilities and
 limits are in the [Git client guide](docs/GIT-CLIENT.md).
 

@@ -81,8 +81,8 @@ handles are used only for focus and viewport reveal. Arrow keys, Home/End,
 PageUp/PageDown, type-ahead, Enter/Space activation, F2 rename, and Delete
 are dispatched only while that composite target owns focus. Modals, inline
 rename text input, the editor, and other transient controls retain precedence.
-The focus command is explicit (`primary+shift+e`), while future pane/split
-navigation remains outside this shell contract.
+The focus command is explicit (`primary+shift+e`), and the
+[pane commands](PANES.md) are separate from this contract.
 
 ## Package boundaries
 

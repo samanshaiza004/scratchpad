@@ -10,6 +10,7 @@ These notes capture design questions, implementation options, and evidence gathe
 - [UI sizing dogfood](ui-sizing-dogfood.md) — measured use of Alicorn's public UI helpers.
 - [Windows static SDL dogfood](windows-static-sdl-dogfood.md) — package-build and dependency provenance investigation.
 - [Workbench views and pane groups (#71)](issue-71-workbench-views-and-pane-groups.md) — stable view identity, shared resources, pane-tree ownership, and a staged implementation plan.
+- [Terminal sessions and attention (#81, #82)](issue-81-82-terminal-sessions-and-attention.md) — hiding, detaching and ending, a server compared with tmux, threats, and what can be known about a shell.
 - [Tree-sitter options](TREE-SITTER-OPTIONS.md) — parser dependency and integration choices.
 - [Release performance baseline](release-performance-baseline.md) — key-to-present latency, scrolling, idle CPU and reopening memory in the release build, against targets.
 - [Program API port](program-api-port/README.md) — authoring tasks, acceptance tests and benchmark used to compare Alicorn's old and new application API.

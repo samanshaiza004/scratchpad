@@ -46,6 +46,16 @@ no visibility toggle to restore. Its width and the source/Pinned split width
 are restored as logical positions and clamped to the current window's minimum
 pane sizes.
 
+The session also holds the panes: the splits and their sizes, the tabs in each
+pane, which pane is focused, zoomed or locked, and the saved Code, Git and Review
+arrangements. This part has a version of its own, so a layout that cannot be read
+is dropped without losing the documents. Files that are gone and views this
+version does not know are left out, and the panes close up around them. Each
+editor view gets its own caret and scroll position back. Terminals return as
+ended, without output, because their shells ended with Scratchpad. The layout is
+written on a clean quit only; after a crash the last saved one is used. Window
+positions are not stored.
+
 Pinned ranges are deliberately not restored. They contain session-local pin
 IDs and captured source-instance/revision identities; carrying those anchors
 across a process restart could attach an excerpt to changed or replaced source.

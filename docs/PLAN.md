@@ -35,8 +35,9 @@ tabs can be moved and reordered, and History's refs, commits, and details are
 resizable within its view. The backend owns repository operations independently
 of which Git view is visible; historical snapshots never enter the writable
 document model. Current limits and safety boundaries are documented in the
-[Git client guide](GIT-CLIENT.md). In particular, duplicate editor views,
-persisted pane layouts, and terminal sessions remain future work.
+[Git client guide](GIT-CLIENT.md). [Panes](PANES.md) covers splitting, saved
+arrangements and terminal sessions. Several independent History or Diff views, two
+views of one terminal, and shells that outlive Scratchpad remain future work.
 
 ## Longer-term questions
 
