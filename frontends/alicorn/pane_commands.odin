@@ -20,6 +20,7 @@ ACTION_PANE_SHORTER :: "pane.shorter"
 ACTION_PANE_EVEN_OUT :: "pane.even-out"
 ACTION_PANE_SWAP :: "pane.swap-next"
 ACTION_PANE_ZOOM :: "pane.zoom"
+ACTION_PANE_LOCK :: "pane.lock"
 ACTION_PANE_MERGE :: "pane.merge"
 ACTION_PANE_LAYOUT_UNDO :: "pane.layout-undo"
 ACTION_PANE_LAYOUT_REDO :: "pane.layout-redo"
@@ -30,6 +31,7 @@ ACTION_PANE_ARRANGE_RESET :: "pane.arrange-reset"
 ACTION_TERMINAL_NEW :: "terminal.new"
 ACTION_TERMINAL_SHOW_HIDDEN :: "terminal.show-hidden"
 ACTION_TERMINAL_END :: "terminal.end"
+ACTION_TERMINAL_OPEN_REFERENCE :: "terminal.open-reference"
 
 // AppKit names the arrow keys with characters from its private range. Other
 // hosts have no menu shortcut for them.
@@ -68,6 +70,7 @@ PANE_COMMANDS := [?]Pane_Command{
 	{ACTION_PANE_MERGE, "Merge Pane into Its Neighbour", {}},
 	{},
 	{ACTION_PANE_ZOOM, "Zoom Pane", {'Z', {.Primary, .Alt}}},
+	{ACTION_PANE_LOCK, "Lock or Unlock Pane", {}},
 	{ACTION_PANE_WIDER, "Make Pane Wider", {}},
 	{ACTION_PANE_NARROWER, "Make Pane Narrower", {}},
 	{ACTION_PANE_TALLER, "Make Pane Taller", {}},
@@ -84,6 +87,7 @@ PANE_COMMANDS := [?]Pane_Command{
 	{},
 	{ACTION_TERMINAL_NEW, "New Terminal", {}},
 	{ACTION_TERMINAL_SHOW_HIDDEN, "Show Hidden Terminals", {}},
+	{ACTION_TERMINAL_OPEN_REFERENCE, "Open the Selected File Name", {}},
 	{ACTION_TERMINAL_END, "End This Terminal's Shell", {}},
 }
 
@@ -142,6 +146,8 @@ pane_command_run :: proc(app: ^App, rt: ^alicorn.Runtime, command: alicorn.Actio
 			break
 		}
 	case ACTION_PANE_ZOOM: _ = app_workbench_zoom_toggle(app, rt)
+	case ACTION_PANE_LOCK: _ = app_workbench_lock_toggle(app, rt)
+	case ACTION_TERMINAL_OPEN_REFERENCE: terminal_reference_open_selected(app, rt)
 	case ACTION_PANE_MERGE: _ = app_workbench_pane_close(app, rt)
 	case ACTION_PANE_LAYOUT_UNDO: _ = app_workbench_layout_undo(app, rt)
 	case ACTION_PANE_LAYOUT_REDO: _ = app_workbench_layout_undo(app, rt, redo=true)
@@ -173,12 +179,15 @@ pane_commands_state_update :: proc(app: ^App) {
 		switch command.id {
 		case ACTION_PANE_SPLIT_RIGHT, ACTION_PANE_SPLIT_DOWN, ACTION_PANE_MOVE_LEFT, ACTION_PANE_MOVE_RIGHT, ACTION_PANE_MOVE_UP, ACTION_PANE_MOVE_DOWN: enabled = found
 		case ACTION_PANE_FOCUS_LEFT, ACTION_PANE_FOCUS_RIGHT, ACTION_PANE_FOCUS_UP, ACTION_PANE_FOCUS_DOWN, ACTION_PANE_WIDER, ACTION_PANE_NARROWER,
-		     ACTION_PANE_TALLER, ACTION_PANE_SHORTER, ACTION_PANE_EVEN_OUT, ACTION_PANE_SWAP, ACTION_PANE_MERGE, ACTION_PANE_ZOOM: enabled = split
+		     ACTION_PANE_TALLER, ACTION_PANE_SHORTER, ACTION_PANE_EVEN_OUT, ACTION_PANE_SWAP, ACTION_PANE_MERGE, ACTION_PANE_ZOOM, ACTION_PANE_LOCK: enabled = split
 		case ACTION_PANE_LAYOUT_UNDO: enabled = len(app.workbench_layouts.undo) > 0
 		case ACTION_PANE_LAYOUT_REDO: enabled = len(app.workbench_layouts.redo) > 0
 		case ACTION_TERMINAL_NEW: enabled = SCRATCHPAD_TERMINAL_ENABLED
 		case ACTION_TERMINAL_SHOW_HIDDEN: enabled = scratchpad_terminal_hidden_count(app) > 0
 		case ACTION_TERMINAL_END: enabled = found && view.kind == .Terminal
+		case ACTION_TERMINAL_OPEN_REFERENCE:
+			state := scratchpad_terminal_find(app, view.resource.instance_id) if found && view.kind == .Terminal else nil
+			enabled = state != nil && state.viewer.selection_valid
 		}
 		app.pane_items[index].state.enabled = enabled
 	}

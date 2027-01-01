@@ -368,9 +368,13 @@ workbench_group_render :: proc(
 		if group_count > 1 {
 			if gui.row(ui, height=scaled(ui, 34), clip=true, align=.Center, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface") {
 				connected_tab = scratchpad_workbench_group_tabs_build(app, ui, group_id, 0, scaled(ui, 34), true, true)
-				if window.focused_group_id == group_id {
+				if window.focused_group_id == group_id || group.locked {
 					frame_theme := gui.style_begin(ui, alicorn.Style_Environment{theme=app.workbench_theme})
-					workbench_pane_buttons_build(app, ui, window)
+					if group.locked && glyph_button(ui, "Unlock Pane", .Lock, "workbench-pane-unlock", 26, tooltip="Locked: files open in another pane") {
+						_ = app_workbench_group_focus(app, rt, group_id)
+						_ = frame_deferred_action_schedule(app, .Menu_Command, source_start=u64(action_id_for(ACTION_PANE_LOCK)))
+					}
+					if window.focused_group_id == group_id { workbench_pane_buttons_build(app, ui, window) }
 					gui.style_end(ui, frame_theme)
 				}
 			}

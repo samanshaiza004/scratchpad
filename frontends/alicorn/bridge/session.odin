@@ -262,6 +262,7 @@ Session_Pane :: struct {
 	active: int `json:"active"`,
 	focused: bool `json:"focused"`,
 	zoomed: bool `json:"zoomed"`,
+	locked: bool `json:"locked"`,
 }
 
 Session_Pane_View :: struct {

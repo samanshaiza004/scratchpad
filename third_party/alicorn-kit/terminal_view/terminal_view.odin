@@ -362,6 +362,10 @@ State :: struct {
 	drag_row:    int,
 	drag_text:   text_selection.Text_Selection_Drag_State,
 	visible_first, visible_last: int,
+	// A press with the primary modifier held selects nothing. The application
+	// reads what is under it and clears the flag.
+	activation: Point,
+	activation_pending: bool,
 }
 
 Options :: struct {
@@ -641,6 +645,10 @@ apply_pointer_event :: proc(ctx: ^ui.UI, state: ^State, snapshot: Snapshot, even
 	case .Down:
 		point, found := pointer_point(state, ctx.runtime, event.target, event.pointer.x, event.pointer.y, snapshot)
 		if !found { return false }
+		if event.pointer.modifiers.super when ODIN_OS == .Darwin else event.pointer.modifiers.control {
+			state.activation, state.activation_pending = point, true
+			return false
+		}
 		line, _ := row_text(snapshot, point.row)
 		if event.pointer.modifiers.shift && state.selection_valid {
 			state.drag_text = {}

@@ -2,6 +2,7 @@ package main
 
 import alicorn "alicorn:runtime"
 import gui "alicorn:ui"
+import bridge "./bridge"
 
 // The Go to Line surface.
 
@@ -80,8 +81,19 @@ go_to_line_submit :: proc(app: ^App) -> bool {
 		find_set_message(&app.go_to_line_error, "Enter a line number or line:column (both start at 1).")
 		return true
 	}
+	if !go_to_line_reveal(app, document, target_line, column, line_count) { app.go_to_line_error = "Could not retain the active document view."; return true }
+	app.go_to_line_open = false
+	app.go_to_line_query_node = 0
+	app.go_to_line_focus_pending = false
+	return true
+}
+
+// go_to_line_reveal puts the caret of the current editor at a zero-based line
+// and a one-based column, and gives the editor the keys.
+go_to_line_reveal :: proc(app: ^App, document: bridge.State_Document, target_line, column: u64, lines: u64 = 0) -> bool {
+	line_count := lines if lines > 0 else document.line_count
 	view_index, view_ok := app_editor_view_ensure(app, document.id)
-	if !view_ok { app.go_to_line_error = "Could not retain the active document view."; return true }
+	if !view_ok { return false }
 	view := &app.editor_views[view_index]
 	view.pending_goto_line = true
 	view.pending_goto_target_line = target_line
@@ -92,9 +104,6 @@ go_to_line_submit :: proc(app: ^App) -> bool {
 	if window, exact := editor_view_window(view, &app.editor_window, app.editor_window_ready, document.id, document.editor_revision); exact {
 		if editor_view_resolve_goto_line(view, window, line_count) { view.pending_goto_target_line = target_line }
 	}
-	app.go_to_line_open = false
-	app.go_to_line_query_node = 0
-	app.go_to_line_focus_pending = false
 	app.editor_focus_pending = true
 	return true
 }

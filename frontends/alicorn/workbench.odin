@@ -56,6 +56,7 @@ Workbench_Pane_Group :: struct {
 	node_id: Pane_Node_ID,
 	active_view_id: View_ID,
 	next_tab_order: u64,
+	locked: bool, // files opened from elsewhere go to another pane
 }
 
 Workbench_Pane_Node :: struct {

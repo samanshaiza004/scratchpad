@@ -186,7 +186,12 @@ app_workbench_document_view_ensure :: proc(
 		}
 		return view.id, true
 	}
-	target_group_id := app_workbench_editor_group(app)
+	target_group_id, beside := app_workbench_open_group(app)
+	if beside {
+		view_id, _, ok = workbench_model_group_split_add_view(&app.workbench_model, app.primary_workbench_window_id, target_group_id, .Editor,
+			{kind=.Document, id=document_id, instance_id=instance_id}, .Horizontal, 0.5)
+		return
+	}
 	view_id, ok = workbench_model_view_add(
 		&app.workbench_model,
 		app.primary_workbench_window_id,

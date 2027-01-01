@@ -33,6 +33,7 @@ type SessionPane struct {
 	Active   int               `json:"active,omitempty"`
 	Focused  bool              `json:"focused,omitempty"`
 	Zoomed   bool              `json:"zoomed,omitempty"`
+	Locked   bool              `json:"locked,omitempty"`
 }
 
 type SessionPaneView struct {
@@ -109,7 +110,7 @@ func restoredSessionPanes(saved []SessionPane, document func(DocumentID) (Docume
 		}
 		// An empty pane stays in the list, so the tree keeps its shape. The
 		// frontend closes it once the rest is in place.
-		kept := SessionPane{Focused: pane.Focused, Zoomed: pane.Zoomed}
+		kept := SessionPane{Focused: pane.Focused, Zoomed: pane.Zoomed, Locked: pane.Locked}
 		for index, view := range pane.Views {
 			next, ok := restoredSessionPaneView(view, document)
 			if !ok {

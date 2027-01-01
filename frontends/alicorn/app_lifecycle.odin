@@ -418,6 +418,7 @@ application_stop :: proc(app: ^App) {
 	} else {
 		app.smoke_shutdown = true
 	}
+	file_reference_reveal_clear(app)
 	// The saved session names the terminals, so they go after it is written.
 	scratchpad_terminals_destroy(app)
 	editor_accessibility_projection_destroy(&app.accessibility_projection)

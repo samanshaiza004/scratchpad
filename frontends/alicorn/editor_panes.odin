@@ -108,6 +108,42 @@ app_workbench_editor_group :: proc(app: ^App) -> Pane_Group_ID {
 	return window.focused_group_id
 }
 
+// app_workbench_open_group is where a file that is not on screen yet goes: the
+// editor group, or the first other one that is not locked. With every pane of
+// files locked it gets a pane of its own beside them.
+app_workbench_open_group :: proc(app: ^App) -> (group_id: Pane_Group_ID, beside: bool) {
+	window := app_workbench_window(app)
+	group_id = app_workbench_editor_group(app)
+	index := workbench_group_find(window, group_id)
+	if index < 0 || !window.groups[index].locked { return group_id, false }
+	for group in window.groups {
+		if group.locked { continue }
+		if view, found := workbench_group_active_view(window, group.id); found && view.kind == .Editor { return group.id, false }
+	}
+	return group_id, true
+}
+
+// app_workbench_lock_toggle keeps the files of the focused pane as they are, or
+// lets new ones in again.
+app_workbench_lock_toggle :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
+	window := app_workbench_window(app)
+	if window == nil || len(window.groups) < 2 { return false }
+	index := workbench_group_find(window, window.focused_group_id)
+	if index < 0 { return false }
+	workbench_layout_record(app)
+	group := &window.groups[index]
+	group.locked = !group.locked
+	if group.locked {
+		// The next preview would take the place of this pane's.
+		for view in window.views {
+			if view.kind != .Editor || view.group_id != group.id { continue }
+			if document, open := find_document(&app.backend.state, view.resource.id); open && document.preview { _ = floating_window_pin_preview(app, rt, document.id) }
+		}
+	}
+	alicorn.invalidate_root(rt, "Scratchpad pane lock changed")
+	return true
+}
+
 // app_workbench_current_editor is the view that takes the keys and the document
 // commands, whether or not it has the keyboard focus right now.
 app_workbench_current_editor :: proc(app: ^App) -> (view: Workbench_View, found: bool) {
@@ -153,6 +189,7 @@ editor_panes_sync :: proc(app: ^App, rt: ^alicorn.Runtime) {
 	window := app_workbench_window(app)
 	if window == nil { return }
 	if window.zoomed_group_id != 0 && (window.zoomed_group_id != window.focused_group_id || len(window.groups) < 2) { window.zoomed_group_id = {} }
+	if len(window.groups) == 1 { window.groups[0].locked = false } // alone, there is nowhere else to open files
 	if stamp := workbench_mount_stamp(window); stamp != app.workbench_mount_stamp {
 		// Panes were split, joined or zoomed: their contents get new nodes.
 		if app.workbench_mount_stamp != 0 {

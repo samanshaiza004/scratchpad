@@ -562,6 +562,7 @@ scratchpad_frame_after :: proc(app: ^App, rt: ^alicorn.Runtime) {
 			_ = alicorn.text_input_target_area_set(rt, input_area_owner, area)
 		}
 	}
+	file_reference_after_frame(app, rt)
 	editor_reveal_after_frame(app, rt)
 	editor_panes_after_frame(app, rt)
 	pinned_after_frame(app,rt)

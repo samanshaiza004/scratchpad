@@ -627,6 +627,7 @@ terminal_workbench_build :: proc(app: ^App, ui: ^gui.UI, view: Workbench_View, w
 							interactive_input=true,
 							unfocused=!running || state.viewer.scroll_node == 0 || alicorn.focused_node(rt) != state.viewer.scroll_node,
 						})
+					terminal_reference_take(app, state, snapshot)
 				}
 			} else if state.presented_length > 0 {
 				gui.text(ui, fmt.tprintf("Cannot display terminal snapshot %d (%v)", state.presented_revision, decode_error), color=gui.style_color(ui, .Danger))

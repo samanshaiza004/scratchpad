@@ -33,7 +33,7 @@ func TestSessionWorkbenchRoundTrip(t *testing.T) {
 		{Split: "row", Position: 0.4},
 		{Views: []SessionPaneView{{Kind: "editor", Document: ids[0], Anchor: 1, Cursor: 5, ScrollY: 40}}},
 		{Split: "column", Position: 0.7},
-		{Views: []SessionPaneView{{Kind: "editor", Document: ids[0], Cursor: 9}, {Kind: "editor", Document: ids[1]}}, Active: 1, Focused: true},
+		{Views: []SessionPaneView{{Kind: "editor", Document: ids[0], Cursor: 9}, {Kind: "editor", Document: ids[1]}}, Active: 1, Focused: true, Locked: true},
 		{Views: []SessionPaneView{{Kind: "terminal", Terminal: 2}}},
 	}
 	saved := []SessionArrangement{{Name: "git", Panes: []SessionPane{{Views: []SessionPaneView{{Kind: "history"}, {Kind: "diff"}}}}}}

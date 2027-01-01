@@ -63,7 +63,7 @@ session_panes_capture :: proc(app: ^App, layout: Workbench_Layout, places: bool,
 session_pane_capture :: proc(app: ^App, layout: Workbench_Layout, group_id: Pane_Group_ID, places: bool, allocator: mem.Allocator) -> bridge.Session_Pane {
 	pane := bridge.Session_Pane{focused=layout.focused_group_id == group_id, zoomed=layout.zoomed_group_id == group_id}
 	active: View_ID
-	for group in layout.groups { if group.id == group_id { active = group.active_view_id } }
+	for group in layout.groups { if group.id == group_id { active, pane.locked = group.active_view_id, group.locked } }
 	views := make([dynamic]bridge.Session_Pane_View, allocator)
 	order := make([dynamic]Workbench_View, context.temp_allocator)
 	defer delete(order)
@@ -179,7 +179,7 @@ session_panes_layout :: proc(app: ^App, panes: []bridge.Session_Pane, live: bool
 			append(&open, index)
 			continue
 		}
-		group := Workbench_Pane_Group{id=Pane_Group_ID(model.next_group_id), node_id=node.id, next_tab_order=1}
+		group := Workbench_Pane_Group{id=Pane_Group_ID(model.next_group_id), node_id=node.id, next_tab_order=1, locked=pane.locked}
 		model.next_group_id += 1
 		node.kind, node.group_id = .Group, group.id
 		for saved, at in pane.views {

@@ -11,6 +11,7 @@ Deferred_Action_Kind :: enum {
 	Select_Document,
 	Close_Document,
 	Open_Path,
+	Open_File_Reference,
 	Workspace_Mutation,
 	Close_After_Save,
 	Close_With_Discard,
@@ -384,6 +385,8 @@ frame_deferred_action_apply :: proc(app: ^App, rt: ^alicorn.Runtime, action: ^De
 		request_close_document(app, rt, action.value)
 	case .Open_Path:
 		quick_open_open_path(app, rt, action.value)
+	case .Open_File_Reference:
+		_ = file_reference_open(app, rt, {path=action.value, line=action.source_line, column=action.source_start})
 	case .Save_As_Path:
 		save_as_to_path(app, rt, action.value, action.path)
 	case .Toggle_Semantic_Fold:
