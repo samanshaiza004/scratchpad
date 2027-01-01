@@ -464,7 +464,7 @@ workbench_layout_view_available :: proc(app: ^App, view: Workbench_View) -> bool
 // app_workbench_layout_apply puts the views back where a layout had them. What
 // has been closed for good is left out and its pane closes; what has been opened
 // since stays, in the pane it is in or in the focused one.
-app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Workbench_Layout, undo := false) -> bool {
+app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Workbench_Layout, undo := false, settle := true) -> bool {
 	window := app_workbench_window(app)
 	if window == nil || len(layout.nodes) == 0 || len(layout.groups) == 0 { return false }
 	group_in :: proc(layout: Workbench_Layout, id: Pane_Group_ID) -> bool {
@@ -539,6 +539,6 @@ app_workbench_layout_apply :: proc(app: ^App, rt: ^alicorn.Runtime, layout: Work
 	workbench_reorder_history_clear(window)
 	for state in app.terminals { state.hidden = scratchpad_terminal_view(app, state.session_id) == 0 }
 	assert(workbench_state_valid(window), "a layout that is put back must be a valid one")
-	app_workbench_settle(app, rt)
+	if settle { app_workbench_settle(app, rt) }
 	return true
 }

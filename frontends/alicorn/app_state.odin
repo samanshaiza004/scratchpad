@@ -122,6 +122,7 @@ App :: struct {
 	terminal_next_session_id: u64,
 	terminal_symbol_font_loaded: bool,
 	workbench_arrangement: Workbench_Arrangement,
+	workbench_session_restored: bool,
 	workbench_arrangements: [Workbench_Arrangement]Workbench_Layout, // how each was left
 	workspace_drag_source_view_id: View_ID,
 	editor_views:           [dynamic]Editor_View_State,

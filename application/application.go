@@ -97,6 +97,7 @@ type Application struct {
 	SidebarWidth          float32
 	PinnedPaneWidth       float32
 	SessionUI             SessionUI
+	SessionWorkbench      *SessionWorkbench
 	Documents             map[DocumentID]*document.Document
 	FileViews             map[DocumentID]FileView
 	Order                 []DocumentID

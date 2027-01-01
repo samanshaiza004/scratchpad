@@ -121,6 +121,8 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 	defer delete(documents)
 	for &view in app.editor_views {
 		if view.document_id == "" { continue }
+		// With several views of a document, the one it is edited in speaks for it.
+		if shown, found := app_workbench_document_view(app, view.document_id); found && u64(shown.id) != view.view_id { continue }
 		append(&documents, bridge.Backend_Stop_Session_Document{
 			id=view.document_id,
 			anchor=int(view.selection_anchor),
@@ -131,7 +133,8 @@ stop_backend :: proc(app: ^App) -> (stopped: bool, message: string) {
 		})
 	}
 	session := bridge.Backend_Stop_Session{
-	ui=app.session_ui,
+		ui=app.session_ui,
+		workbench=session_workbench_capture(app, context.temp_allocator),
 		active=app.backend.state.active,
 		sidebar_width=app.workspace_sidebar_width,
 		pinned_pane_width=app.pinned_pane_width,
@@ -393,7 +396,6 @@ set_startup_error :: proc(app: ^App, message: string) {
 }
 
 application_stop :: proc(app: ^App) {
-	scratchpad_terminals_destroy(app)
 	scratchpad_theme_compiler_stop(&app.theme_compiler)
 	scratchpad_live_theme_stop(&app.live_theme)
 	editor_row_trace_finish(&app.editor_row_trace)
@@ -416,6 +418,8 @@ application_stop :: proc(app: ^App) {
 	} else {
 		app.smoke_shutdown = true
 	}
+	// The saved session names the terminals, so they go after it is written.
+	scratchpad_terminals_destroy(app)
 	editor_accessibility_projection_destroy(&app.accessibility_projection)
 	if len(app.accessibility_source_error) > 0 { delete(app.accessibility_source_error, context.allocator) }
 	if len(app.accessibility_source_error_document_id) > 0 { delete(app.accessibility_source_error_document_id, context.allocator) }

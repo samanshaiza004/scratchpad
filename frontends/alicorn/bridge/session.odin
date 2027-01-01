@@ -240,10 +240,66 @@ Session_UI :: struct {
 	tree_scroll_y: f32 `json:"tree_scroll_y"`,
 }
 
+// Session_Workbench is how the panes were when Scratchpad last quit. The backend
+// has already left out what is gone.
+Session_Workbench :: struct {
+	version: int `json:"version"`,
+	arrangement: string `json:"arrangement"`,
+	panes: []Session_Pane `json:"panes"`,
+	saved: []Session_Arrangement `json:"saved"`,
+}
+
+Session_Arrangement :: struct {
+	name: string `json:"name"`,
+	panes: []Session_Pane `json:"panes"`,
+}
+
+// Session_Pane is a split, followed by its two sides, or a pane with tabs.
+Session_Pane :: struct {
+	split: string `json:"split"`, // "row", "column" or empty
+	position: f32 `json:"position"`,
+	views: []Session_Pane_View `json:"views"`,
+	active: int `json:"active"`,
+	focused: bool `json:"focused"`,
+	zoomed: bool `json:"zoomed"`,
+}
+
+Session_Pane_View :: struct {
+	kind: string `json:"kind"`,
+	document: string `json:"document"`,
+	terminal: int `json:"terminal"`,
+	anchor: int `json:"anchor"`,
+	cursor: int `json:"cursor"`,
+	affinity: u8 `json:"affinity"`,
+	scroll_x: f32 `json:"scroll_x"`,
+	scroll_y: f32 `json:"scroll_y"`,
+}
+
+session_panes_destroy :: proc(panes: []Session_Pane, allocator: mem.Allocator) {
+	for pane in panes {
+		delete(pane.split, allocator)
+		for view in pane.views { delete(view.kind, allocator); delete(view.document, allocator) }
+		delete(pane.views, allocator)
+	}
+	delete(panes, allocator)
+}
+
+session_workbench_destroy :: proc(workbench: ^Session_Workbench, allocator: mem.Allocator) {
+	delete(workbench.arrangement, allocator)
+	session_panes_destroy(workbench.panes, allocator)
+	for arrangement in workbench.saved {
+		delete(arrangement.name, allocator)
+		session_panes_destroy(arrangement.panes, allocator)
+	}
+	delete(workbench.saved, allocator)
+	workbench^ = {}
+}
+
 State_Envelope :: struct {
 	pinned_epoch, pinned_revision, pinned_source_invalidations: u64,
 	pinned_count: int,
 	session_ui: Session_UI `json:"session_ui"`,
+	session_workbench: Session_Workbench `json:"session_workbench"`,
 	schema:          u32              `json:"schema"`,
 	revision:        u64              `json:"revision"`,
 	application_rev: u64              `json:"application_revision"`,
@@ -522,6 +578,7 @@ Backend_Stop_Session :: struct {
 	pinned_pane_width: f32 `json:"pinned_pane_width,omitempty"`,
 	documents:     []Backend_Stop_Session_Document `json:"documents,omitempty"`,
 	ui: Session_UI `json:"ui"`,
+	workbench: Session_Workbench `json:"workbench"`,
 }
 
 Backend_Stop_Request_With_Session :: struct {
@@ -630,6 +687,7 @@ state_destroy :: proc(state: ^State_Envelope, allocator: mem.Allocator) {
 	if state == nil { return }
 	delete(state.session_ui.focus, allocator)
 	delete(state.session_ui.tree_path, allocator)
+	session_workbench_destroy(&state.session_workbench, allocator)
 	delete(state.workspace_root, allocator)
 	delete(state.active, allocator)
 	delete(state.startup_notice, allocator)

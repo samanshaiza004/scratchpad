@@ -119,6 +119,12 @@ panes_text :: proc(h: ^App_Harness, view: ^Editor_View_State, revision: u64) -> 
 }
 
 @(private="file")
+find_workbench_view :: proc(window: ^Workbench_State, document_id: string) -> (Workbench_View, bool) {
+	for view in window.views { if view.resource.id == document_id { return view, true } }
+	return {}, false
+}
+
+@(private="file")
 panes_group_bounds :: proc(h: ^App_Harness, group_id: Pane_Group_ID) -> alicorn.Rect {
 	node, _ := alicorn.node_by_key(h.ui.runtime, alicorn.key_string(fmt.tprintf("workbench-group-%d", u64(group_id))), .Container)
 	info, _ := alicorn.node_info(h.ui.runtime, node)
@@ -250,6 +256,8 @@ test_two_documents_side_by_side :: proc(t: ^testing.T) {
 	quick_open_open_path(h.app, h.ui.runtime, path)
 	_ = app_harness_describe(&h) && app_harness_settle(&h, "opened")
 	opened, _ := workbench_group_active_view(window, right)
+	beside, _ := find_workbench_view(window, h.app.backend.state.active)
+	for view in window.views { testing.expect(t, view.group_id != right || view.id == opened.id || view.tab_order < beside.tab_order, "a new tab goes last") }
 	testing.expect(t, window.focused_group_id == right && opened.resource.id == h.app.backend.state.active && opened.resource.id != b, "a file opens in the pane with the keys")
 	testing.expect(t, h.app.editor_scroll_owner != 0 && alicorn.focused_node(h.ui.runtime) == h.app.editor_scroll_owner, "and has the keys itself")
 	panes_command(&h, ACTION_DOCUMENT_CLOSE)

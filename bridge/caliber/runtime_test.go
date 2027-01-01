@@ -345,6 +345,11 @@ func TestRuntimeRestoresCleanSessionAndRecentWorkspaces(t *testing.T) {
 			Active: documentID, SidebarWidth: 344, PinnedPaneWidth: 416,
 			UI:        application.SessionUI{Focus: "tree", TreePath: "note.md", TreeScrollY: 312},
 			Documents: []application.SessionViewDocument{{ID: documentID, Anchor: 2, Cursor: 8, Affinity: 1, ScrollX: 12, ScrollY: 96}},
+			Workbench: &application.SessionWorkbench{Version: 1, Arrangement: "review", Panes: []application.SessionPane{
+				{Split: "row", Position: 0.25},
+				{Views: []application.SessionPaneView{{Kind: "diff"}}},
+				{Views: []application.SessionPaneView{{Kind: "editor", Document: documentID, Cursor: 3}}, Focused: true},
+			}},
 		},
 	})))
 	if !stopped.OK {
@@ -367,6 +372,9 @@ func TestRuntimeRestoresCleanSessionAndRecentWorkspaces(t *testing.T) {
 	}
 	if state.SessionUI.Focus != "tree" || state.SessionUI.TreePath != "note.md" || state.SessionUI.TreeScrollY != 312 {
 		t.Fatalf("restored semantic focus = %+v", state.SessionUI)
+	}
+	if panes := state.SessionWorkbench; panes == nil || panes.Arrangement != "review" || len(panes.Panes) != 3 || panes.Panes[2].Views[0].Document != documentID {
+		t.Fatalf("restored panes = %+v", state.SessionWorkbench)
 	}
 	restored := second.app.Documents[documentID]
 	anchor, cursor := restored.Editor.Selection()

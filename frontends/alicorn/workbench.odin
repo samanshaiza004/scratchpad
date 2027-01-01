@@ -759,7 +759,7 @@ workbench_view_split :: proc(
 		}
 	}
 
-	append(&state.groups, Workbench_Pane_Group{id=new_group_id, node_id=new_group_node_id, next_tab_order=1})
+	append(&state.groups, Workbench_Pane_Group{id=new_group_id, node_id=new_group_node_id, next_tab_order=2})
 	append(&state.nodes, Workbench_Pane_Node{id=new_group_node_id, parent_id=parent_id, kind=.Group, group_id=new_group_id})
 	append(&state.nodes, Workbench_Pane_Node{
 		id=parent_id,

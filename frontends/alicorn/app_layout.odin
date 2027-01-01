@@ -67,6 +67,7 @@ scratchpad_build_prepare :: proc(app: ^App, rt: ^alicorn.Runtime) -> bool {
 	session_ui_prepare(app, rt)
 	session_ui_expand_focus_ancestors(app)
 	app_workbench_sync_open_documents(app)
+	session_workbench_restore(app)
 	editor_panes_sync(app, rt)
 	app_workbench_view_scroll_capture_hidden(app, rt)
 	pinned_refresh(app,rt)

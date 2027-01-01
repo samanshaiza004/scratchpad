@@ -46,6 +46,7 @@ type Session struct {
 	RecentWorkspaces []string          `json:"recent_workspaces,omitempty"`
 	SidebarWidth     float32           `json:"sidebar_width,omitempty"`
 	PinnedPaneWidth  float32           `json:"pinned_pane_width,omitempty"`
+	Workbench        *SessionWorkbench `json:"workbench,omitempty"`
 }
 
 type SessionDocument struct {
@@ -66,6 +67,7 @@ type SessionView struct {
 	SidebarWidth    float32               `json:"sidebar_width,omitempty"`
 	PinnedPaneWidth float32               `json:"pinned_pane_width,omitempty"`
 	Documents       []SessionViewDocument `json:"documents,omitempty"`
+	Workbench       *SessionWorkbench     `json:"workbench,omitempty"`
 }
 
 type SessionViewDocument struct {
@@ -117,7 +119,7 @@ func DefaultStateDir() (string, error) {
 }
 
 func (a *Application) Session() Session {
-	session := Session{UI: a.SessionUI, Version: sessionVersion, Active: a.Active, Recent: a.RecentPaths(), RecentWorkspaces: a.RecentWorkspaces(), SidebarWidth: a.SidebarWidth, PinnedPaneWidth: a.PinnedPaneWidth}
+	session := Session{UI: a.SessionUI, Version: sessionVersion, Active: a.Active, Recent: a.RecentPaths(), RecentWorkspaces: a.RecentWorkspaces(), SidebarWidth: a.SidebarWidth, PinnedPaneWidth: a.PinnedPaneWidth, Workbench: a.SessionWorkbench}
 	if a.HasWorkspace {
 		session.Workspace = a.Workspace.Root
 	}
@@ -234,6 +236,11 @@ func (a *Application) RestoreSession(path string) error {
 		}
 	}
 	a.recent = append([]string(nil), session.Recent...)
+	a.SessionWorkbench = restoredSessionWorkbench(session.Workbench, func(id DocumentID) (DocumentID, bool) {
+		restored, found := restoredIDs[id]
+		return restored, found
+	})
+	a.settleSessionWorkbench()
 	if len(restoreErrors) > 0 {
 		return errors.Join(restoreErrors...)
 	}
@@ -273,6 +280,11 @@ func (a *Application) ApplySessionView(view SessionView) {
 	if view.PinnedPaneWidth >= 280 && view.PinnedPaneWidth <= 2048 &&
 		!math.IsNaN(float64(view.PinnedPaneWidth)) && !math.IsInf(float64(view.PinnedPaneWidth), 0) {
 		a.PinnedPaneWidth = view.PinnedPaneWidth
+	}
+	if view.Workbench != nil {
+		a.SessionWorkbench = restoredSessionWorkbench(view.Workbench, func(id DocumentID) (DocumentID, bool) {
+			return id, a.Documents[id] != nil
+		})
 	}
 	a.touchPresentation()
 }
@@ -456,6 +468,7 @@ func (a *Application) RestoreRecovery(dir string) error {
 		}
 	}
 	a.recoveryWritesBlocked = false
+	a.settleSessionWorkbench()
 	return nil
 }
 

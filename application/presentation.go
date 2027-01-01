@@ -99,6 +99,7 @@ type PresentationState struct {
 	SidebarWidth                float32
 	PinnedPaneWidth             float32
 	SessionUI                   SessionUI
+	SessionWorkbench            *SessionWorkbench // replaced, never changed in place, once the shell runs
 	Active                      DocumentID
 	Documents                   []PresentationDocument
 }
@@ -137,6 +138,7 @@ func (a *Application) Snapshot() PresentationState {
 		SidebarWidth:     a.SidebarWidth,
 		PinnedPaneWidth:  a.PinnedPaneWidth,
 		SessionUI:        a.SessionUI,
+		SessionWorkbench: a.SessionWorkbench,
 		Active:           a.Active,
 		Documents:        make([]PresentationDocument, 0, len(a.Order)),
 	}
