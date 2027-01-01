@@ -62,6 +62,7 @@ editor_surface_destroy :: proc(surface: ^Editor_Surface) {
 editor_surface_forget_place :: proc(surface: ^Editor_Surface) {
 	delete(surface.editor_presented_document_id, context.allocator)
 	surface.editor_presented_document_id = ""
+	surface.editor_scroll_owner = 0 // focus waits for the new one
 }
 
 editor_pane_index :: proc(app: ^App, group_id: Pane_Group_ID) -> int {

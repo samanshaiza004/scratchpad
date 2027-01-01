@@ -199,6 +199,7 @@ Editor_View_State :: struct {
 	wrap_measurement_width: f32,
 	wrap_measurement_revision: u64,
 	wrap_measurement_presentation_revision: u64,
+	wrap_measurement_visual: bool, // measured with the parser's answer, which says which lines are code
 	wrap_measurement_start_line: u64,
 	wrap_measurement_end_line: u64,
 	wrap_measurement_pending_edits: u64,

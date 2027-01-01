@@ -358,6 +358,7 @@ test_closing_a_terminal_tab_keeps_its_session :: proc(t: ^testing.T) {
 	testing.expect(t, view != 0 && len(app_workbench_window(h.app).groups) == 2, "the terminal has a pane")
 	panes_command(&h, ACTION_DOCUMENT_CLOSE)
 	testing.expect(t, scratchpad_terminal_view(h.app, first.session_id) == 0 && len(h.app.terminals) == 1 && scratchpad_terminal_hidden_count(h.app) == 1, "closing the tab hides the session")
+	testing.expect(t, h.app.editor_scroll_owner != 0 && alicorn.focused_node(h.ui.runtime) == h.app.editor_scroll_owner, "and the editor gets the keys")
 	panes_command(&h, ACTION_TERMINAL_SHOW_HIDDEN)
 	testing.expect(t, scratchpad_terminal_view(h.app, first.session_id) != 0 && scratchpad_terminal_hidden_count(h.app) == 0, "and it can be shown again")
 	panes_command(&h, ACTION_PANE_LAYOUT_UNDO)
@@ -367,4 +368,22 @@ test_closing_a_terminal_tab_keeps_its_session :: proc(t: ^testing.T) {
 	first.hidden = true
 	_ = app_harness_describe(&h)
 	testing.expect(t, len(h.app.terminals) == 0, "a hidden session whose shell has ended goes")
+}
+
+@(test)
+test_code_lines_in_a_narrow_markdown_pane_take_one_row :: proc(t: ^testing.T) {
+	sync.mutex_lock(&backend_integration_test_mutex)
+	defer sync.mutex_unlock(&backend_integration_test_mutex)
+	h: App_Harness
+	defer app_harness_close(&h)
+	if !app_harness_open(&h, t, {{"a.md", "# Notes\n\n```sh\n./tools/alicorn.sh run with several more words that do not fit in a pane as narrow as this\n```\n"}}) { return }
+	if !app_harness_open_file(&h, "a.md") { return }
+	view, _ := app_workbench_current_editor(h.app)
+	for _ in 0..<5 {
+		if !app_harness_describe(&h) || !app_harness_settle(&h, "parsed") { return }
+	}
+	state := &h.app.editor_views[editor_view_find_by_id(h.app.editor_views[:], u64(view.id))]
+	code := alicorn.virtual_list_height_index_item_height(&state.wrap_height_index, 3)
+	plain := alicorn.virtual_list_height_index_item_height(&state.wrap_height_index, 1)
+	testing.expectf(t, code == plain, "a code line does not wrap, so its row is %v tall, not %v", plain, code)
 }

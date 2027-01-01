@@ -193,8 +193,8 @@ scratchpad_terminal_show_hidden :: proc(app: ^App, rt: ^alicorn.Runtime) {
 terminal_hidden_chip_build :: proc(app: ^App, ui: ^gui.UI) -> alicorn.Node_ID {
 	count := scratchpad_terminal_hidden_count(app)
 	if count == 0 { return 0 }
-	label := fmt.tprintf("%d hidden", count)
-	name := fmt.tprintf("Show %d hidden terminal%s", count, "" if count == 1 else "s")
+	label := fmt.tprintf("%d hidden terminal%s", count, "" if count == 1 else "s")
+	name := fmt.tprintf("Show %s", label)
 	if button_named(ui, gui.button(ui, label, key="terminal-hidden-chip", height=scaled(ui, 24), text_style=TEXT_SMALL, variant=.Toolbar), name) {
 		_ = frame_deferred_action_schedule(app, .Menu_Command, source_start=u64(action_id_for(ACTION_TERMINAL_SHOW_HIDDEN)))
 	}

@@ -213,7 +213,7 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 			if app.editor_font_family == "" { default_label = fmt.tprintf("✓  %s", default_label) }
 			default_row, default_open := picker_row_begin(ui, default_label, gui.key_string("scratchpad-editor-font-picker-default"), EDITOR_FONT_PICKER_ROW_HEIGHT, app.editor_font_family == "")
 			if default_open {
-				picker_row_content(ui, .Check if app.editor_font_family == "" else .None, "Atkinson Hyperlegible Mono", "Bundled default", trailing="Monospaced")
+				picker_row_content(ui, .Check if app.editor_font_family == "" else .None, "Atkinson Hyperlegible Mono", "Bundled default", trailing="Monospaced", selected=app.editor_font_family == "")
 				gui.button_end(ui, default_row)
 			}
 			if default_row.activated {
@@ -238,7 +238,7 @@ scratchpad_editor_font_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 					if is_current { label = fmt.tprintf("✓  %s", label) }
 					row, open := picker_row_begin(ui, label, gui.key_string(family.family), EDITOR_FONT_PICKER_ROW_HEIGHT, index == app.editor_font_picker_selected, family.unsupported_reason != "")
 					if !open { continue }
-					picker_row_content(ui, .Check if is_current else .None, family.family, family.unsupported_reason, trailing=category, disabled=family.unsupported_reason != "")
+					picker_row_content(ui, .Check if is_current else .None, family.family, family.unsupported_reason, trailing=category, disabled=family.unsupported_reason != "", selected=index == app.editor_font_picker_selected)
 					gui.button_end(ui, row)
 					if row.activated {
 						app.editor_font_picker_selected = index

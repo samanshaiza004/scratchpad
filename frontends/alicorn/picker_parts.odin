@@ -29,10 +29,11 @@ picker_row_begin :: proc(ui: ^gui.UI, label: string, key: gui.UI_Key, height: f3
 }
 
 // picker_row_content is a name, something quieter about it, and what belongs at
-// the far end.
-picker_row_content :: proc(ui: ^gui.UI, icon: gui.Icon_ID, name, detail: string, trailing := "", shortcut := "", disabled := false) {
+// the far end. On the chosen row the quiet parts take the full ink, which the
+// stronger fill behind them needs.
+picker_row_content :: proc(ui: ^gui.UI, icon: gui.Icon_ID, name, detail: string, trailing := "", shortcut := "", disabled := false, selected := false) {
 	if icon != .None { _ = gui.icon(ui, icon, size=16) }
-	muted := gui.style_color(ui, .Muted_Text)
+	muted := gui.style_color(ui, .Text if selected && !disabled else .Muted_Text)
 	gui.text(ui, name, key="picker-name", style=gui.layout_style(.Row, width=FIT, height=FIT), text_style=TEXT_PICKER,
 		color=muted if disabled else gui.style_color(ui, .Text))
 	gui.text(ui, detail, key="picker-detail", style=gui.layout_style(.Row, grow=1, height=FIT), text_style=TEXT_SMALL, color=muted)

@@ -114,7 +114,7 @@ quick_open_results_view :: proc(app: ^App, ui: ^gui.UI, results: []Quick_Open_Re
 		list_option(ui, collection, index, list_semantic_id(QUICK_OPEN_SEMANTIC_NAMESPACE, result.path),
 			result.path, index == state.selected)
 		name, folder := path_split(result.path)
-		picker_row_content(ui, .File, name, folder)
+		picker_row_content(ui, .File, name, folder, selected=index == state.selected)
 		gui.button_end(ui, row)
 		if row.activated {
 			state.selected = index

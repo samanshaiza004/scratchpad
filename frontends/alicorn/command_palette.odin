@@ -522,16 +522,23 @@ command_palette_query_draw :: proc(_: rawptr, ui: ^gui.UI, buffer: ^gui.Text_Buf
 	return picker_query(ui, label, buffer, key, height)
 }
 
+// What the palette's callbacks draw from.
+Command_Palette_Drawing :: struct {
+	app: ^App,
+	results: []Command_Palette_Result,
+}
+
 command_palette_row_draw :: proc(data: rawptr, ui: ^gui.UI, item: alikit.Item) {
-	results := cast(^[dynamic]Command_Palette_Result)data
-	result, found := command_palette_find_result(results[:], item.id)
+	drawing := cast(^Command_Palette_Drawing)data
+	result, found := command_palette_find_result(drawing.results, item.id)
 	if !found { return }
 	category := result.category
 	if category != "" && category[0] >= 'a' && category[0] <= 'z' {
 		category = fmt.tprintf("%c%s", rune(category[0]-'a'+'A'), category[1:])
 	}
 	picker_row_content(ui, .None, result.title, category, trailing="" if result.enabled else "Unavailable here",
-		shortcut=shortcut_label(command_palette_binding_label(result.shortcut)), disabled=!result.enabled)
+		shortcut=shortcut_label(command_palette_binding_label(result.shortcut)), disabled=!result.enabled,
+		selected=item.id == drawing.app.command_palette_component.selection.id)
 }
 
 command_palette_footer_draw :: proc(_: rawptr, ui: ^gui.UI, count: int) {
@@ -546,6 +553,7 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI) {
 	defer delete(results)
 	defer delete(filtered)
 	defer delete(items)
+	drawing := Command_Palette_Drawing{app, filtered[:]}
 	event := alikit.build(
 		ui,
 		&app.command_palette_component,
@@ -555,7 +563,7 @@ command_palette_build :: proc(app: ^App, ui: ^gui.UI) {
 			hide_title=true,
 			query_accessible_name="Search commands",
 			query_height=40,
-			callback_data=rawptr(&filtered),
+			callback_data=rawptr(&drawing),
 			query_proc=command_palette_query_draw,
 			row_proc=command_palette_row_draw,
 			row_look=look_row(),

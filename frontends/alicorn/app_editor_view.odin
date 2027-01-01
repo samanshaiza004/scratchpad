@@ -528,6 +528,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 		                     view.wrap_measurement_mode != view.wrap_mode ||
 		                     view.wrap_measurement_revision != window.editor_revision ||
 		                     view.wrap_measurement_presentation_revision != window.presentation_revision ||
+		                     view.wrap_measurement_visual != presentation_visual ||
 		                     view.wrap_measurement_start_line != window.start_line ||
 		                     view.wrap_measurement_end_line != window.end_line ||
 		                     view.wrap_measurement_pending_edits != view.optimistic_pending_edits ||
@@ -572,6 +573,7 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 			view.wrap_measurement_mode = view.wrap_mode
 			view.wrap_measurement_revision = window.editor_revision
 			view.wrap_measurement_presentation_revision = window.presentation_revision
+			view.wrap_measurement_visual = presentation_visual
 			view.wrap_measurement_start_line = window.start_line
 			view.wrap_measurement_end_line = window.end_line
 			view.wrap_measurement_pending_edits = view.optimistic_pending_edits
@@ -805,14 +807,15 @@ build_document_editor :: proc(app: ^App, ui: ^gui.UI, document: bridge.State_Doc
 			markdown_row := editor_markdown_row_presentation(window, line, row_presentation_current)
 			row_background := editor_markdown_row_background(markdown_row, markdown_palette)
 			editor_row_node: alicorn.Node_ID
-			if gui.layout(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Center, clip=true), key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line") {
+			if gui.layout(ui, gui.layout_style(.Row, height=row_height, gap=8, align=.Start, clip=true), key=gui.key_u64(line.logical_line), label="scratchpad-editor-logical-line") {
 				editor_row_node = gui.current_container(ui)
 				// The parent virtual list shifts the whole row for horizontal scroll.
 				// Counter-shift fixed chrome and wrapped prose; no-wrap text stays in
 				// the parent's scrolling lane.
 				editor_gutter_node: alicorn.Node_ID
 			fold_collapsed := false
-				if gui.scroll_content(ui, gui.layout_style(.Row, width=gutter_width, height=row_height, align=.Center, clip=true), key=gui.key_string("gutter"), label="scratchpad-editor-line-number-gutter") {
+				// A number stands beside the first line of its text, however tall the row.
+				if gui.scroll_content(ui, gui.layout_style(.Row, width=gutter_width, height=min(row_height, EDITOR_ROW_HEIGHT*text_scale), align=.Center, clip=true), key=gui.key_string("gutter"), label="scratchpad-editor-line-number-gutter") {
 					editor_gutter_node = gui.current_container(ui)
 					fold_collapsed = manual_folding_header_button(app, ui, document, view, line.logical_line)
 					if gui.row(ui, label="scratchpad-editor-line-number-spacer", height=-1, grow=1) {

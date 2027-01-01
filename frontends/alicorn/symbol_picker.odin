@@ -147,7 +147,7 @@ symbol_picker_build :: proc(app: ^App, ui: ^gui.UI) {
 					if !open { continue }
 					name, detail := label, ""
 					if segment.section_context != "" && segment.label != "heading" { name, detail = segment.label, segment.section_context }
-					picker_row_content(ui, .None, name, detail, trailing=fmt.tprintf("%d", segment.source_start_line))
+					picker_row_content(ui, .None, name, detail, trailing=fmt.tprintf("%d", segment.source_start_line), selected=result_index == app.symbol_picker_selected_index)
 					gui.button_end(ui, row)
 					if row.activated {
 						app.symbol_picker_selected_index = result_index

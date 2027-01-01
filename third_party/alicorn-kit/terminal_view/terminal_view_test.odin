@@ -493,4 +493,16 @@ test_build_offers_drag_selection_on_utf8_rows :: proc(t: ^testing.T) {
 		app.state.selection.anchor.row == 0 && app.state.selection.focus.row == 0 &&
 		app.state.selection.anchor.byte != app.state.selection.focus.byte,
 		"releasing the pointer should retain a nonempty row-local UTF-8 selection")
+
+	// A press with the primary modifier names a place and leaves the selection.
+	kept := app.state.selection
+	modifiers := alicorn.Input_Modifiers{super=ODIN_OS == .Darwin, control=ODIN_OS != .Darwin}
+	for kind in ([]alicorn.Pointer_Kind{.Down, .Up}) {
+		status = testui.step(&handle, testui.Input{kind=.Pointer,
+			pointer=alicorn.Pointer_Event{kind=kind, x=x_end, y=y, button=alicorn.POINTER_BUTTON_PRIMARY, click_count=1, modifiers=modifiers}})
+		if !testing.expect(t, status == .Ok, "the press should be handled") { return }
+	}
+	testing.expect(t, app.state.activation_pending && app.state.activation.row == kept.focus.row && app.state.activation.byte == kept.focus.byte,
+		"the press should name the character under it")
+	testing.expect(t, app.state.selection == kept && !app.state.drag_active, "the press should not select")
 }
