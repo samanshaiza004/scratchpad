@@ -30,6 +30,7 @@ Editor_Surface :: struct {
 	editor_window_rejected_request: bridge.Visible_Window_Request,
 	editor_window_request_rejected: bool,
 	editor_focus_pending: bool,
+	editor_current_view_id: View_ID,
 }
 
 // Editor_Pane holds the surface of a pane group whose editor is not the current one.
@@ -195,6 +196,12 @@ editor_panes_sync :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		editor_surface_destroy(&app.editor_panes[index].surface)
 		unordered_remove(&app.editor_panes, index)
 	}
+	if view, found := app_workbench_current_editor(app); found && view.id != app.editor_current_view_id {
+		// Each view has an editor node of its own. The keys go along to the next one.
+		if app.editor_current_view_id != 0 && app.editor_scroll_owner != 0 && rt != nil &&
+		   alicorn.focused_node(rt) == app.editor_scroll_owner { app.editor_focus_pending = true }
+		app.editor_current_view_id = view.id
+	}
 	if view, found := app_workbench_current_editor(app); found && editor_view_find_by_id(app.editor_views[:], u64(view.id)) >= 0 {
 		_ = editor_view_set_focused(app.editor_views[:], u64(view.id))
 		if !app.editor_window_ready {
@@ -334,7 +341,12 @@ editor_panes_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		if focused != 0 && focused == app.editor_scroll_owner { focused_group = group.id }
 		editor_pane_leave(app, &scope)
 	}
-	if focused_group != 0 { _ = app_workbench_group_focus(app, rt, focused_group) }
+	// A pane that is about to get the focus is not asked to give it back.
+	if focused_group != 0 && !workbench_focus_is_moving(app) { _ = app_workbench_group_focus(app, rt, focused_group) }
+}
+
+workbench_focus_is_moving :: proc(app: ^App) -> bool {
+	return app.workbench_pending_view_focus_id != 0 || app.editor_focus_pending
 }
 
 editor_scroll_restore_after_frame :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -394,6 +406,13 @@ editor_view_adopt_place :: proc(app: ^App, source_id, view_id: View_ID, document
 	view.scroll_x, view.scroll_y = source.scroll_x, source.scroll_y
 	view.restore_x_pending, view.restore_y_pending = true, true
 	view.wrap_mode = source.wrap_mode
+	view.authoritative_revision = source.authoritative_revision
+	// The text is here already, so the new pane does not start out empty.
+	text, ready := &source.source_window, source.source_window_ready
+	if source.focused && app.editor_window_ready && app.editor_window.document_id == document_id { text, ready = &app.editor_window, true }
+	if ready && source.optimistic_pending_edits == 0 {
+		if copy, copied, _ := editor_window_clone(text); copied { view.source_window, view.source_window_ready = copy, true }
+	}
 	return true
 }
 

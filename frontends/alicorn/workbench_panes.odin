@@ -209,6 +209,13 @@ app_workbench_view_remove :: proc(app: ^App, view_id: View_ID) -> bool {
 	return true
 }
 
+// app_workbench_view_focus_request sends the focus to a view. A palette that the
+// command came from does not first give it back to where it was.
+app_workbench_view_focus_request :: proc(app: ^App, view_id: View_ID) {
+	app.workbench_pending_view_focus_id = view_id
+	app.command_palette_component.restore_focus = false
+}
+
 // app_workbench_settle makes the focused pane's view the one that takes the keys,
 // after a change to the panes.
 app_workbench_settle :: proc(app: ^App, rt: ^alicorn.Runtime) {
@@ -217,7 +224,7 @@ app_workbench_settle :: proc(app: ^App, rt: ^alicorn.Runtime) {
 		if view.kind == .Editor && app.backend.started && app.backend.state.active != view.resource.id && !floating_window_contains(app, view.resource.id) {
 			select_document(app, rt, view.resource.id)
 		}
-		app.workbench_pending_view_focus_id = view.id
+		app_workbench_view_focus_request(app, view.id)
 	}
 	if rt != nil { alicorn.invalidate_root(rt, "Scratchpad panes changed") }
 }
@@ -284,7 +291,7 @@ app_workbench_focus_direction :: proc(app: ^App, rt: ^alicorn.Runtime, direction
 	if window == nil { return false }
 	neighbor := workbench_group_neighbor(window, window.focused_group_id, direction)
 	if neighbor == 0 || !app_workbench_group_focus(app, rt, neighbor) { return false }
-	if view, found := workbench_group_active_view(window, neighbor); found { app.workbench_pending_view_focus_id = view.id }
+	if view, found := workbench_group_active_view(window, neighbor); found { app_workbench_view_focus_request(app, view.id) }
 	return true
 }
 

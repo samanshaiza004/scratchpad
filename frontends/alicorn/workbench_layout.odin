@@ -165,7 +165,9 @@ scratchpad_workbench_group_tabs_build :: proc(
 		if paper, found := alicorn.style_extension_color(rt, app.editor_theme, scratchpad_editor_paper_surface_role()); found {
 			options.appearance = .Connected
 			options.selected_fill = paper
-			options.selected_text = alicorn.style_theme_color(rt, app.editor_theme, .Text)
+			// Beside other panes, only the pane with the keys names its tab in full ink.
+			takes_keys := group_count == 1 || window.focused_group_id == group_id
+			options.selected_text = alicorn.style_theme_color(rt, app.editor_theme, .Text if takes_keys else .Muted_Text)
 			options.selected_fill_set = true
 		}
 	}
@@ -285,7 +287,8 @@ workbench_pane_render_node :: proc(
 	if gui.split_first(ui, split) {
 		workbench_pane_render_node(app, ui, dpi_scale, first_width, first_height, node.first_child_id)
 	}
-	gui.split_divider(ui, split, role=.Window_Background)
+	// The gap between two sheets shows the frame they lie on, not paper.
+	gui.split_divider(ui, split, color=alicorn.style_theme_color(gui.runtime_of(ui), app.workbench_theme, .Window_Background))
 	if gui.split_second(ui, split) {
 		workbench_pane_render_node(app, ui, dpi_scale, second_width, second_height, node.second_child_id)
 	}
@@ -365,7 +368,11 @@ workbench_group_render :: proc(
 		if group_count > 1 {
 			if gui.row(ui, height=scaled(ui, 34), clip=true, align=.Center, key=gui.key_string(fmt.tprintf("workbench-group-tab-surface-%d", u64(group_id))), label="workbench-group-tab-surface") {
 				connected_tab = scratchpad_workbench_group_tabs_build(app, ui, group_id, 0, scaled(ui, 34), true, true)
-				if window.focused_group_id == group_id { workbench_pane_buttons_build(app, ui, window) }
+				if window.focused_group_id == group_id {
+					frame_theme := gui.style_begin(ui, alicorn.Style_Environment{theme=app.workbench_theme})
+					workbench_pane_buttons_build(app, ui, window)
+					gui.style_end(ui, frame_theme)
+				}
 			}
 		}
 		workbench_group_sheet_build(app, ui, dpi_scale, width, height, group, paper, connected_tab)
@@ -559,7 +566,7 @@ workbench_group_activate_from_pointer :: proc(app: ^App, rt: ^alicorn.Runtime, e
 }
 
 workbench_group_activate_from_focus :: proc(app: ^App, rt: ^alicorn.Runtime) {
-	if app == nil || rt == nil { return }
+	if app == nil || rt == nil || workbench_focus_is_moving(app) { return }
 	focus := alicorn.focused_node(rt)
 	if focus == 0 { return }
 	focused, found := alicorn.node_info(rt, focus)

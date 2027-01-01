@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:os"
 import "core:strings"
 import "core:sync"
 import "core:testing"
@@ -177,6 +178,16 @@ test_one_document_in_two_panes :: proc(t: ^testing.T) {
 		"undo shows in both: %q and %q", panes_text(&h, now, document.editor_revision), panes_text(&h, other, document.editor_revision))
 	testing.expect(t, h.app.error_message == "", h.app.error_message)
 
+	// A command from the palette leaves the focus where it put it.
+	panes_command(&h, ACTION_VIEW_COMMAND_PALETTE)
+	for letter in ([]string{"s", "p", "l", "i", "t", " ", "d", "o", "w", "n"}) { panes_step(&h, "palette", {kind=.Text_Commit, text=letter}) }
+	source := app_workbench_window(h.app).focused_group_id
+	panes_step(&h, "palette", {kind=.Key, key=.Return})
+	window = app_workbench_window(h.app)
+	testing.expect(t, len(window.groups) == 3 && workbench_group_neighbor(window, window.focused_group_id, .Up) == source, "the palette's split focuses the new pane")
+	testing.expect(t, alicorn.focused_node(h.ui.runtime) == h.app.editor_scroll_owner, "and its editor has the keys")
+	panes_command(&h, ACTION_DOCUMENT_CLOSE)
+
 	// Closing one view leaves the document open.
 	panes_command(&h, ACTION_DOCUMENT_CLOSE)
 	testing.expect(t, len(app_workbench_window(h.app).groups) == 1 && document_is_open(&h.app.backend.state, document_id), "the document outlives one view")
@@ -230,6 +241,19 @@ test_two_documents_side_by_side :: proc(t: ^testing.T) {
 	panes_command(&h, ACTION_PANE_FOCUS_RIGHT)
 	testing.expect(t, window.zoomed_group_id == 0 && window.focused_group_id == right, "walking to a covered pane shows it")
 	testing.expect(t, h.app.editor_views[editor_view_find(h.app.editor_views[:], a)].scroll_y > 0, "zooming keeps a pane's place")
+
+	// Opening a file in a pane takes the keys along to the file's own editor.
+	path := fmt.tprintf("%s/c.txt", h.workspace)
+	testing.expect(t, os.write_entire_file(path, transmute([]byte)string("third\n")) == nil, "write a third file")
+	panes_command(&h, ACTION_PANE_FOCUS_RIGHT)
+	_ = alicorn.focus(h.ui.runtime, h.app.editor_scroll_owner)
+	quick_open_open_path(h.app, h.ui.runtime, path)
+	_ = app_harness_describe(&h) && app_harness_settle(&h, "opened")
+	opened, _ := workbench_group_active_view(window, right)
+	testing.expect(t, window.focused_group_id == right && opened.resource.id == h.app.backend.state.active && opened.resource.id != b, "a file opens in the pane with the keys")
+	testing.expect(t, h.app.editor_scroll_owner != 0 && alicorn.focused_node(h.ui.runtime) == h.app.editor_scroll_owner, "and has the keys itself")
+	panes_command(&h, ACTION_DOCUMENT_CLOSE)
+	testing.expect(t, h.app.backend.state.active == b && alicorn.focused_node(h.ui.runtime) == h.app.editor_scroll_owner, "closing it gives them back")
 
 	// Dividers follow commands.
 	before := panes_group_bounds(&h, right).w
